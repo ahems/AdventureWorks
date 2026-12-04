@@ -37,7 +37,8 @@ Monitoring Reader and Log Analytics Reader; a subscription administrator must
 update an older conditional deployment grant before the user's normal deployment.
 `ENABLE_MONITORING_GRAFANA` defaults to `true`. This adds only native
 `Microsoft.Dashboard/dashboards` and preview `dashboardDefinitions`, never a paid
-Managed Grafana/Essential instance; set it to `false` to opt out. Unsupported preview
+Managed Grafana/Essential instance; set it to `false` to opt out. Where the main region
+doesn't support the dashboard resource, it is placed in `swedencentral`. Unsupported preview
 deployment fails explicitly; the workbook/admin dashboard do not depend on it. An
 optional existing `MONITORING_ACTION_GROUP_ID` selects alert notifications; empty
 means portal only.

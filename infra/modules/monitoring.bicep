@@ -4,7 +4,22 @@ param workspaceResourceId string
 param webPubSubResourceId string
 param metricResources array
 param enableGrafana bool = false
+@description('Region for the Grafana dashboard when the main region does not support Microsoft.Dashboard/dashboards.')
+param grafanaFallbackLocation string = 'swedencentral'
 param actionGroupId string = ''
+
+// Regions reported by ARM for Microsoft.Dashboard/dashboards. The dashboard stores only
+// its definition and queries data as the viewer, so a fallback region moves no telemetry.
+var grafanaSupportedLocations = [
+  'australiacentral', 'australiaeast', 'australiasoutheast', 'brazilsouth', 'canadacentral'
+  'canadaeast', 'centralindia', 'centralus', 'eastasia', 'eastus', 'eastus2', 'francecentral'
+  'germanywestcentral', 'israelcentral', 'italynorth', 'japaneast', 'japanwest', 'koreacentral'
+  'northeurope', 'norwayeast', 'southafricanorth', 'southcentralus', 'southindia', 'southeastasia'
+  'spaincentral', 'swedencentral', 'switzerlandnorth', 'uaenorth', 'uksouth', 'ukwest'
+  'westcentralus', 'westeurope', 'westus', 'westus2', 'westus3'
+]
+var normalizedLocation = toLower(replace(location, ' ', ''))
+var grafanaLocation = contains(grafanaSupportedLocations, normalizedLocation) ? location : grafanaFallbackLocation
 
 var workbookJson = json(replace(loadTextContent('../monitoring/workbook.json'), '__WORKSPACE__', workspaceResourceId))
 var metricLinks = [for metric in metricResources: '[${metric.id}: ${metric.metric} (${metric.unit})](https://portal.azure.com/#resource${metric.resourceId}/metrics)']
@@ -31,7 +46,7 @@ resource workbook 'Microsoft.Insights/workbooks@2023-06-01' = {
 // Native portal Grafana resources, not Microsoft.Dashboard/grafana paid workspaces.
 resource dashboard 'Microsoft.Dashboard/dashboards@2025-09-01-preview' = if (enableGrafana) {
   name: 'aw-monitoring-${resourceToken}'
-  location: location
+  location: grafanaLocation
   properties: {}
 }
 resource definition 'Microsoft.Dashboard/dashboards/dashboardDefinitions@2025-09-01-preview' = if (enableGrafana) {

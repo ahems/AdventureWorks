@@ -108,9 +108,11 @@ Azure Monitor dashboard content with a viewer-selected Azure Monitor datasource.
 `Microsoft.Dashboard/dashboards@2025-09-01-preview` plus a
 `dashboardDefinitions` child with `serializedData`, using the
 [documented ARM schema](https://learn.microsoft.com/azure/templates/microsoft.dashboard/dashboards/dashboarddefinitions).
-Set the variable to `false` to opt out. The target subscription/cloud must support the
-feature; an unsupported deployment fails explicitly, never silently produces a fake
-dashboard URL.
+Set the variable to `false` to opt out. In regions that don't support
+`Microsoft.Dashboard/dashboards` (for example `polandcentral`), only the dashboard is
+placed in `swedencentral`; it stores just its definition and queries the existing
+workspace as the viewer, so no telemetry moves. An unsupported deployment still fails
+explicitly, never silently producing a fake dashboard URL.
 
 No new Managed Grafana Essential workspaces can be created; Essential retirement
 is March 31, 2027. This design creates no paid Managed Grafana instance, new
