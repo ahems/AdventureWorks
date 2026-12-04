@@ -57,7 +57,7 @@ param skipLocalDevRoleAssignments bool = false
 @allowed([ 'User', 'ServicePrincipal' ])
 param deployerPrincipalType string = 'User'
 @description('Optional native Azure Monitor Grafana dashboard/definition. No Managed Grafana instance is created.')
-param enableMonitoringGrafana bool = false
+param enableMonitoringGrafana bool = true
 @description('Optional existing Azure Monitor action group resource ID; empty means portal alerts only.')
 param monitoringActionGroupId string = ''
 

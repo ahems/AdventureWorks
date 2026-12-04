@@ -62,7 +62,7 @@ The `preup` hook ([`preup.sh`](../../scripts/hooks/preup.sh)) writes these value
 | `imageModelName`, `imageDeploymentVersion`, `imageSkuName`, `imageModelFormat`, `availableImageDeploymentCapacity` | `imageDeploymentModelName`, `imageDeploymentVersion`, `imageDeploymentSkuName`, `imageModelFormat`, `availableImageDeploymentCapacity` | — |
 | `skipLocalDevRoleAssignments` | `SKIP_LOCAL_DEV_ROLE_ASSIGNMENTS` | `false` |
 | `deployerPrincipalType` | `DEPLOYER_PRINCIPAL_TYPE` | `User` |
-| `enableMonitoringGrafana` | `ENABLE_MONITORING_GRAFANA` | `false`; optional native portal dashboard/definition, not paid Managed Grafana |
+| `enableMonitoringGrafana` | `ENABLE_MONITORING_GRAFANA` | `true`; native portal dashboard/definition, not paid Managed Grafana; set `false` to opt out |
 | `monitoringActionGroupId` | `MONITORING_ACTION_GROUP_ID` | Empty; optional existing user-selected action group |
 | `restoreOpenAi`, `useFreeLimit` | fixed | `false` |
 
@@ -85,7 +85,7 @@ azd saves every `output` of `infra/main.bicep` into the environment.
 | `MCP_INSPECTOR_URL`, `MCP_INSPECTOR_APP_URL` | MCP Inspector container app URL |
 | `WEB_PUBSUB_HOST_NAME` | Web PubSub host name |
 | `MONITORING_WORKBOOK_URL` | Shared Azure Monitor workbook; viewer needs separate Entra/RBAC access |
-| `MONITORING_GRAFANA_URL` | Optional Azure Monitor Grafana dashboard; empty by default |
+| `MONITORING_GRAFANA_URL` | Azure Monitor Grafana dashboard URL when enabled; empty when opted out |
 
 ### Resources and identities
 

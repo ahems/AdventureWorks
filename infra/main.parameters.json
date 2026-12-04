@@ -3,7 +3,7 @@
   "contentVersion": "1.0.0.0",
   "parameters": {
     "enableMonitoringGrafana": {
-      "value": "${ENABLE_MONITORING_GRAFANA:-false}"
+      "value": "${ENABLE_MONITORING_GRAFANA:-true}"
     },
     "monitoringActionGroupId": {
       "value": "${MONITORING_ACTION_GROUP_ID:-}"
