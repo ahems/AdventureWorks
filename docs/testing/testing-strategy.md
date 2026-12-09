@@ -120,7 +120,7 @@ The [Build-Checker workflow](../operations/ci-cd.md#build-check) runs manually a
 - the linters
 - any deployed check
 
-The deployment workflow can optionally run the read-only `--infra` profile after deployment. Before you open a PR, run the unit suites and linters for every component you changed. For deployed behavior, run `azd deploy` and then the relevant read-only deployed checks.
+The deployment workflow does not run authentication assurance. If needed, run the read-only `--infra` profile manually after seeding succeeds. Before you open a PR, run the unit suites and linters for every component you changed. For deployed behavior, run `azd deploy` and then the relevant read-only deployed checks.
 
 ## Test data and safety rules
 

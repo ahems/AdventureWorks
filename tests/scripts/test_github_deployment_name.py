@@ -127,7 +127,7 @@ class GitHubDeploymentNameTests(unittest.TestCase):
         self.assertIn("ENVIRONMENT_NAME: ${{ needs.prepare.outputs.environment_name }}", WORKFLOW)
         self.assertEqual(
             WORKFLOW.count("RESOURCE_GROUP: ${{ needs.prepare.outputs.environment_name }}"),
-            2,
+            1,
         )
 
 

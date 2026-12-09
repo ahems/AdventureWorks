@@ -3430,22 +3430,6 @@ class ContractTests(unittest.TestCase):
         workflow = (auth.ROOT / ".github/workflows/azd-up-service-principal.yml").read_text()
         self.assertIn('azd env set OBJECT_ID "$DEPLOYER_OBJECT_ID"', workflow)
         self.assertIn("azd env set DEPLOYER_PRINCIPAL_TYPE ServicePrincipal", workflow)
-        steps = {step.get("name"): step for step in yaml.safe_load(workflow)["jobs"]["deploy"]["steps"]}
-        validate_step = steps["Validate authentication infrastructure (read-only)"]
-        upload_step = steps["Upload authentication infrastructure report"]
-        self.assertEqual(validate_step["if"], "${{ inputs.validate_auth_infra }}")
-        self.assertIn("always() && inputs.validate_auth_infra", upload_step["if"])
-        self.assertEqual(upload_step["with"]["path"], ".auth-results/ci-infra/summary.md")
-        invocations = re.findall(r"validate-auth\.sh([^\n]*\\\n[^\n]*)", validate_step["run"])
-        self.assertEqual(len(invocations), 1)
-        self.assertIn("--infra --environment", invocations[0])
-        self.assertNotIn("canary", invocations[0])
-        self.assertIn("report.json", validate_step["run"])
-        self.assertNotIn("report.json", upload_step["with"]["path"])
-        self.assertNotIn("['detail']", validate_step["run"])
-        self.assertNotIn("['inventory']", validate_step["run"])
-        self.assertIs(yaml.safe_load(workflow)[True]["workflow_dispatch"]["inputs"]["validate_auth_infra"]["default"],
-                      False)
         self.assertEqual(json.loads((auth.ROOT / "infra/main.parameters.json").read_text())
                          ["parameters"]["deployerPrincipalType"]["value"], "${DEPLOYER_PRINCIPAL_TYPE:-User}")
         rules = json.loads(auth.CONTRACTS.read_text())["azdDeployerAccessManagement"]

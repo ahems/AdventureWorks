@@ -44,11 +44,11 @@ authenticates with GitHub OIDC as an Entra app registration's service principal;
 it does not add a second provisioning or deployment implementation. Local
 `azd up` remains the primary path.
 
-The workflow runs only on `workflow_dispatch`, waits for the exact seed
-execution it started, checks Functions/MCP readiness, confirms SQL and Key
-Vault temporary network access was cleaned up, and writes the deployed URLs
-and status to the run summary. It never uploads Azure credential caches or
-prints all azd environment values.
+The workflow runs only on `workflow_dispatch`. It confirms that temporary SQL
+and Key Vault network access was cleaned up and writes the deployed URLs and
+seed execution name to the run summary. Like local `azd up`, it does not wait
+for seeding or verify application readiness. It never uploads Azure credential
+caches or prints all azd environment values.
 
 For long runs, azd uses its GitHub OIDC credential provider, while a
 workflow-only `az` wrapper renews the Azure CLI's short-lived GitHub assertion
@@ -376,23 +376,14 @@ lookup or an identity mismatch stops deployment.
    new name for each fresh demo environment. If the selected resource group
    already exists, the workflow stops without deploying; retry or specify an
    unused name.
-4. Wait for the run summary to report seed completion and readiness. A green
-   `azd up` step alone is not considered demo-ready.
-5. Optionally set **validate_auth_infra** to run the read-only authentication
-   infrastructure checks (`tests/scripts/validate-auth.sh --infra`) as the
-   service principal after deployment. They verify RBAC-only data access,
-   disabled local keys, the role-assignment allowlist, and the conditioned RBAC
-   Administrator grant (`infra:deployer-access-management`). The SP grant is
-   recorded as `infra:deployer-service-principal-rbac-admin`, an accepted
-   exception. The run summary lists the status counts, and the
-   artifact (`auth-infra-<environment-name>`) contains only a sanitized
-   `summary.md` with those counts. The detailed Markdown/JUnit reports and
-   `report.json` (which includes resource inventory and check details) are not
-   uploaded. Any `FAIL` fails the step. `BLOCKED` checks do not fail the
-   workflow, but remain assurance gaps (for example, when Azure cannot return
-   effective role assignments or definitions).
-   Application, MCP and agent checks need local azd access and the demo logins,
-   so this step does not run them. See
+4. Open the storefront health link in the run summary and select **Check demo
+   readiness**. Use the reported job and execution names to find the exact run
+   in Azure if you need its status or logs. A successful workflow means the
+   demo was deployed and seeding was started, not that it is ready to use.
+5. If authentication infrastructure assurance is needed, run
+   `bash tests/scripts/validate-auth.sh --infra --environment <environment-name>`
+   manually after seeding succeeds. First recover the local azd environment
+   and sign in with an identity authorized to read the deployment. See
    [End-to-end authentication](../../docs/features/authentication/END_TO_END_AUTHENTICATION.md#service-principal-github-actions-deployment-path).
 
 The runner uses the repository's existing lifecycle hooks and service deploy
@@ -400,11 +391,10 @@ definitions. Before `azd up`, it installs the `azure.ai.agents` azd extension
 (pinned to 1.2.0, with its dependencies) required by the hosted
 `manufacturing-agent` service; a local `azd up` offers to install it instead.
 The runner uses Node.js 22 for the storefront build and checks that the Azure
-CLI's built-in `containerapp` commands are available. The seed remains
-asynchronous for local deployments; only this workflow waits for its own seed
-execution. Deployments with the same resolved
-environment name are serialized; a running deployment is not canceled by a
-new run, although GitHub may replace a pending run in the same group.
+CLI's built-in `containerapp` commands are available. Deployments with the same
+resolved environment name are serialized; a running deployment is not
+canceled by a new run, although GitHub may replace a pending run in the same
+group.
 
 ### Recreate the local azd environment after a GitHub deployment
 
@@ -454,11 +444,10 @@ remains the deployer service principal's ID, matching the deployed state.
 - The hosted runner's azd state is temporary. The workflow is intended for a
   **fresh demo environment**, not as a stateful redeploy, repair, migration or
   takeover mechanism.
-- On failure, inspect the failed workflow step and the Azure resources in the
-  derived resource group. Do not treat a partial deployment or a green deploy
-  step without successful seed/readiness checks as ready. Re-run only after
-  understanding the partial state; use a different environment name for a new
-  demo.
+- If the workflow fails, inspect the failed step and the Azure resources in
+  the derived resource group. If seeding fails after deployment, inspect the
+  reported execution's logs. Re-run only after understanding the failure;
+  use a different environment name for a new demo.
 - The workflow never runs `azd down` or deletes resources. Teardown remains a
   deliberate, user-run action; `azd down --no-prompt` permanently deletes the
   selected demo environment and its data.

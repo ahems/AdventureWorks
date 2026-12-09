@@ -446,15 +446,14 @@ SP-only clause, or a direct Owner/User Access Administrator assignment fails
 `infra:deployer-access-management`. If Azure cannot return effective assignments
 or role definitions, the result is `BLOCKED`.
 
-The workflow's azd state is temporary and the user may have no Azure access.
-Setting the workflow input `validate_auth_infra=true` runs
-`validate-auth.sh --infra` read-only on the runner as the SP after deployment and
-uploads only a sanitized status-count `summary.md`; detailed reports and
-`report.json` are withheld. Application, MCP and agent profiles still need local
-`azd` access and the seeded demo logins.
+The workflow does not run authentication assurance. For manual checks after
+seeding succeeds, recover the workflow's temporary azd state locally with
+`scripts/utilities/recover-azd-env.py` and run
+`bash tests/scripts/validate-auth.sh --infra --environment <environment-name>`
+with authorized Azure access. Application, MCP and agent profiles also need
+the seeded demo logins.
 
-To run those profiles locally after an SP deployment, recover the azd state with
-`scripts/utilities/recover-azd-env.py`. `OBJECT_ID` then remains the SP, so the
+After recovery, `OBJECT_ID` remains the SP, so the
 template's Foundry data-plane roles belong to the SP, not the local operator.
 Without separate Foundry `agents/read` access, Foundry-derived checks (deployed
 agent discovery, the Help Me Choose definition, hosted-agent api-mcp trust and
