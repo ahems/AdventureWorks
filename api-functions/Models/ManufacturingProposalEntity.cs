@@ -38,6 +38,18 @@ public class ManufacturingProposalEntity : ITableEntity
     /// <summary>The agent run that created this proposal.</summary>
     public string? RunId { get; set; }
 
+    /// <summary>Guided mode only: Decision triage of execute, review or skip.</summary>
+    public string? DecisionRecommendation { get; set; }
+
+    /// <summary>Guided mode only: Decision confidence (0-1) when the model answered.</summary>
+    public double? DecisionConfidence { get; set; }
+
+    /// <summary>Guided mode only: machine-readable triage reason, for example decision:low-confidence.</summary>
+    public string? DecisionReason { get; set; }
+
+    /// <summary>"decision" when a Guided-mode Decision auto-rejected the proposal; otherwise null.</summary>
+    public string? DecidedBy { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? ActionedAt { get; set; }
 

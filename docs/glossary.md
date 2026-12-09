@@ -26,10 +26,10 @@ pages that cover each area in depth.
 | Term | Definition |
 | --- | --- |
 | **Flex Consumption** | The Azure Functions hosting plan used by `api-functions`: per-function scaling, VNet integration and optional always-ready instances. See [Azure Functions](services/functions.md). |
-| **Always-ready instance** | A Flex Consumption instance kept running for a specific function group. The demo keeps two: one for the `OrderPlacedSqlTrigger` order listener and one for the `DatabaseChanges` outbox listener. |
+| **Always-ready instance** | A Flex Consumption instance kept running for a specific function group. The demo keeps one, for the `OrderPlacedSqlTrigger` order listener. |
 | **Durable Functions / `push-v1`** | Durable Functions run long utility workflows (for example language-file translation). `push-v1` is the orchestration version new instances start with; the worker uses `CurrentOrOlder` matching so older histories still replay. |
-| **Outbox** | The `dbo.RealtimeNotificationOutbox` table. Database triggers write a row whenever selected tables change, so changes made directly through DAB still produce real-time events. |
-| **DatabaseChanges** | The single SQL-trigger function that watches the outbox, maps each changed entity to Web PubSub groups and publishes a `database-changed` event. |
+| **Change Event Streaming (CES)** | An Azure SQL preview feature that reads committed inserts, updates and deletes from the transaction log and sends them as CloudEvents to Azure Event Hubs. The seed job streams 22 tables to the `sql-changes` hub, so changes made directly through DAB still produce real-time events. See [Real-time eventing](architecture/realtime-eventing.md#3-sql-changes-through-change-event-streaming). |
+| **DatabaseChanges** | The single Event Hubs-trigger function that reads Change Event Streaming events from the `sql-changes` hub, maps each changed table to Web PubSub groups and publishes a `database-changed` event. |
 | **Web PubSub hub / group** | Azure Web PubSub delivers WebSocket messages. The demo uses one hub, `adventureworks`, and ten groups (for example `orders`, `manufacturing-ops`, `warehouse`); a client joins only the groups its token allows. See [Real-time eventing](architecture/realtime-eventing.md). |
 | **Coalescing** | Server-side batching of bursts of the same event: the first event is sent immediately and later ones within five seconds collapse into one trailing event. |
 | **NotifyingTableClient** | A wrapper around an Azure Table Storage client that publishes a `state-changed` event to a Web PubSub group after each successful write, so table-backed state (simulator, pipeline, agent configuration) updates the apps live. |
@@ -60,8 +60,8 @@ pages that cover each area in depth.
 | **Microsoft Foundry** | Azure's AI platform. The demo deploys a Foundry account and project with chat and embedding models (and an optional image model). |
 | **Prompt agent** | A Foundry agent defined by instructions, a model and optionally MCP tools — for example the storefront chat agent or the promotion agent. |
 | **Hosted agent** | Agent code that Foundry runs for you. The demo's hosted Manufacturing agent (`manufacturing-agent/`) is deployed with `host: azure.ai.agent`. See [Hosted Manufacturing agent](services/manufacturing-agent.md). |
-| **Agent mode** | How much the Manufacturing agent may do: **Off** (0), **ReadOnly** (1, observe and report), **ProposePending** (2, propose actions for human approval) or **FullyAutonomous** (3, act directly until the auto-shutoff time). |
-| **Proposal** | An action suggested by the Manufacturing agent in ProposePending mode, such as starting a production run or placing a purchase order. A person approves or rejects it; unanswered proposals expire after five minutes. |
+| **Agent mode** | How much the Manufacturing agent may do: **Off** (0), **ReadOnly** (1, observe and report), **ProposePending** (2, propose actions for human approval) **FullyAutonomous** (3, act directly until the auto-shutoff time) or **Guided** (4, propose actions that a Decision model triages before a person approves them). |
+| **Proposal** | An action suggested by the Manufacturing agent in ProposePending or Guided mode, such as starting a production run or placing a purchase order. A person approves or rejects it; unanswered proposals expire after five minutes. |
 | **Autonomy guard** | A check in api-mcp that allows the hosted agent to start production runs or place supply orders only while the agent is in FullyAutonomous mode and before its auto-shutoff time. |
 | **RAI policy** | A Responsible AI content-filter policy in Foundry. The storefront chat uses the `AdventureWorks-Eshop` policy to block jailbreaks, harmful content and code output. |
 
@@ -99,3 +99,4 @@ See [Order lifecycle](features/commerce/order-lifecycle.md).
 | **Seed job** | A Container Apps job that loads the AdventureWorks database, product images and demo extensions after provisioning. It runs asynchronously. See [Seed job](services/seed-job.md). |
 | **`SEED_SKIP_EXISTING`** | Seed-job setting that, when `true`, keeps data already present and applies only the missing parts on a re-run. |
 | **Demo/POC environment** | Every deployment is disposable: changes are made in source and redeployed, and environments are recreated rather than repaired in place. |
+| **Health model** | An Azure Monitor health model (preview, `aw-health-*`) that rolls Resource Health, metric and log signals from the platform services up into storefront, admin and manufacturing journey health. See [Monitoring](operations/monitoring.md#azure-monitor-health-model). |

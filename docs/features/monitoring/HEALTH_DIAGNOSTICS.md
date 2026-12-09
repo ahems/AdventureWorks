@@ -1,6 +1,6 @@
 ---
 title: Storefront health diagnostics
-summary: What the storefront /health page and the Functions and MCP readiness contracts check, what a pass does and does not establish, and how to validate them after deployment.
+summary: What the storefront /health page and the Functions and MCP readiness contracts check, what a pass does and does not establish, how to validate them after deployment, and how the Azure Monitor health model complements them.
 audience: [operator, developer, demo-presenter]
 components: [app, api-functions, api-mcp, api]
 related:
@@ -183,6 +183,23 @@ job just to deploy diagnostics. For smoke tests, resolve endpoints from
 For continuous availability, queue backlog/poison-message monitoring, agent
 failures, order delivery progress, or telemetry ingestion, use Azure Monitor and
 Application Insights rather than keeping this browser page open.
+
+## Azure Monitor health model
+
+The deployment also provisions an Azure Monitor health model (preview,
+`aw-health-<token>`, azd output `HEALTH_MODEL_NAME`). It rolls Resource Health,
+metric and Application Insights log signals from the storefront, admin and
+manufacturing apps, Functions, DAB, api-mcp, SQL, storage, Web PubSub, Key Vault and
+Foundry up into three user-journey entities (storefront shopping and checkout, admin
+operations, manufacturing operations) using worst-of aggregation. Open it in the Azure
+portal under **Azure Monitor → Health models**. It is read-only and sends no
+notifications.
+
+The health model complements, and does not replace, the Functions
+`/api/health/readiness` and MCP `/ready` contracts described above. It is created in
+Sweden Central when the deployment region does not support health models. Opting out
+with `ENABLE_HEALTH_MODEL=false` requires recreating the environment. Details:
+[monitoring](../../operations/monitoring.md#azure-monitor-health-model).
 
 ## Related
 

@@ -94,7 +94,7 @@ DESCRIPTION="Generates batch product reviews and staff reply texts for Adventure
 
 STARTER_PROMPTS='[{"text":"Generate reviews for this product"},{"text":"Write staff replies for these reviews"}]'
 
-AGENT_ID=$(upsert_agent "admin-review-batch-agent" "Batch Review Generator" "$INSTRUCTIONS" "$MEMORY_STORE" "$DESCRIPTION" "$STARTER_PROMPTS" "{}" "[]" "false")
+AGENT_ID=$(AGENT_MODEL_DEPLOYMENT="$(content_model_deployment)" upsert_agent "admin-review-batch-agent" "Batch Review Generator" "$INSTRUCTIONS" "$MEMORY_STORE" "$DESCRIPTION" "$STARTER_PROMPTS" "{}" "[]" "false")
 if [ -z "$AGENT_ID" ]; then error "Failed to create admin-review-batch-agent"; exit 1; fi
 success "admin-review-batch-agent created: $AGENT_ID"
 azd env set AI_AGENT_REVIEW_BATCH_ID "$AGENT_ID"

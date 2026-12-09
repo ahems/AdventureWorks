@@ -1,6 +1,6 @@
 ---
 title: Azure Functions route and trigger reference
-summary: Complete catalog of the 238 Azure Functions in api-functions, with trigger, HTTP method and route, authorization tier, OAuth scope, Web PubSub push events and behaviour notes, grouped by feature area.
+summary: Complete catalog of the 239 Azure Functions in api-functions, with trigger, HTTP method and route, authorization tier, OAuth scope, Web PubSub push events and behaviour notes, grouped by feature area.
 audience: [developer, operator, security-reviewer, ai-agent]
 components: [api-functions]
 related:
@@ -10,13 +10,13 @@ related:
   - docs/reference/storage-resources.md
 ---
 
-# Azure Functions route and trigger reference (all 238 functions)
+# Azure Functions route and trigger reference (all 239 functions)
 
 This page lists every function in the `api-functions` Flex Consumption app: what triggers it, the HTTP route or trigger source, the OAuth tier and scope enforced by the Functions middleware, and the Web PubSub events it pushes.
 
 **How this page was derived.** The rows were generated from the current source tree, not written by hand:
 
-- Function names, triggers, HTTP methods, routes, queue names, timer schedules and SQL tables come from the `[Function]`, `[HttpTrigger]`, `[QueueTrigger]`, `[TimerTrigger]`, `[SqlTrigger]`, `[OrchestrationTrigger]` and `[ActivityTrigger]` attributes in `api-functions/Functions/*.cs` (queue-name constants resolved to their values).
+- Function names, triggers, HTTP methods, routes, queue names, timer schedules, SQL tables and Event Hubs come from the `[Function]`, `[HttpTrigger]`, `[QueueTrigger]`, `[TimerTrigger]`, `[SqlTrigger]`, `[EventHubTrigger]`, `[OrchestrationTrigger]` and `[ActivityTrigger]` attributes in `api-functions/Functions/*.cs` (queue-name constants resolved to their values).
 - Tier, scope and ownership notes come from `api-functions/Auth/FunctionAuthorizationRegistry.cs`.
 - The **Web PubSub push** and **Notes** columns were checked by hand against the `WebPubSubService.SendToGroupAsync` / `SendCoalescedAsync` call sites and `NotifyingTableClient` users in `api-functions/Services/`.
 - The result was cross-checked against the per-route authorization matrix in [ROUTE_SCOPE_MATRIX.md](../features/functions-oauth/ROUTE_SCOPE_MATRIX.md).
@@ -27,20 +27,21 @@ If you add, rename or re-route a function, update this page and the route matrix
 
 | Trigger type | Count |
 |---|---|
-| HTTP | 205 |
+| HTTP | 207 |
 | Durable activity | 6 |
 | Queue | 16 |
-| Timer | 7 |
+| Timer | 6 |
 | Durable orchestrator | 2 |
-| SQL trigger | 2 |
-| **Total** | **238** |
+| SQL trigger | 1 |
+| Event Hubs trigger | 1 |
+| **Total** | **239** |
 
 | HTTP authorization tier | Count | Meaning |
 |---|---|---|
 | Public | 20 | No token required: guest cart, sign-up, password reset, semantic search and Help Me Choose, AI chat entry points, health, OpenAPI, sitemap and seed status. Some of these routes apply their own checks when a token is present. |
 | Authenticated | 1 | Any valid Functions-audience token (`/api/webpubsub/negotiate`, which also requires `realtime.connect`). |
 | Consumer | 20 | Signed-in shopper; the registry adds an ownership check on the customer or business-entity identifier. |
-| Internal | 164 | Employee or manufacturing category plus the listed scope. |
+| Internal | 166 | Employee or manufacturing category plus the listed scope. |
 
 | Scope (HTTP functions) | Count |
 |---|---|
@@ -54,12 +55,13 @@ If you add, rename or re-route a function, update this page and the route matrix
 | `customers.read` | 5 |
 | `customers.write` | 9 |
 | `realtime.connect` | 1 |
+| `monitoring.read` | 2 |
 
 Non-HTTP triggers have no tier or scope: they run inside the Functions host with the runtime managed identity. 40 of the internal HTTP routes are also reached by api-mcp tools through its Functions proxy (see [api-mcp](../services/api-mcp.md)).
 
 ## Legend
 
-- **Method and route / source**: for HTTP, the method(s) and the full path including the `/api` prefix. Routes shown as `/api/<FunctionName>` use the default route (no `Route` set). For other triggers: queue name, timer CRON (six-field, seconds first, UTC), SQL table, or the Durable function type.
+- **Method and route / source**: for HTTP, the method(s) and the full path including the `/api` prefix. Routes shown as `/api/<FunctionName>` use the default route (no `Route` set). For other triggers: queue name, timer CRON (six-field, seconds first, UTC), SQL table, Event Hub, or the Durable function type.
 - **Web PubSub push**: `group:event`. Every event in the `orders` group is sent on the wire as `{"event":"orders-changed"}` and every event in the `finance` group as `{"event":"finance-changed"}`; the original event name is shown for traceability. `*` marks a conditional push. `state-changed` events come from `NotifyingTableClient` and are coalesced in a 5-second window. See [Web PubSub events](webpubsub-events.md).
 - **Notes**: ownership checks, default routes and other behaviour worth knowing. Every HTTP `GET` is a pure read; see [GET routes are read-only](../services/functions.md#get-routes-are-read-only).
 
@@ -425,9 +427,18 @@ Source files: `HelpMeChooseFunctions.cs`, `AIAgentFunctions.cs`. 5 functions.
 | `AIAgentChat` | HTTP | POST `/api/agent/chat` | Public | — | — | — |
 | `AIAgentStatus` | HTTP | GET `/api/agent/status` | Public | — | — | — |
 
+### AI quality
+
+Source file: `AiQualityFunctions.cs`. 2 functions. Both are executive-admin only, read Foundry evaluation results with the runtime managed identity and return scores, labels and counts only — never prompts, responses or judge reasoning. Only evals tagged `app=adventureworks` are visible. See [AI quality testing](../testing/ai-quality.md).
+
+| Function | Trigger | Method and route / source | Tier | Scope | Web PubSub push | Notes |
+|---|---|---|---|---|---|---|
+| `AiQualityRuns` | HTTP | GET `/api/ai-quality/runs` | Internal | `monitoring.read` | — | Executive-admin role; latest runs across AdventureWorks evals (bounded) |
+| `AiQualityRun` | HTTP | GET `/api/ai-quality/evals/{evalId}/runs/{runId}` | Internal | `monitoring.read` | — | Executive-admin role; per-item scores (up to 100 items); 404 for other apps' evals |
+
 ### Platform: health, OpenAPI, sitemap, seed status and real-time
 
-Source files: `HealthCheckFunction.cs`, `OpenApiFunction.cs`, `SitemapFunction.cs`, `SeedJobStatusFunction.cs`, `WebPubSubNegotiateFunction.cs`, `DatabaseChangeNotifications.cs`, `UtilityLifecycleNotifications.cs`. 11 functions.
+Source files: `HealthCheckFunction.cs`, `OpenApiFunction.cs`, `SitemapFunction.cs`, `SeedJobStatusFunction.cs`, `WebPubSubNegotiateFunction.cs`, `DatabaseChangeNotifications.cs`, `UtilityLifecycleNotifications.cs`. 10 functions.
 
 | Function | Trigger | Method and route / source | Tier | Scope | Web PubSub push | Notes |
 |---|---|---|---|---|---|---|
@@ -438,7 +449,6 @@ Source files: `HealthCheckFunction.cs`, `OpenApiFunction.cs`, `SitemapFunction.c
 | `GetSitemap` | HTTP | GET `/api/sitemap.xml` | Public | — | — | — |
 | `SeedJobStatus` | HTTP | GET `/api/seed/status` | Public | — | — | — |
 | `NegotiateWebPubSub` | HTTP | GET `/api/webpubsub/negotiate` | Authenticated | `realtime.connect` | — | — |
-| `DatabaseChanges` | SQL trigger | `[dbo].[RealtimeNotificationOutbox]` | — | — | mapped groups:database-changed (coalesced per entity) | — |
-| `CleanupDatabaseNotifications` | Timer | `0 0 3 * * *` | — | — | — | — |
+| `DatabaseChanges` | Event Hubs | `%SQL_CHANGES_EVENT_HUB%` (`sql-changes`), consumer group `functions` | — | — | mapped groups:database-changed (coalesced per entity) | Azure SQL Change Event Streaming CloudEvents; reads table and operation only |
 | `RegisterUtilityLifecycle` | Durable activity | — | — | — | utilities:utility-status-changed | — |
 | `ObserveUtilityLifecycle` | Queue | `utility-status-queue` | — | — | utilities:utility-status-changed | — |

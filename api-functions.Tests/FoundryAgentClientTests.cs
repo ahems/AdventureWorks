@@ -199,6 +199,36 @@ public class FoundryAgentClientTests
         Assert.DoesNotContain(clientId.ToString(), properties);
     }
 
+    [Theory]
+    [InlineData("gpt-5-mini-2025-08-07", "gpt-5-mini-2025-08-07")]
+    [InlineData("bad model <script>", "unknown")]
+    [InlineData(null, "unknown")]
+    public async Task Completed_response_records_the_served_model_for_model_router(string? model, string expected)
+    {
+        using var handler = new FoundryHandler
+        {
+            CustomResponse = JsonSerializer.Serialize(new
+            {
+                id = "resp-router",
+                status = "completed",
+                model,
+                output = new[] { new { type = "message", content = new[] { new { type = "output_text", text = "Copy" } } } }
+            })
+        };
+        var channel = new TelemetryTestCapture();
+        using var telemetry = channel.CreateConfiguration();
+        var client = new FoundryAgentClient(NullLogger<FoundryAgentClient>.Instance,
+            new TelemetryClient(telemetry), new TestCredential(),
+            "https://foundry.test/api/projects/demo", new TestHttpClientFactory(handler));
+
+        var response = await client.InvokeAsync("agent", "Write copy", toolChoice: "none");
+
+        var completed = Assert.Single(channel.Items.OfType<EventTelemetry>(),
+            item => item.Name == "Foundry.Responses.Completed");
+        Assert.Equal(expected, completed.Properties["ServedModel"]);
+        Assert.Equal(expected, response.ServedModel);
+    }
+
     [Fact]
     public async Task Credential_check_tracks_the_token_for_each_completed_response_not_the_definition_fetch()
     {
@@ -929,7 +959,7 @@ public class FoundryAgentClientTests
         var reviewService = new ReviewService("not-a-connection-string", "unused", publisher,
             moderationTable: table);
         var function = new ReviewModerationQueueFunction(
-            NullLogger<ReviewModerationQueueFunction>.Instance, reviewService, service, telemetryClient, publisher);
+            NullLogger<ReviewModerationQueueFunction>.Instance, reviewService, service, telemetryClient, publisher, DecisionService.Disabled);
         BinaryData Message(int reviewId) => BinaryData.FromString(JsonSerializer.Serialize(
             new ReviewModerationQueueMessage { JobId = "job-1", ProductReviewId = reviewId }));
 
@@ -973,7 +1003,7 @@ public class FoundryAgentClientTests
         var reviewService = new ReviewService("not-a-connection-string", "unused", publisher,
             moderationTable: table);
         var logger = new CapturingLogger<ReviewModerationQueueFunction>();
-        var function = new ReviewModerationQueueFunction(logger, reviewService, service, telemetryClient, publisher);
+        var function = new ReviewModerationQueueFunction(logger, reviewService, service, telemetryClient, publisher, DecisionService.Disabled);
         var message = BinaryData.FromString(JsonSerializer.Serialize(
             new ReviewModerationQueueMessage { JobId = "job-1", ProductReviewId = 1 }));
 

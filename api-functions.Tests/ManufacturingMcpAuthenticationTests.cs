@@ -118,6 +118,19 @@ public class ManufacturingMcpAuthenticationTests
         Assert.Equal(mode.ToString(), McpServiceAuthentication.GetModeFromMessages([message]));
     }
 
+    [Fact]
+    public void Guided_mode_runs_the_hosted_agent_with_only_the_propose_pending_read_tools()
+    {
+        var agentMode = api_functions.Functions.ManufacturingAgentQueueTrigger.HostedAgentMode(ManufacturingAgentMode.Guided);
+        var message = $"order\nMode={agentMode} ({(int)agentMode})\nrun";
+
+        var parsed = McpServiceAuthentication.GetModeFromMessages([message]);
+
+        Assert.Equal("ProposePending", parsed);
+        Assert.DoesNotContain("place_supply_order", McpServiceAuthentication.GetToolsForMode(parsed));
+        Assert.DoesNotContain("begin_manufacturing_run", McpServiceAuthentication.GetToolsForMode(parsed));
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.Unauthorized)]
     [InlineData(HttpStatusCode.Forbidden)]

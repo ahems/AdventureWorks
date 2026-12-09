@@ -542,7 +542,8 @@ try {
         }
         Import-Module (Join-Path $PSScriptRoot 'RuntimeDatabaseAccess.psm1') -Force -ErrorAction Stop
         Grant-RuntimeChangeTrackingAccess -Connection $conn -IdentityName $env:RUNTIME_MANAGED_IDENTITY_NAME
-        Write-Log 'Realtime notification outbox, transactional triggers, tracking and runtime grants verified.'
+        Initialize-ChangeEventStreaming -Connection $conn -EventHubNamespace $env:SQL_CHANGES_EVENT_HUB_NAMESPACE -EventHubName $env:SQL_CHANGES_EVENT_HUB
+        Write-Log 'Realtime Change Event Streaming, order tracking and runtime grants verified.'
         $script:seedSuccess = $true
         return
     }
@@ -595,9 +596,10 @@ IF NOT EXISTS (SELECT 1 FROM Production.Product)
             Write-Log "Manufacturing overlays verified and committed: $($result | ConvertTo-Json -Compress -Depth 5)"
             if ($env:RUNTIME_MANAGED_IDENTITY_CLIENT_ID) {
                 Grant-RuntimeChangeTrackingAccess -Connection $conn -IdentityName $env:RUNTIME_MANAGED_IDENTITY_NAME
+                Initialize-ChangeEventStreaming -Connection $conn -EventHubNamespace $env:SQL_CHANGES_EVENT_HUB_NAMESPACE -EventHubName $env:SQL_CHANGES_EVENT_HUB
                 Grant-RuntimeXmlSchemaAccess -Connection $conn -IdentityName $env:RUNTIME_MANAGED_IDENTITY_NAME
                 Grant-RuntimeDefaultMetadataAccess -Connection $conn -IdentityName $env:RUNTIME_MANAGED_IDENTITY_NAME
-                Write-Log "Runtime Change Tracking, manufacturing XML schema and default metadata access granted."
+                Write-Log "Runtime Change Tracking, Change Event Streaming, manufacturing XML schema and default metadata access granted."
             }
             $script:seedSuccess = $true
             return
@@ -2739,6 +2741,8 @@ WHERE e.EmailAddress = 'demo.admin@adventureworks.com';
     if ($env:RUNTIME_MANAGED_IDENTITY_CLIENT_ID) {
         Grant-RuntimeChangeTrackingAccess -Connection $conn -IdentityName $env:RUNTIME_MANAGED_IDENTITY_NAME
         Write-Log "Runtime Change Tracking access granted on Sales.SalesOrderHeader."
+        Initialize-ChangeEventStreaming -Connection $conn -EventHubNamespace $env:SQL_CHANGES_EVENT_HUB_NAMESPACE -EventHubName $env:SQL_CHANGES_EVENT_HUB
+        Write-Log "Change Event Streaming enabled for realtime notification tables."
         Grant-RuntimeXmlSchemaAccess -Connection $conn -IdentityName $env:RUNTIME_MANAGED_IDENTITY_NAME
         Write-Log "Runtime XML schema access granted on Production.ManuInstructionsSchemaCollection."
     }

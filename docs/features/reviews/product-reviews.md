@@ -21,7 +21,7 @@ Product pages show customer reviews with ratings, helpful votes and store replie
 - **Random AI reviews:** generate playful reviews for many products in the background.
 - **Verified-purchase reviews:** generate reviews only from customers whose orders for the product were delivered, with store replies to a share of them.
 - **Per-product reviews with replies:** generate reviews and replies for one product.
-- **AI moderation:** analyse every unmoderated review, write a store reply and mark it moderated.
+- **AI moderation:** pre-screen every pending review with an Azure OpenAI Decisions gate, then write a store reply and approve it, hold it for staff or reject it.
 - **Batch analysis:** analyse a set of reviews (sentiment and themes) on demand.
 - **Review embeddings:** create `CommentsEmbedding` vectors for search.
 
@@ -61,12 +61,12 @@ flowchart TD
   Mod --> Replies
   Mod --> SQL
   Mod --> ModJob[("Table reviewModerationJob")]
-  SQL --> Outbox["Database outbox"] --> Push["Web PubSub reviews"]
+  SQL --> CES["Change Event Streaming<br/>Event Hub sql-changes"] --> Push["Web PubSub reviews"]
 ```
 
 ### Storefront
 
-- Reviews are read with DAB GraphQL `productReviews`.
+- Reviews are read with DAB GraphQL `productReviews`. Storefront queries exclude reviews whose `ModerationStatus` is `held` or `rejected`.
 - A signed-in customer creates a review with DAB REST `POST /api/ProductReview`. The storefront sends the customer's `UserID`, and DAB's database policy rejects the request unless it matches the `business_entity_id` claim in the signed token.
 - A signed-in customer votes a review helpful with Functions `POST /api/reviews/{id}/vote` and removes the vote with `DELETE` on the same route. The server stores one `Production.ProductReviewVote` row per customer and review, changes `HelpfulVotes` in the same transaction and returns the new count. A repeated vote returns the current count without counting twice, and customers cannot vote for their own review (HTTP 403). The browser remembers your votes in `localStorage` to choose between voting and removing a vote.
 
@@ -89,13 +89,26 @@ flowchart TD
 
 ### Moderation
 
-`POST /api/reviews/moderation/start-analyze-approve-all` snapshots reviews that are not yet moderated and enqueues one message per review on `review-moderation-queue`. Each message runs the review analysis agent, inserts a `ProductReviewReply` and marks the review moderated. `GET /api/reviews/moderation/status` reports progress. `POST /api/reviews/analyze-batch` analyses a supplied list of reviews without changing them.
+`POST /api/reviews/moderation/start-analyze-approve-all` snapshots reviews that are still `pending` and have no reply, and enqueues one message per review on `review-moderation-queue`.
+
+Each message first asks the Azure OpenAI Decisions API (`gpt-6-luna`, deployment `DECISION_DEPLOYMENT`) to choose `approve`, `hold` or `reject` for the review (`ReviewModerationGate`, use case `review_moderation`, threshold 0.8):
+
+| Gate result | Outcome |
+|---|---|
+| Confident `approve` | The review analysis agent drafts a reply; the job inserts a `ProductReviewReply`, sets `IsModerated = 1` and `ModerationStatus = 'approved'` and records the confidence. |
+| Confident `reject` (spam, abuse, unrelated content or personal data) | `ModerationStatus = 'rejected'`; no reply; hidden from the storefront. |
+| `hold`, low confidence, refusal or gate unavailable | `ModerationStatus = 'held'` (fails closed); no reply; hidden from the storefront until staff decide. |
+| No `DECISION_DEPLOYMENT` configured | Previous behaviour: every review goes to the agent and is approved. |
+
+Held and rejected reviews count as skipped in the job state, which also reports `heldCount` and `rejectedCount`. The gate emits a `Decision.Evaluated` event and the function emits `ReviewModeration.Gated` (review id, status and reason only, never review text).
+
+In the admin **Reviews** page, the **Held for review** and **Rejected** filters list those reviews with the gate's reason and confidence. Approve and reject patch `IsModerated`, `ModerationStatus`, `ModerationConfidence` and `ModerationReason` through DAB; SQL Change Event Streaming then refreshes every open admin page. `GET /api/reviews/moderation/status` reports progress. `POST /api/reviews/analyze-batch` analyses a supplied list of reviews without changing them.
 
 ## Data & storage
 
 | Data | Store |
 |---|---|
-| Reviews | `Production.ProductReview` (including `HelpfulVotes`, `IsModerated` and `CommentsEmbedding VECTOR(1536)`) |
+| Reviews | `Production.ProductReview` (including `HelpfulVotes`, `IsModerated`, `ModerationStatus` (`pending`, `approved`, `held`, `rejected`), `ModerationConfidence`, `ModerationReason` and `CommentsEmbedding VECTOR(1536)`) |
 | Helpful votes | `Production.ProductReviewVote` (one row per customer and review; created by the seed job) |
 | Store replies | `Production.ProductReviewReply` |
 | Job state | Tables `verifiedReviewsJob`, `reviewModerationJob` |
@@ -131,6 +144,7 @@ See [DAB entities](../../reference/dab-entities.md) and [Functions route scopes]
 | `AI_AGENT_REVIEW_BATCH_ID` | Random and per-product reviews, and store replies |
 | `AI_AGENT_REVIEW_ID` | Verified-purchase reviews |
 | `AI_AGENT_REVIEW_ANALYSIS_ID` | Moderation and batch analysis |
+| `DECISION_DEPLOYMENT` | Azure OpenAI Decisions moderation gate (not an agent; optional) |
 
 See [Foundry agents](../ai/foundry-agents.md).
 
@@ -139,6 +153,8 @@ See [Foundry agents](../ai/foundry-agents.md).
 - Generated reviews are fictional demo content written in a deliberately playful tone.
 - Verified reviews need delivered orders; run the [order pipeline](../commerce/order-lifecycle.md) or [shopping simulator](../simulators/shopping-simulator.md) first.
 - New reviews are not searchable until review embeddings are generated.
+- Held and rejected reviews are hidden by the storefront query filter, and review summaries and semantic search exclude them in SQL. DAB itself does not enforce this, because the auth assurance suite allows only owner-equality read policies for public roles, so a direct anonymous DAB read can still return them. Treat this as demo content moderation, not access control.
+- The Decisions API is not available in East US 2; the deployment is created in the Foundry region.
 
 ## Related code & docs
 

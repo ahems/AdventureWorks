@@ -870,6 +870,11 @@ public class FoundryAgentClient
     }
 
     /// <summary>Emits bounded application content only for an already admitted, revalidated server lease.</summary>
+    internal static string SanitizeModelName(string? model) =>
+        model is { Length: > 0 and <= 64 } && model.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_')
+            ? model
+            : "unknown";
+
     public static async Task EmitCapturedFieldsAsync(MonitoringCaptureService capture, TelemetryClient telemetry,
         CaptureLease lease, IReadOnlyDictionary<string, string?> fields, string? spanId = null,
         string? jobId = null, string? sessionId = null, string reasoningSummaryStatus = "unsupported",
@@ -1087,6 +1092,10 @@ public class FoundryAgentClient
                 outputTokens = outputCount;
         }
         var outputItemTypes = outputShape.Count > 0 ? string.Join(",", outputShape.Distinct()) : "none";
+        // With Model Router the response names the underlying model that served the request.
+        var servedModel = SanitizeModelName(root.TryGetProperty("model", out var modelProp) && modelProp.ValueKind == JsonValueKind.String
+            ? modelProp.GetString()
+            : null);
 
         _telemetryClient.TrackEvent("Foundry.Responses.Completed", new Dictionary<string, string>
         {
@@ -1105,7 +1114,8 @@ public class FoundryAgentClient
             ["InputTokens"] = inputTokens?.ToString() ?? "unknown",
             ["OutputTokens"] = outputTokens?.ToString() ?? "unknown",
             ["OutputItemTypes"] = outputItemTypes,
-            ["UsageReported"] = usageReported ? "true" : "false"
+            ["UsageReported"] = usageReported ? "true" : "false",
+            ["ServedModel"] = servedModel
         });
 
         _logger.LogInformation(
@@ -1126,6 +1136,7 @@ public class FoundryAgentClient
             Refused = refused,
             ResponseId = responseId,
             ResponseText = responseText.ToString(),
+            ServedModel = servedModel,
             ToolsUsed = toolsUsed.Distinct().ToList(),
             InputTokens = inputTokens,
             OutputTokens = outputTokens
@@ -1782,6 +1793,8 @@ public class FoundryMessage
 /// <summary>Parsed response from a Foundry Responses API call.</summary>
 public class FoundryAgentResponse
 {
+    /// <summary>Model that served the response (the routed model when Model Router is used).</summary>
+    public string ServedModel { get; set; } = "unknown";
     public string? MonitoringSessionId { get; set; }
     public bool Refused { get; set; }
     /// <summary>

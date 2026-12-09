@@ -140,7 +140,7 @@ All events go to the `orders` group:
 
 | Event | Sent by |
 |---|---|
-| `database-changed` | `OrderPlacedSqlTrigger` and the database outbox |
+| `database-changed` | `OrderPlacedSqlTrigger` and `DatabaseChanges` (Change Event Streaming) |
 | `order-placed` | Order trigger (every inserted order, regardless of manufacturing agent mode) and `POST /api/store-orders` |
 | `order-status-changed` | `ProcessSalesOrderStatus` and `POST /api/orders/{id}/cancel` |
 | `orders-delivered` | `OrderDelivery_Timer` |
@@ -167,7 +167,7 @@ Customers see only their own orders through DAB ownership policies. See [Functio
 | `AI_AGENT_ORDER_ID` | Foundry agent for AI order generation |
 | `SQL_CONNECTION_STRING` | SQL trigger and order updates |
 
-`OrderPlacedSqlTrigger` runs in its own always-ready Flex Consumption scale group.
+`OrderPlacedSqlTrigger` runs in its own always-ready Flex Consumption scale group, the only always-ready instance in the app.
 
 ## Limits
 

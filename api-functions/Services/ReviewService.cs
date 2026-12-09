@@ -204,6 +204,7 @@ public class ReviewService
             LEFT JOIN Production.ProductPhoto pp ON ppp.ProductPhotoID = pp.ProductPhotoID
             WHERE p.FinishedGoodsFlag = 1
               AND pr.CommentsEmbedding IS NOT NULL
+              AND pr.ModerationStatus NOT IN (N'held', N'rejected')
             ORDER BY VECTOR_DISTANCE('cosine', pr.CommentsEmbedding, CAST(@QueryEmbedding AS VECTOR(1536)))";
 
         var results = await connection.QueryAsync<SemanticSearchResult>(sql, new
@@ -231,6 +232,7 @@ public class ReviewService
                 ModifiedDate
             FROM Production.ProductReview
             WHERE ProductID = @ProductId
+              AND ModerationStatus NOT IN (N'held', N'rejected')
             ORDER BY ReviewDate DESC",
             new { ProductId = productId });
 
@@ -738,6 +740,7 @@ public class ReviewService
             LEFT JOIN Production.Product p
                 ON p.ProductID = pr.ProductID
             WHERE ISNULL(pr.IsModerated, 0) = 0
+              AND pr.ModerationStatus = N'pending'
               AND rr.ProductReviewReplyID IS NULL
             ORDER BY pr.ProductReviewID";
 
@@ -751,7 +754,8 @@ public class ReviewService
     public async Task<ReviewModerationApplyOutcome> ApplyModerationReplyAndApproveAsync(
         int reviewId,
         string replyText,
-        string repliedBy = "AdventureWorks Team")
+        string repliedBy = "AdventureWorks Team",
+        double? moderationConfidence = null)
     {
         using var connection = await GetConnectionAsync();
         using var tx = connection.BeginTransaction();
@@ -780,6 +784,7 @@ public class ReviewService
                 await connection.ExecuteAsync(@"
                     UPDATE Production.ProductReview
                     SET IsModerated = 1,
+                        ModerationStatus = N'approved',
                         ModifiedDate = GETDATE()
                     WHERE ProductReviewID = @ReviewId",
                     new { ReviewId = reviewId }, tx);
@@ -805,13 +810,51 @@ public class ReviewService
         await connection.ExecuteAsync(@"
             UPDATE Production.ProductReview
             SET IsModerated = 1,
+                ModerationStatus = N'approved',
+                ModerationConfidence = @Confidence,
+                ModerationReason = CASE WHEN @Confidence IS NULL THEN NULL ELSE N'decision:approve' END,
                 ModifiedDate = GETDATE()
             WHERE ProductReviewID = @ReviewId",
-            new { ReviewId = reviewId }, tx);
+            new { ReviewId = reviewId, Confidence = ToModerationConfidence(moderationConfidence) }, tx);
 
         tx.Commit();
         return ReviewModerationApplyOutcome.Applied;
     }
+
+    /// <summary>
+    /// Records an automated hold/reject outcome for a still-pending review. Returns false when the
+    /// review no longer exists or was already decided by someone else.
+    /// </summary>
+    public async Task<bool> RecordAutomatedModerationOutcomeAsync(
+        int reviewId, string status, double? confidence, string reason)
+    {
+        if (status is not (ReviewModerationStatus.Held or ReviewModerationStatus.Rejected))
+            throw new ArgumentOutOfRangeException(nameof(status), status, "Automated outcomes are held or rejected.");
+
+        using var connection = await GetConnectionAsync();
+        var rows = await connection.ExecuteAsync(@"
+            UPDATE Production.ProductReview
+            SET ModerationStatus = @Status,
+                ModerationConfidence = @Confidence,
+                ModerationReason = @Reason,
+                ModifiedDate = GETDATE()
+            WHERE ProductReviewID = @ReviewId
+              AND ISNULL(IsModerated, 0) = 0
+              AND ModerationStatus = N'pending'",
+            new
+            {
+                ReviewId = reviewId,
+                Status = status,
+                Confidence = ToModerationConfidence(confidence),
+                Reason = reason.Length > 100 ? reason[..100] : reason
+            });
+        return rows == 1;
+    }
+
+    private static decimal? ToModerationConfidence(double? confidence) =>
+        confidence is double value && double.IsFinite(value)
+            ? Math.Round((decimal)Math.Clamp(value, 0d, 1d), 4)
+            : null;
 
     public async Task<ReviewModerationJobState> GetReviewModerationJobStateAsync()
     {
@@ -830,6 +873,8 @@ public class ReviewService
                 SuccessCount = entity.Value.GetInt32("SuccessCount") ?? 0,
                 FailedCount = entity.Value.GetInt32("FailedCount") ?? 0,
                 SkippedCount = entity.Value.GetInt32("SkippedCount") ?? 0,
+                HeldCount = entity.Value.GetInt32("HeldCount") ?? 0,
+                RejectedCount = entity.Value.GetInt32("RejectedCount") ?? 0,
                 StartedAt = entity.Value.GetDateTimeOffset("StartedAt"),
                 LastProgressAt = entity.Value.GetDateTimeOffset("LastProgressAt"),
                 CompletedAt = entity.Value.GetDateTimeOffset("CompletedAt"),
@@ -854,6 +899,8 @@ public class ReviewService
             ["SuccessCount"] = state.SuccessCount,
             ["FailedCount"] = state.FailedCount,
             ["SkippedCount"] = state.SkippedCount,
+            ["HeldCount"] = state.HeldCount,
+            ["RejectedCount"] = state.RejectedCount,
             ["StartedAt"] = state.StartedAt,
             ["LastProgressAt"] = state.LastProgressAt,
             ["CompletedAt"] = state.CompletedAt,
@@ -874,7 +921,8 @@ public class ReviewService
         bool skipped,
         bool failed,
         string? lastError,
-        bool stopJob = false)
+        bool stopJob = false,
+        string? automatedOutcome = null)
     {
         var client = GetReviewModerationTableClient();
         const int maxAttempts = 6;
@@ -904,6 +952,10 @@ public class ReviewService
             entity["SuccessCount"] = successCount;
             entity["SkippedCount"] = skippedCount;
             entity["FailedCount"] = failedCount;
+            entity["HeldCount"] = (entity.GetInt32("HeldCount") ?? 0) +
+                (automatedOutcome == ReviewModerationStatus.Held ? 1 : 0);
+            entity["RejectedCount"] = (entity.GetInt32("RejectedCount") ?? 0) +
+                (automatedOutcome == ReviewModerationStatus.Rejected ? 1 : 0);
             entity["LastProgressAt"] = DateTimeOffset.UtcNow;
             if (!string.IsNullOrWhiteSpace(lastError))
             {
@@ -933,6 +985,8 @@ public class ReviewService
                     SuccessCount = entity.GetInt32("SuccessCount") ?? 0,
                     FailedCount = entity.GetInt32("FailedCount") ?? 0,
                     SkippedCount = entity.GetInt32("SkippedCount") ?? 0,
+                    HeldCount = entity.GetInt32("HeldCount") ?? 0,
+                    RejectedCount = entity.GetInt32("RejectedCount") ?? 0,
                     StartedAt = entity.GetDateTimeOffset("StartedAt"),
                     LastProgressAt = entity.GetDateTimeOffset("LastProgressAt"),
                     CompletedAt = entity.GetDateTimeOffset("CompletedAt"),

@@ -57,8 +57,6 @@ function Grant-RuntimeChangeTrackingAccess {
     $command = $Connection.CreateCommand()
     try {
         $command.CommandTimeout = 120
-        $command.CommandText = Get-Content -Raw (Join-Path $PSScriptRoot 'sql/realtime-notification-outbox.sql')
-        $null = $command.ExecuteNonQuery()
         $command.CommandText = @'
 IF OBJECT_ID('Sales.SalesOrderHeader', 'U') IS NULL
     THROW 51022, 'Cannot grant runtime Change Tracking access: SalesOrderHeader is missing.', 1;
@@ -82,8 +80,7 @@ IF OBJECT_ID('az_func.GlobalState', 'U') IS NULL
     );
 ELSE IF COL_LENGTH('az_func.GlobalState', 'LastAccessTime') IS NULL
     ALTER TABLE [az_func].[GlobalState] ADD LastAccessTime datetime NOT NULL DEFAULT GETUTCDATE();
-INSERT INTO @tables VALUES
-    ('Sales.SalesOrderHeader'), ('dbo.RealtimeNotificationOutbox');
+INSERT INTO @tables VALUES ('Sales.SalesOrderHeader');
 DECLARE @table nvarchar(256), @qualified nvarchar(518), @lease nvarchar(258),
     @keys nvarchar(max), @columns nvarchar(max);
 DECLARE tracked_tables CURSOR LOCAL FAST_FORWARD FOR SELECT name FROM @tables;
@@ -92,7 +89,7 @@ FETCH NEXT FROM tracked_tables INTO @table;
 WHILE @@FETCH_STATUS = 0
 BEGIN
     IF OBJECT_ID(@table, 'U') IS NULL
-        THROW 51024, 'A realtime notification table is missing.', 1;
+        THROW 51024, 'A SQL-trigger source table is missing.', 1;
     SET @qualified = QUOTENAME(PARSENAME(@table, 2)) + N'.' + QUOTENAME(PARSENAME(@table, 1));
     IF NOT EXISTS (SELECT 1 FROM sys.change_tracking_tables WHERE object_id = OBJECT_ID(@table))
     BEGIN
@@ -116,7 +113,7 @@ BEGIN
     INNER JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
     WHERE i.object_id = OBJECT_ID(@table) AND i.is_primary_key = 1;
     IF @keys IS NULL
-        THROW 51025, 'Realtime notification tables require a primary key.', 1;
+        THROW 51025, 'SQL-trigger source tables require a primary key.', 1;
     IF OBJECT_ID(N'az_func.' + @lease, 'U') IS NULL
     BEGIN
         SET @sql = N'CREATE TABLE [az_func].' + @lease + N' (' + @columns +
@@ -132,6 +129,29 @@ DEALLOCATE tracked_tables;
         $parameter = $command.CreateParameter()
         $parameter.ParameterName = '@identityName'
         $parameter.Value = $IdentityName
+        $null = $command.Parameters.Add($parameter)
+        $null = $command.ExecuteNonQuery()
+    } finally { $command.Dispose() }
+}
+
+function Initialize-ChangeEventStreaming {
+    param(
+        [Parameter(Mandatory)] $Connection,
+        [Parameter(Mandatory)][string] $EventHubNamespace,
+        [Parameter(Mandatory)][string] $EventHubName
+    )
+
+    $hostName = if ($EventHubNamespace.Contains('.')) { $EventHubNamespace } else { "$EventHubNamespace.servicebus.windows.net" }
+    if ($hostName -notmatch '^[a-zA-Z0-9-]+\.servicebus\.windows\.net$' -or $EventHubName -notmatch '^[a-zA-Z0-9._-]+$') {
+        throw 'Invalid Change Event Streaming Event Hubs destination.'
+    }
+    $command = $Connection.CreateCommand()
+    try {
+        $command.CommandTimeout = 300
+        $command.CommandText = Get-Content -Raw (Join-Path $PSScriptRoot 'sql/change-event-streaming.sql')
+        $parameter = $command.CreateParameter()
+        $parameter.ParameterName = '@destinationLocation'
+        $parameter.Value = "${hostName}:9093/$EventHubName"
         $null = $command.Parameters.Add($parameter)
         $null = $command.ExecuteNonQuery()
     } finally { $command.Dispose() }
@@ -200,4 +220,4 @@ EXEC sp_executesql @sql;
     } finally { $command.Dispose() }
 }
 
-Export-ModuleMember -Function Initialize-RuntimeDatabaseAccess, Grant-RuntimeChangeTrackingAccess, Grant-RuntimeXmlSchemaAccess, Grant-RuntimeDefaultMetadataAccess
+Export-ModuleMember -Function Initialize-RuntimeDatabaseAccess, Grant-RuntimeChangeTrackingAccess, Initialize-ChangeEventStreaming, Grant-RuntimeXmlSchemaAccess, Grant-RuntimeDefaultMetadataAccess

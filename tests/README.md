@@ -18,6 +18,7 @@ explains what each suite proves, how to run it and its side effects. The
 | --- | --- |
 | [`scripts/`](scripts/README.md) | Offline Node and Python regression tests, the authentication assurance runner `validate-auth.sh`, runtime identity probes, browser runners and deployed-API scripts |
 | [`auth/`](auth/) | Authentication assurance engine (`validate.py`), contracts, the agent tool sweep, order canary, mutation suite and their unit tests |
+| [`ai-quality/`](../docs/testing/ai-quality.md) | Opt-in Foundry cloud evaluations and AI red-team scripts, golden datasets and their offline unit tests |
 | [`utils/`](utils/) | Shared TypeScript helpers for the `check-*-dab.ts` scripts |
 
 ## Component test suites

@@ -17,14 +17,15 @@ The `api-functions` service holds the business logic that does not fit plain tab
 
 ## What it contains
 
-The app defines **238 functions**:
+The app defines **237 functions**:
 
 | Trigger | Count | Examples |
 |---|---|---|
 | HTTP | 205 | `PlaceCheckoutOrder`, `SemanticSearch`, `ManufacturingBegin` |
 | Queue | 16 | `ProcessSalesOrderStatus_QueueTrigger`, `ManufacturingAgentQueue_QueueTrigger`, `WorkOrderOperationProcessor` |
-| Timer | 7 | see below |
-| SQL trigger | 2 | `OrderPlacedSqlTrigger` on `Sales.SalesOrderHeader`; `DatabaseChanges` on `dbo.RealtimeNotificationOutbox` |
+| Timer | 6 | see below |
+| SQL trigger | 1 | `OrderPlacedSqlTrigger` on `Sales.SalesOrderHeader` |
+| Event Hubs trigger | 1 | `DatabaseChanges` on the `sql-changes` hub (Azure SQL Change Event Streaming) |
 | Durable orchestrator | 2 | `TranslateLanguageFile_Orchestrator`, `GenerateProductNameEmbeddings_Orchestrator` |
 | Durable activity | 6 | `TranslateSectionActivity`, `SaveNameEmbeddingsActivity` |
 
@@ -39,7 +40,6 @@ Every function, with its route, authorization tier, scope and Web PubSub event, 
 | `ExpireAbandonedReviewJobs` | every minute | Marks abandoned review generation jobs as expired |
 | `CleanupExpiredGuestCarts` | every 10 minutes | Deletes expired guest carts |
 | `OrderDelivery_Timer` | hourly | Moves Shipped (5) orders to Delivered (7) after the configured delivery window |
-| `CleanupDatabaseNotifications` | daily 03:00 | Deletes processed real-time outbox rows older than 7 days |
 | `ArchiveTransactionHistoryTimer` | Sundays 02:00 | Archives old `Production.TransactionHistory` rows |
 
 ### Durable Functions
@@ -64,9 +64,9 @@ Queue triggers decode one Base64 layer. A sender whose `QueueClient` uses `Queue
 | Resource | Function App `av-func-*` ([`flex-api-functions.bicep`](../../infra/modules/flex-api-functions.bicep)) |
 | Plan | Flex Consumption (FC1), Linux, .NET 10 isolated |
 | Scale | Up to 5 instances, 2,048 MB each |
-| Always ready | One instance each for `OrderPlacedSqlTrigger` and `DatabaseChanges` (two total), so the SQL listeners keep running |
+| Always ready | One instance for `OrderPlacedSqlTrigger`, so the order listener keeps running; `DatabaseChanges` scales from zero with Event Hubs target-based scaling |
 | Network | VNet integration to reach private SQL and storage |
-| Identity | Runtime user-assigned managed identity for SQL, storage, Web PubSub, email and Foundry |
+| Identity | Runtime user-assigned managed identity for SQL, storage, Event Hubs, Web PubSub, email and Foundry |
 | Deployment | `azd deploy api-functions --no-prompt` publishes the project directly (`host: function`); there is no container image |
 
 [`api-functions-postdeploy.sh`](../../scripts/hooks/api-functions-postdeploy.sh), called once per deploy by the root `postdeploy.sh`, writes Foundry agent IDs, `MCP_SERVICE_URL` and `MANUFACTURING_AGENT_ENDPOINT` to the app settings.
@@ -109,7 +109,7 @@ Upkeep that used to run inside reads is done by `SimulationMaintenance_Timer` (e
 
 ## Real-time push
 
-`WebPubSubService` sends events to Web PubSub groups after mutations. Services that store state in Azure Tables use `NotifyingTableClient`, which sends a coalesced `state-changed` event after each write. SQL triggers write direct DAB changes to an outbox that `DatabaseChanges` turns into `database-changed` events. `GET /api/webpubsub/negotiate` returns a client URL for the groups the caller's scopes allow.
+`WebPubSubService` sends events to Web PubSub groups after mutations. Services that store state in Azure Tables use `NotifyingTableClient`, which sends a coalesced `state-changed` event after each write. Azure SQL Change Event Streaming sends direct DAB changes to the `sql-changes` Event Hub, and the `DatabaseChanges` Event Hubs trigger turns them into `database-changed` events. `GET /api/webpubsub/negotiate` returns a client URL for the groups the caller's scopes allow.
 
 See [Web PubSub events](../reference/webpubsub-events.md) and [real-time eventing](../architecture/realtime-eventing.md).
 

@@ -143,7 +143,6 @@ All use `unittest`. Run one module with
 | [`test_manufacturing_agent_tools.py`](test_manufacturing_agent_tools.py) | The hosted Manufacturing agent's MCP tool service and its authentication | Yes |
 | [`test_keyvault_firewall.py`](test_keyvault_firewall.py) | Postprovision Key Vault certificate block with mocked `az`. Run directly: `python3 -B tests/scripts/test_keyvault_firewall.py`. A template test also needs the Bicep CLI. | `KeyVaultFirewallTests` only |
 | [`test_localized_catalog_queries.py`](test_localized_catalog_queries.py) | Source guard: SQL joining the localized category or subcategory tables must select one culture or deduplicate | No |
-| [`test_trigger_output_clauses.py`](test_trigger_output_clauses.py) | Source guard: DML on realtime-outbox trigger tables must use `OUTPUT ... INTO` (SQL Server rejects a bare `OUTPUT` there) | No |
 | [`test_github_deployer_setup.py`](test_github_deployer_setup.py), [`test_github_deployment_identity.py`](test_github_deployment_identity.py), [`test_github_deployment_name.py`](test_github_deployment_name.py), [`test_github_oidc_az.py`](test_github_oidc_az.py) | GitHub deployment workflow setup, identity, naming and OIDC renewal with a fake `az` | No |
 | [`test_recover_azd_env.py`](test_recover_azd_env.py) | `scripts/utilities/recover-azd-env.py` with mocked `az`/`azd` | No |
 | [`test_seed_job_execution.py`](test_seed_job_execution.py) | The `scripts/hooks/seed-job-execution.sh` hook helper | No |

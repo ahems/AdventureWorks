@@ -326,6 +326,21 @@ builder.Services.AddSingleton<FoundryAgentClient>(sp =>
             .ToHashSet(StringComparer.Ordinal));
 });
 
+// Read-only Foundry evaluation/red-team results for the admin AI Quality page.
+builder.Services.AddSingleton<AiQualityService>(sp => new AiQualityService(
+    sp.GetRequiredService<DefaultAzureCredential>(), sp.GetRequiredService<IHttpClientFactory>(),
+    sp.GetRequiredService<ILogger<AiQualityService>>(), sp.GetRequiredService<IConfiguration>()["AI_FOUNDRY_PROJECT_ENDPOINT"]));
+
+// Azure OpenAI Decisions API (gpt-6-luna) for typed choice gates; disabled when DECISION_DEPLOYMENT is empty.
+builder.Services.AddSingleton<DecisionService>(sp =>
+{
+    var configuration = sp.GetRequiredService<IConfiguration>();
+    return new DecisionService(sp.GetRequiredService<DefaultAzureCredential>(),
+        sp.GetRequiredService<IHttpClientFactory>(), sp.GetRequiredService<TelemetryClient>(),
+        sp.GetRequiredService<ILogger<DecisionService>>(), configuration["AZURE_OPENAI_ENDPOINT"],
+        configuration["DECISION_DEPLOYMENT"]);
+});
+
 // Backend service credential for api-mcp: exchanges the managed identity's Entra token for an
 // MCP-resource token so AI agent tool calls without a delegated user token are authorized.
 builder.Services.AddSingleton<McpServiceTokenProvider>(sp => new McpServiceTokenProvider(
@@ -346,7 +361,8 @@ builder.Services.AddScoped<AIAgentService>(sp =>
         logger,
         configuration,
         foundryClient,
-        telemetryClient);
+        telemetryClient,
+        sp.GetRequiredService<DecisionService>());
 });
 
 // Register Product Content Agent Service for AI-powered product generation via Foundry

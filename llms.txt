@@ -21,7 +21,7 @@ Start with README.md and QUICKSTART.md. Use docs/glossary.md for terminology. Ag
 
 - [System overview](docs/architecture/system-overview.md): Components, hosting and how they connect end to end.
 - [Request flows](docs/architecture/request-flows.md): Sequence diagrams for sign-in, checkout, order processing and agent runs.
-- [Real-time eventing](docs/architecture/realtime-eventing.md): Web PubSub push, SQL outbox listener and polling-free frontends.
+- [Real-time eventing](docs/architecture/realtime-eventing.md): Web PubSub push, SQL Change Event Streaming listener and polling-free frontends.
 - [Data stores](docs/architecture/data-stores.md): Azure SQL schema, Storage queues/tables/blobs and Durable Functions state.
 - [Identity and authentication](docs/architecture/identity-and-auth.md): Managed identities, OAuth resource tokens, scopes, roles and categories.
 - [AI architecture](docs/architecture/ai-architecture.md): Foundry models, prompt agents, hosted agent and MCP tools.
@@ -57,6 +57,8 @@ Start with README.md and QUICKSTART.md. Use docs/glossary.md for terminology. Ag
 
 - [Foundry agents](docs/features/ai/foundry-agents.md): Catalog of Foundry agents, their tools and callers.
 - [AI chat](docs/features/ai/ai-chat.md): Storefront shopping assistant and admin business assistant.
+- [Decision model gates](docs/features/ai/decision-model.md): Typed Decisions API gates for chat intent, review moderation and Guided manufacturing proposals.
+- [Agent optimization loop](docs/features/ai/agent-optimization.md): Improve agent instructions with evaluations and the Foundry optimizer; scripts stay the source of truth.
 - [AI content generation](docs/features/ai/ai-content-generation.md): AI product copy, images, customers, categories and translations.
 - [Product reviews](docs/features/reviews/product-reviews.md): Reviews, AI generation, verified reviews and moderation.
 - [Semantic search](docs/features/search/semantic-search.md): Vector search and suggestions over Azure SQL embeddings.
@@ -114,6 +116,7 @@ Start with README.md and QUICKSTART.md. Use docs/glossary.md for terminology. Ag
 - [Authenticated deployment scripts](docs/testing/AZURE_AUTHENTICATED_SCRIPTS.md): Call protected APIs using azure-auth.py tokens.
 - [AI and MCP testing guide](docs/testing/AI_AND_MCP_TESTING_GUIDE.md): Testing Foundry agents and MCP tools.
 - [AI chat MCP testing](docs/testing/AI_CHAT_MCP_TESTING.md): Testing chat agents' delegated MCP calls.
+- [AI quality testing](docs/testing/ai-quality.md): Opt-in Foundry cloud evaluations and AI red teaming; results on the admin AI Quality page.
 - [Test scripts](tests/scripts/README.md): Prerequisites and commands for shell and Node test scripts.
 - [Tests overview](tests/README.md): Layout of the repository test suites.
 

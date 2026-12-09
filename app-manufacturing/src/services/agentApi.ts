@@ -2,13 +2,14 @@ import { MANUFACTURING_BASE as BASE } from "@/config/api";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-export type ManufacturingAgentMode = 0 | 1 | 2 | 3; // Off | ReadOnly | ProposePending | FullyAutonomous
+export type ManufacturingAgentMode = 0 | 1 | 2 | 3 | 4; // Off | ReadOnly | ProposePending | FullyAutonomous | Guided
 
 export const AGENT_MODE_LABELS: Record<ManufacturingAgentMode, string> = {
   0: "Off",
   1: "Read-Only",
   2: "Propose + Approve",
   3: "Fully Autonomous",
+  4: "Guided (AI triage)",
 };
 
 export const AGENT_MODE_DESCRIPTIONS: Record<ManufacturingAgentMode, string> = {
@@ -16,6 +17,7 @@ export const AGENT_MODE_DESCRIPTIONS: Record<ManufacturingAgentMode, string> = {
   1: "Agent analyses inventory and logs findings. No actions taken.",
   2: "Agent proposes supply orders and manufacturing runs. You approve each one before it executes.",
   3: "Agent places supply orders and starts manufacturing runs automatically.",
+  4: "Agent proposes actions and a Decision model triages each one: confident skips are rejected, the rest wait for your approval with a recommendation and confidence.",
 };
 
 export interface AgentConfig {
@@ -68,6 +70,8 @@ export interface AgentQueueStatus {
 
 export type ProposalStatus = "pending" | "approved" | "rejected" | "executed";
 
+export type ProposalRecommendation = "execute" | "review" | "skip";
+
 export interface AgentProposal {
   proposalId: string;
   type: "manufacturing" | "supply";
@@ -80,6 +84,10 @@ export interface AgentProposal {
   runId?: string | null;
   createdAt: string;
   actionedAt?: string | null;
+  /** Guided mode only: Decision model triage. */
+  decisionRecommendation?: ProposalRecommendation | null;
+  decisionConfidence?: number | null;
+  decisionReason?: string | null;
 }
 
 // ── API ───────────────────────────────────────────────────────────────────────

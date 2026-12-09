@@ -58,7 +58,7 @@ See [storage resources](storage-resources.md) for every queue, table and contain
 | Container app `av-app-manufactur-*` | [`aca-app-manufacturing.bicep`](../../infra/modules/aca-app-manufacturing.bicep) | 0.25 CPU, 0.5 Gi, 0–3 replicas | Manufacturing portal | Runtime identity |
 | Container app `av-mcp-inspector-*` | [`aca-mcp-inspector.bicep`](../../infra/modules/aca-mcp-inspector.bicep) | 0.25 CPU, 0.5 Gi, 0–1 replicas | MCP Inspector | Runtime identity |
 | Container Apps job `av-seed-job-*` | [`aca-seed-job.bicep`](../../infra/modules/aca-seed-job.bicep) | 2 CPU, 4 Gi, manual trigger, 2,000-second timeout, no retries | Creates and loads the database | Seed identity |
-| Function App and plan `av-func-*` | [`flex-api-functions.bicep`](../../infra/modules/flex-api-functions.bicep) | Flex Consumption FC1, up to 5 instances, 2,048 MB, .NET 10 isolated, two always-ready instances (one each for the two SQL trigger functions) | Business logic, queues, timers, Durable orchestrations | Runtime identity; VNet integration; OAuth enforced |
+| Function App and plan `av-func-*` | [`flex-api-functions.bicep`](../../infra/modules/flex-api-functions.bicep) | Flex Consumption FC1, up to 5 instances, 2,048 MB, .NET 10 isolated, one always-ready instance (`OrderPlacedSqlTrigger`) | Business logic, queues, timers, Durable orchestrations | Runtime identity; VNet integration; OAuth enforced |
 | Static Web App `av-app-*` | [`swa-app.bicep`](../../infra/modules/swa-app.bicep) | Standard; the main location when Static Web Apps supports it (`westus2`, `centralus`, `eastus2`, `westeurope`, `eastasia`), otherwise East US 2 (`staticWebAppLocation`) | Storefront | Deployment token |
 | Container registry `avacr*` | [`acr.bicep`](../../infra/modules/acr.bicep) | Basic | Images built remotely by azd | Admin user off; both identities have `AcrPull` |
 
@@ -69,6 +69,7 @@ Container apps scale to zero, so the first request after an idle period is slow.
 | Resource | Module | SKU / tier | Purpose | Identity and access |
 |---|---|---|---|---|
 | Web PubSub `av-wps-*` | [`webpubsub.bicep`](../../infra/modules/webpubsub.bicep) | Free_F1 (20 concurrent connections, 20,000 messages per day) | Real-time push to the three frontends | Local auth off; runtime identity has Web PubSub Service Owner |
+| Event Hubs namespace `av-evh-*` with hub `sql-changes` | [`eventhubs.bicep`](../../infra/modules/eventhubs.bicep) | Standard, 1 throughput unit; hub with 2 partitions, 1-day retention and consumer group `functions` | Receives Azure SQL Change Event Streaming events for the `DatabaseChanges` trigger | Local (SAS) auth off, TLS 1.2, public endpoint (required by Change Event Streaming); runtime identity has Event Hubs Data Sender and Data Receiver on the hub |
 | Communication Services, Email Communication Service and Azure-managed domain `av-comms-*` | [`communication.bicep`](../../infra/modules/communication.bicep) | Global resource, United States data location | Transactional email | Local auth off; runtime identity has Communication and Email Service Owner |
 
 ## AI
@@ -89,6 +90,7 @@ See [AI architecture](../architecture/ai-architecture.md) and [Foundry agents](.
 |---|---|---|---|
 | Log Analytics workspace | [`applicationinsights.bicep`](../../infra/modules/applicationinsights.bicep) | PerGB2018, 30-day retention, 1 GB daily cap | Logs for Container Apps and Application Insights |
 | Application Insights | `applicationinsights.bicep` | Workspace-based | Telemetry from every service |
+| Azure Monitor health model `aw-health-*` (preview) | [`healthmodel.bicep`](../../infra/modules/healthmodel.bicep) | `Microsoft.CloudHealth/healthmodels`; deployed when `ENABLE_HEALTH_MODEL` is not `false`; uses Sweden Central when the deployment region does not support health models | Rolls Resource Health, metric and log signals into storefront, admin and manufacturing journey health; system-assigned identity has Monitoring Reader on the resource group |
 
 See [monitoring](../operations/monitoring.md).
 

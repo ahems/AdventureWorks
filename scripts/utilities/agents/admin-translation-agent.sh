@@ -84,7 +84,7 @@ DESCRIPTION="Translates product descriptions, marketing text, and i18n language 
 
 STARTER_PROMPTS='[{"text":"Translate this product description"},{"text":"Translate this language file"},{"text":"Adapt this text for British English"}]'
 
-AGENT_ID=$(upsert_agent "admin-translation-agent" "Translation & Localization" "$INSTRUCTIONS" "$MEMORY_STORE" "$DESCRIPTION" "$STARTER_PROMPTS" "{}" "[]" "false")
+AGENT_ID=$(AGENT_MODEL_DEPLOYMENT="$(content_model_deployment)" upsert_agent "admin-translation-agent" "Translation & Localization" "$INSTRUCTIONS" "$MEMORY_STORE" "$DESCRIPTION" "$STARTER_PROMPTS" "{}" "[]" "false")
 if [ -z "$AGENT_ID" ]; then error "Failed to create admin-translation-agent"; exit 1; fi
 success "admin-translation-agent created: $AGENT_ID"
 azd env set AI_AGENT_TRANSLATION_ID "$AGENT_ID"

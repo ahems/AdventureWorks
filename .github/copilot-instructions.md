@@ -63,6 +63,7 @@ User → Storefront / Admin / Manufacturing → GraphQL or REST (DAB) → Azure 
                                          ↕ Web PubSub (real-time push)
 User → api-mcp OAuth → resource-bound user tokens for DAB / Functions / MCP
 Azure Functions → api-mcp tools / hosted Manufacturing agent
+Azure SQL → Change Event Streaming → Event Hubs (sql-changes) → Functions DatabaseChanges → Web PubSub
 ```
 
 Backend Azure-resource access uses **Managed Identity** (passwordless), with
@@ -116,14 +117,15 @@ them into every interactive shell. Read only needed values using
   `AZURE_CLIENT_ID`, `SERVICE_API_NAME`, `SERVICE_API_FUNCTIONS_NAME`,
   `SERVICE_API_MCP_NAME`, `SERVICE_SEED_JOB_NAME`.
 - AI: `AI_FOUNDRY_PROJECT_ENDPOINT`, `AI_AGENT_*_ID`, `chatGptDeploymentName`,
+  `MODEL_ROUTER_DEPLOYMENT`, `DECISION_DEPLOYMENT`,
   `MANUFACTURING_AGENT_ENDPOINT` (published from
   `AGENT_MANUFACTURING_AGENT_RESPONSES_ENDPOINT`), and model-selection inputs
   `chatGptModelName`, `embeddingDeploymentModelName`, `imageDeploymentModelName`,
   `FOUNDRY_LOCATION`.
 - Integration: `APPLICATIONINSIGHTS_CONNECTION_STRING` /
   `APPINSIGHTS_CONNECTIONSTRING`, `COMMUNICATION_SERVICE_ENDPOINT`,
-  `EMAIL_SENDER_DOMAIN`, `WEB_PUBSUB_HOST_NAME`,
-  `MCP_SIGNING_KEY_VAULT_NAME`, `MCP_SIGNING_CERTIFICATE_NAME`.
+  `EMAIL_SENDER_DOMAIN`, `WEB_PUBSUB_HOST_NAME`, `EVENT_HUB_NAMESPACE`, `EVENT_HUB_NAME`,
+  `MCP_SIGNING_KEY_VAULT_NAME`, `MCP_SIGNING_CERTIFICATE_NAME`, `HEALTH_MODEL_NAME`.
 
 Not every runtime setting is an azd output. DAB reads `DATABASE_CONNECTION_STRING`
 and `DAB_JWT_ISSUER` / `DAB_JWT_AUDIENCE`; Functions reads
@@ -342,12 +344,13 @@ await _webPubSub.SendToGroupAsync("manufacturing-ops", new { @event = "wo-comple
 ```
 
 Table-backed services also publish `state-changed` after successful persistence.
-Transactional SQL triggers write direct DAB changes to `dbo.RealtimeNotificationOutbox`;
-the single `DatabaseChanges` SQL listener publishes `database-changed`. Extend its
-entity/group map and seed setup rather than adding per-table SQL listeners.
-Provision the outbox, DML triggers, Change Tracking and lease tables/grants in the
-seed job, not at runtime. Both `DatabaseChanges` and `OrderPlacedSqlTrigger` require
-their own Flex always-ready scale groups (two instances total).
+Azure SQL Change Event Streaming (CES, preview) streams committed DML on the 22
+realtime tables to the `sql-changes` Event Hub; the single `DatabaseChanges` Event Hubs
+trigger publishes `database-changed`. Extend its entity/group map and the table list in
+`seed-job/sql/change-event-streaming.sql` rather than adding per-table listeners.
+Provision CES, Change Tracking (`Sales.SalesOrderHeader`) and lease tables/grants in the
+seed job, not at runtime. Only `OrderPlacedSqlTrigger` requires a Flex always-ready
+scale group (one instance); `DatabaseChanges` scales from zero.
 Signals must not contain private records, tokens or Durable management URLs.
 For utility workflows, preserve replay safety and launch new instances with
 `push-v1`; set the Durable worker's `defaultVersion` to `push-v1` and use
@@ -599,7 +602,7 @@ and [monitoring](../docs/operations/monitoring.md).
 14. **Web PubSub Free tier limits**: 20 concurrent connections, 20K messages/day across all three apps. High-rate simulations can exhaust this; do not assume the Free tier is sufficient for sustained workloads. Failed negotiation reports live updates unavailable; it does not automatically install polling. Preserve the no-polling policy above.
 15. **No runtime infra creation**: Application code must not call `CreateIfNotExistsAsync` or `CreateIfNotExists` on storage resources (queues, tables, containers). All storage infrastructure is provisioned by `infra/modules/storage.bicep` via `azd up`. If you need a new queue or table, add it to the Bicep file. A startup health check in `Program.cs` logs App Insights warnings for any missing resources.
 16. **MCP tool count**: api-mcp exposes 63 MCP tools over Streamable HTTP at `/mcp`.
-17. **Always-ready Functions cost**: `OrderPlacedSqlTrigger` and `DatabaseChanges` each have one always-ready Flex instance (two total), which can keep serverless SQL from auto-pausing while the environment exists.
+17. **Always-ready Functions cost**: `OrderPlacedSqlTrigger` has the only always-ready Flex instance, which can keep serverless SQL from auto-pausing while the environment exists. The Event Hubs Standard namespace for CES also has a fixed hourly cost.
 18. **Functions routes**: every HTTP function must be classified in `api-functions/Auth/FunctionAuthorizationRegistry.cs` and `tests/auth/contracts.json`. HTTP `GET`s are pure reads (listed in `safeFunctionReadRoutes`); state changes use POST/PUT/DELETE or the `SimulationMaintenance_Timer`. Full list: [Functions routes](../docs/reference/functions-routes.md).
 19. **Server-side commerce**: storefront orders go through `POST /api/orders/checkout` (server prices, `Sales.DiscountCode` codes, tax and freight in one transaction; `/checkout/quote` previews). Never price or validate discount codes in the browser. Review helpful votes use `POST`/`DELETE /api/reviews/{id}/vote`, not DAB.
 20. **Consumers are `PersonType = 'IN'` only**: api-mcp maps `EM` to employee and `IN` to consumer; other person types cannot sign in. Email addresses are unique (`UQ_EmailAddress_EmailAddress`).

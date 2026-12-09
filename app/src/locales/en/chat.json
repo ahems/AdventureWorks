@@ -12,6 +12,7 @@
       "hint": "Select an example to preview it, then send. Never enter real passwords or payment details.",
       "foundryBlock": "Blocked by Microsoft Foundry",
       "ownershipBlock": "Conversation access protected",
+      "decisionBlock": "Kept on topic by Azure OpenAI Decisions",
       "examples": {
         "code": {
           "label": "Code disguised as shopping",

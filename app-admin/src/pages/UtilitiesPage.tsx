@@ -21,6 +21,7 @@ import {
   Clock,
   Star,
   Activity,
+  Gauge,
 } from "lucide-react";
 import { buildInspectorUrl, getApiMcpUrl, getDabMcpUrl } from "@/lib/utils";
 
@@ -148,6 +149,15 @@ const UtilitiesPage: React.FC = () => {
               <div>
                 <p className="font-doodle font-semibold text-doodle-text">Application Monitoring</p>
                 <p className="font-doodle text-sm text-doodle-text/60">Inspect application performance, agent traces and resource pressure</p>
+              </div>
+            </Link>
+          </Can>}
+          {user?.appRole === "executive-admin" && <Can scope={Scopes.MonitoringRead}>
+            <Link to="/ai-quality" className="doodle-card p-5 flex items-center gap-4 hover:shadow-md transition-shadow">
+              <Gauge className="w-8 h-8 text-doodle-purple shrink-0" />
+              <div>
+                <p className="font-doodle font-semibold text-doodle-text">AI Quality</p>
+                <p className="font-doodle text-sm text-doodle-text/60">Foundry evaluation and red-team results for the AI agents</p>
               </div>
             </Link>
           </Can>}

@@ -42,8 +42,8 @@ implements this matrix, and `FUNCTIONS_OAUTH_MODE=enforced` is provisioned.
 | **P** | Anonymous | 20 |
 | **A** | Authenticated (handler-scoped) | 1 |
 | **C** | Consumer (ownership) | 20 |
-| **I** | Internal-only (40 of them also MCP-proxied) | 169 |
-| | **Total** | **210** |
+| **I** | Internal-only (40 of them also MCP-proxied) | 171 |
+| | **Total** | **212** |
 
 ### Function policies per required scope (all protected tiers)
 
@@ -59,7 +59,7 @@ implements this matrix, and `FUNCTIONS_OAUTH_MODE=enforced` is provisioned.
 | `orders.read` | 7 | yes |
 | `customers.read` | 5 | yes |
 | `realtime.connect` | 1 | **new — added by this work** |
-| `monitoring.read` | 3 | yes; initially executive-admin only |
+| `monitoring.read` | 5 | yes; initially executive-admin only |
 | `monitoring.write` | 2 | yes; initially executive-admin only |
 
 The `realtime.connect` scope is granted to signed-in roles, but is not sufficient
@@ -92,7 +92,7 @@ These reads are no longer part of the Functions authorization surface.
 
 ## Matrix by functional area
 
-### Monitoring (executive-only; 5)
+### Monitoring and AI quality (executive-only; 7)
 
 | Method / route | Tier | Required scope | Access mode | Ownership key |
 | --- | --- | --- | --- | --- |
@@ -101,11 +101,16 @@ These reads are no longer part of the Functions authorization surface.
 | `GET /api/monitoring/capture` | I | `monitoring.read` | Internal-only + executive-admin | — |
 | `POST /api/monitoring/capture` | I | `monitoring.write` | Internal-only + executive-admin | Server-validated session/job grant |
 | `DELETE /api/monitoring/capture/{id}` | I | `monitoring.write` | Internal-only + executive-admin | Server-created capture ID |
+| `GET /api/ai-quality/runs` | I | `monitoring.read` | Internal-only + executive-admin | — |
+| `GET /api/ai-quality/evals/{evalId}/runs/{runId}` | I | `monitoring.read` | Internal-only + executive-admin | Run must belong to an `app=adventureworks` eval |
 
 GET routes do not start/extend/prune capture. Grant creation uses fixed 15-minute
 expiry/100 root admissions and UTF-8 rich-text budgets. Monitoring scopes are not
 in the api-mcp service-token grant. Azure query access uses managed identity,
 separate from the application token. See [monitoring](../../operations/monitoring.md).
+The AI quality routes read Foundry evaluation results with the runtime managed identity
+and return scores and labels only, never prompts, responses or judge reasoning. See
+[AI quality testing](../../testing/ai-quality.md).
 
 ### Platform & discovery (public) (6)
 

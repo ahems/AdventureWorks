@@ -44,6 +44,7 @@ The `preup` hook ([`preup.sh`](../../scripts/hooks/preup.sh)) writes these value
 | `chatGptModelName`, `chatGptDeploymentVersion`, `chatGptSkuName`, `availableChatGptDeploymentCapacity` | `preup.sh` | Selected chat model and capacity |
 | `embeddingDeploymentModelName`, `embeddingDeploymentVersion`, `embeddingDeploymentSkuName`, `availableEmbeddingDeploymentCapacity` | `preup.sh` | Selected embedding model and capacity |
 | `imageDeploymentModelName`, `imageDeploymentVersion`, `imageDeploymentSkuName`, `imageModelFormat`, `availableImageDeploymentCapacity` | `preup.sh` | Selected image model and capacity (optional) |
+| `ENABLE_HEALTH_MODEL` | user | Deploys the Azure Monitor health model (default `true`); set `false` before provisioning to opt out |
 | `CHAT_MODEL_NAME_REGEX` | user / `preup.sh` | Optional filter for chat model selection, for example `^(gpt-4\.1|gpt-4o)$` |
 
 ### Bicep parameter mapping
@@ -63,6 +64,7 @@ The `preup` hook ([`preup.sh`](../../scripts/hooks/preup.sh)) writes these value
 | `skipLocalDevRoleAssignments` | `SKIP_LOCAL_DEV_ROLE_ASSIGNMENTS` | `false` |
 | `deployerPrincipalType` | `DEPLOYER_PRINCIPAL_TYPE` | `User` |
 | `enableMonitoringGrafana` | `ENABLE_MONITORING_GRAFANA` | `true`; native portal dashboard/definition, not paid Managed Grafana; set `false` to opt out |
+| `enableHealthModel` | `ENABLE_HEALTH_MODEL` | `true`; Azure Monitor health model (preview); set `false` to opt out |
 | `monitoringActionGroupId` | `MONITORING_ACTION_GROUP_ID` | Empty; optional existing user-selected action group |
 | `restoreOpenAi`, `useFreeLimit` | fixed | `false` |
 
@@ -105,6 +107,8 @@ azd saves every `output` of `infra/main.bicep` into the environment.
 | `APPLICATIONINSIGHTS_RESOURCE_ID` | Shared workspace-based component ARM resource ID |
 | `MONITORING_WORKSPACE_ID` | Workspace customerId GUID for fixed Log Analytics queries (not its ARM ID) |
 | `MONITORING_WORKSPACE_RESOURCE_ID` | Shared workspace ARM resource ID for RBAC/workbooks |
+| `EVENT_HUB_NAMESPACE`, `EVENT_HUB_NAME` | Event Hubs namespace (`av-evh-*`) and hub (`sql-changes`) that receive Azure SQL Change Event Streaming events |
+| `HEALTH_MODEL_NAME` | Azure Monitor health model (`aw-health-*`); empty when `ENABLE_HEALTH_MODEL=false` |
 
 ### Monitoring Functions runtime settings
 
@@ -123,6 +127,8 @@ environment switch or runtime table creation. See [monitoring](../operations/mon
 | `PROJECT_NAME`, `PROJECT_RESOURCE_ID`, `AZURE_AI_PROJECT_ID` | Foundry project |
 | `AI_FOUNDRY_PROJECT_ENDPOINT`, `FOUNDRY_PROJECT_ENDPOINT` | Foundry project endpoint |
 | `chatGptDeploymentName` | Chat model deployment name |
+| `MODEL_ROUTER_DEPLOYMENT` | Model router deployment used by the six tool-free content agents; empty when the region has no router quota (agents then use the chat deployment) |
+| `DECISION_DEPLOYMENT` | `gpt-6-luna` deployment used by the Azure OpenAI Decisions API (`/openai/v1/decisions`); empty disables the decision gates |
 
 ## Values set by hooks after provisioning
 
@@ -184,6 +190,8 @@ Set in [`infra/modules/flex-api-functions.bicep`](../../infra/modules/flex-api-f
 | `APP_URL` | Storefront origin used for `sitemap.xml` URLs (falls back to the request origin) and password-reset email links (no email is sent without it) (`api-functions-postdeploy.sh`) |
 | `MANUFACTURING_AGENT_ENDPOINT` | Hosted Manufacturing agent endpoint (`api-functions-postdeploy.sh`) |
 | `WEB_PUBSUB_HOST_NAME` | Web PubSub host for negotiation and publishing |
+| `EventHubConnection__fullyQualifiedNamespace`, `EventHubConnection__credential` (`managedidentity`), `EventHubConnection__clientId` | Identity-based Event Hubs connection for the `DatabaseChanges` trigger |
+| `SQL_CHANGES_EVENT_HUB`, `SQL_CHANGES_CONSUMER_GROUP` | Hub (`sql-changes`) and consumer group (`functions`) read by `DatabaseChanges` |
 | `COMMUNICATION_SERVICE_ENDPOINT`, `EMAIL_SENDER_DOMAIN` | Email sending |
 | `SIMULATION_TIME_SCALE_FACTOR`, `SIMULATION_SCRAP_RATE`, `MATERIALS_RETRY_DELAY_SECONDS` | Production simulation tuning |
 | `ORDER_NOTIFICATIONS_EMAIL_ENABLED` | Not set by the template. Set it to `true` to send Shipped and Delivered emails; otherwise the email content is logged |
@@ -222,6 +230,7 @@ Set in [`infra/modules/aca-seed-job.bicep`](../../infra/modules/aca-seed-job.bic
 | `AZURE_RESOURCE_GROUP`, `TENANT_ID` | Context |
 | `APPLICATIONINSIGHTS_CONNECTION_STRING` | Seed telemetry |
 | `SEED_SKIP_EXISTING` | Set to `true` by `postprovision.sh` so tables that already have data are skipped |
+| `SQL_CHANGES_EVENT_HUB_NAMESPACE`, `SQL_CHANGES_EVENT_HUB` | Change Event Streaming destination (`<namespace>.servicebus.windows.net:9093/<hub>`) |
 
 See [Seed job](../services/seed-job.md).
 

@@ -155,10 +155,22 @@ public class ReviewModerationJobState
     public int SuccessCount { get; set; }
     public int FailedCount { get; set; }
     public int SkippedCount { get; set; }
+    /// <summary>Reviews the Decisions gate held for staff review (a subset of SkippedCount).</summary>
+    public int HeldCount { get; set; }
+    /// <summary>Reviews the Decisions gate rejected (a subset of SkippedCount).</summary>
+    public int RejectedCount { get; set; }
     public DateTimeOffset? StartedAt { get; set; }
     public DateTimeOffset? LastProgressAt { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
     public string? LastError { get; set; }
+}
+
+public static class ReviewModerationStatus
+{
+    public const string Pending = "pending";
+    public const string Approved = "approved";
+    public const string Held = "held";
+    public const string Rejected = "rejected";
 }
 
 public enum ReviewModerationApplyOutcome

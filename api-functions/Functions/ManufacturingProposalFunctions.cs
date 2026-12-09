@@ -68,6 +68,9 @@ public class ManufacturingProposalFunctions
             p.RunId,
             p.CreatedAt,
             p.ActionedAt,
+            p.DecisionRecommendation,
+            p.DecisionConfidence,
+            p.DecisionReason,
         }));
         return response;
     }

@@ -306,6 +306,37 @@ fi
 # User role assignments are Bicep-created (version 5 UUIDs) and idempotent — no skip needed.
 set_azd_value "SKIP_LOCAL_DEV_ROLE_ASSIGNMENTS" "false"
 
+# Optional fixed-model deployments (model router, gpt-6-luna for the Decisions API). Probed once per
+# environment before the early exit so existing environments also get a decision; an empty
+# version means "unavailable" and Bicep skips the deployment (callers fall back).
+select_optional_model() {
+  local key=$1 model_name=$2 model_version=$3 model_format=$4 location=$5
+  if [[ -n "$(get_azd_value "${key}Probed")" ]]; then
+    return
+  fi
+  local pick
+  pick=$(get_model_quota "$subscription_id" "$location" "$model_name" "$model_version" "$model_format" \
+    | jq -s -c '
+        map(select(.SkuName | test("^(GlobalStandard|DataZoneStandard)$")))
+        | sort_by(if .SkuName == "GlobalStandard" then 0 else 1 end)
+        | first // null' 2>/dev/null || echo "null")
+  if [[ -n "$pick" ]] && [[ "$pick" != "null" ]]; then
+    set_azd_value "${key}DeploymentVersion" "$model_version"
+    set_azd_value "${key}SkuName" "$(echo "$pick" | jq -r '.SkuName')"
+    set_azd_value "${key}AvailableCapacity" "$(echo "$pick" | jq -r '.AvailableCapacity')"
+    color_green "Selected optional model: $model_name $model_version SKU $(echo "$pick" | jq -r '.SkuName')"
+  else
+    set_azd_value "${key}DeploymentVersion" ""
+    color_yellow "Optional model $model_name $model_version has no quota in '$location'; it will not be deployed."
+  fi
+  set_azd_value "${key}Probed" "true"
+}
+
+optional_model_location=$(get_azd_value "FOUNDRY_LOCATION")
+[[ -z "$optional_model_location" ]] && optional_model_location=$(get_azd_value "AZURE_LOCATION" "eastus2")
+select_optional_model "modelRouter" "model-router" "2025-11-18" "OpenAI" "$optional_model_location"
+select_optional_model "decisionModel" "gpt-6-luna" "2026-09-22" "OpenAI" "$optional_model_location"
+
 # Azure AI Foundry provisioning + model selection (skip if already fully selected)
 existing_chat_complete=""
 existing_emb_complete=""

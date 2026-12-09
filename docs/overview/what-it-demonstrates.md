@@ -20,17 +20,17 @@ simplifications it deliberately accepts because it is a demo.
 | **Passwordless access with managed identity** | Every service reaches Azure SQL, Storage, Key Vault, Web PubSub, Communication Services and Foundry with a user-assigned managed identity. SQL connection strings use `Authentication=Active Directory Default`; no keys or passwords are stored. Storage accounts disable shared-key access. | [Identity and authentication](../architecture/identity-and-auth.md) |
 | **Private networking** | Azure SQL, Storage and Key Vault are reachable only through private endpoints in a virtual network. Container Apps run in a VNet-integrated environment and Functions use VNet integration. Public SQL access is disabled at the end of every deployment. | [Networking](../architecture/networking.md) |
 | **Instant APIs with Data API builder** | DAB turns 69 AdventureWorks tables and views into GraphQL, REST and MCP endpoints with JWT-based, role-specific permissions and row-level policies — no hand-written CRUD code. | [Data API builder](../services/dab-api.md) |
-| **Serverless business logic** | 238 .NET 10 isolated-worker functions on Flex Consumption: HTTP APIs, queue workers, timers, SQL change triggers and Durable orchestrations, with two always-ready instances for the SQL listeners. | [Azure Functions](../services/functions.md) |
+| **Serverless business logic** | 237 .NET 10 isolated-worker functions on Flex Consumption: HTTP APIs, queue workers, timers, SQL and Event Hubs triggers and Durable orchestrations, with one always-ready instance for the `OrderPlacedSqlTrigger` order listener. | [Azure Functions](../services/functions.md) |
 | **Self-contained OAuth server with resource-bound tokens** | api-mcp (OpenIddict) signs in AdventureWorks database users and issues tokens bound to one audience — MCP, DAB or Functions — with scopes derived from the user's role. Signing keys live in Key Vault. | [MCP OAuth](../features/mcp-oauth/README.md) |
 | **MCP server with per-tool authorization** | 63 MCP tools, each checked for scope, ownership, read/write access mode, the calling workload and (for autonomous actions) the agent's current mode. Destructive tools ask for confirmation. | [api-mcp](../services/api-mcp.md), [Tool scope matrix](../features/mcp-oauth/TOOL_SCOPE_MATRIX.md) |
 | **Workload identity for agents** | Functions and the hosted agent exchange their managed-identity tokens for narrowly scoped MCP tokens, each limited to an allow-list of tools. | [Identity and authentication](../architecture/identity-and-auth.md) |
 | **Microsoft Foundry agents** | 15 Foundry prompt agents for chat, content, translation, reviews, promotions and order generation, plus a hosted Manufacturing agent that observes, proposes or acts with human approval. A Responsible AI policy guards the customer chat. | [AI architecture](../architecture/ai-architecture.md) |
-| **Real-time push without polling** | Mutations publish events through Azure Web PubSub; database triggers feed a transactional outbox so even direct DAB writes notify the apps. All three frontends invalidate cached queries on events instead of polling. | [Real-time eventing](../architecture/realtime-eventing.md) |
+| **Real-time push without polling** | Mutations publish events through Azure Web PubSub; Azure SQL Change Event Streaming (preview) streams committed changes to Event Hubs so even direct DAB writes notify the apps. All three frontends invalidate cached queries on events instead of polling. | [Real-time eventing](../architecture/realtime-eventing.md) |
 | **Infrastructure as code only** | Every queue, table and blob container is declared in Bicep; application code never creates storage resources at runtime and only checks they exist at startup. | [Storage resources](../reference/storage-resources.md) |
 | **Asynchronous database seeding** | A Container Apps job loads the database, ~1,800 product images, vector embeddings and translations in the background over the private network, so `azd up` does not wait for it. | [Seed job](../services/seed-job.md) |
 | **Least-privilege deployment** | The deployer needs Contributor plus a role-assignment permission conditioned to an allow-list of roles, rather than Owner. | [Deployer permissions](../AZD_DEPLOYER_PERMISSIONS.md) |
 | **One-command deployment** | `azd up` provisions Bicep, runs bash lifecycle hooks, remote-builds containers, publishes Functions and deploys the Static Web App and hosted agent. | [Deployment](../operations/deployment.md) |
-| **Observability** | Application Insights and Log Analytics collect telemetry from the frontends, DAB, Functions, api-mcp and agents with distributed tracing; readiness endpoints report dependency health. | [Monitoring](../operations/monitoring.md) |
+| **Observability** | Application Insights and Log Analytics collect telemetry from the frontends, DAB, Functions, api-mcp and agents with distributed tracing; readiness endpoints report dependency health. An Azure Monitor health model (preview) rolls platform signals up into storefront, admin and manufacturing journey health. | [Monitoring](../operations/monitoring.md) |
 
 ## Accepted demo limitations
 
@@ -55,5 +55,6 @@ system built on the same patterns would handle them differently.
   SQL and scale-to-zero Container Apps keep cost low but limit sustained load.
 - **No edge protection.** The ideal [reference architecture](../AdventureWorks-Reference-Architecture.svg)
   adds a web application firewall and egress firewall that the demo does not deploy.
-- **Ongoing idle cost.** Two always-ready Functions instances keep the SQL listeners — and therefore
-  the serverless database — running; delete the environment when finished.
+- **Ongoing idle cost.** One always-ready Functions instance keeps the `OrderPlacedSqlTrigger` listener —
+  and possibly the serverless database — running, and the Event Hubs Standard namespace has a fixed
+  hourly cost; delete the environment when finished.

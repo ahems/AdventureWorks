@@ -1,6 +1,6 @@
 ---
 title: Web PubSub real-time events reference (groups, events, producers, consumers)
-summary: Every Azure Web PubSub group and event that api-functions pushes to the storefront, admin and manufacturing apps, with the producing function, payload fields, required scopes and the SQL outbox entity-to-group map.
+summary: Every Azure Web PubSub group and event that api-functions pushes to the storefront, admin and manufacturing apps, with the producing function, payload fields, required scopes and the Change Event Streaming table-to-group map.
 audience: [developer, security-reviewer, ai-agent]
 components: [api-functions, app, app-admin, app-manufacturing, seed-job]
 related:
@@ -18,7 +18,7 @@ All real-time push in AdventureWorks goes through one Azure Web PubSub hub, `adv
 
 - Groups and their required scopes: `GroupPolicies` in `api-functions/Services/WebPubSubService.cs`.
 - Events and payloads: every `SendToGroupAsync` and `SendCoalescedAsync` call in `api-functions/Functions/` and `api-functions/Services/`, plus the `NotifyingTableClient` users in `api-functions/Services/`.
-- Outbox map: the entity map in `api-functions/Functions/DatabaseChangeNotifications.cs`.
+- Change Event Streaming map: the `Groups` map in `api-functions/Functions/DatabaseChangeNotifications.cs`.
 - Consumers: `GROUPS` and the query-key maps in `app/src/hooks/useRealTimeUpdates.ts`, `app-admin/src/hooks/useRealTimeUpdates.ts` and `app-manufacturing/src/hooks/useRealTimeUpdates.ts`.
 
 ## How events are sent
@@ -28,7 +28,7 @@ All real-time push in AdventureWorks goes through one Azure Web PubSub hub, `adv
 | `WebPubSubService.SendToGroupAsync(group, payload)` | Domain events below | Fire-and-forget: a failure is logged as a warning and never fails the caller. |
 | `WebPubSubService.SendCoalescedAsync(group, key, payload)` | Events marked *coalesced* | The first event is sent at once; later events with the same key within 5 seconds collapse into one trailing send with the latest payload. |
 | `NotifyingTableClient` | `state-changed` `{entity, changeType}` | Wraps Table Storage writes (upsert, update, add, delete, transaction) and sends a coalesced event after each successful write. `entity` is the table name. |
-| `DatabaseChanges` SQL trigger | `database-changed` `{entity, changeTypes[]}` | SQL triggers on 22 tables write to `dbo.RealtimeNotificationOutbox`, so direct DAB writes also produce push events. See [the outbox map](#sql-outbox-entity-to-group-map). |
+| `DatabaseChanges` Event Hubs trigger | `database-changed` `{entity, changeTypes[]}` | Azure SQL Change Event Streaming sends committed changes on 22 tables to the `sql-changes` Event Hub, so direct DAB writes also produce push events. See [the stream map](#sql-change-event-streaming-table-to-group-map). |
 | Durable `push-v1` utility jobs | `utility-status-changed` | `RegisterUtilityLifecycle` and the `ObserveUtilityLifecycle` queue trigger report job status. |
 
 **Sanitized groups.** Every message in the `orders` group is replaced with `{"event":"orders-changed"}` and every message in the `finance` group with `{"event":"finance-changed"}` before sending (`SanitizePayloadForGroup`). These groups carry cache-invalidation signals only, never record IDs or amounts. The tables below still show the original event names so you can trace the producer.
@@ -114,9 +114,9 @@ All three apps invalidate their caches when the connection opens or reconnects a
 
 The `reviews` job tables (`verifiedReviewsJob`, `reviewModerationJob`) use a plain `TableClient`; `ReviewService` publishes the explicit review events instead of `state-changed`.
 
-## SQL outbox entity-to-group map
+## SQL Change Event Streaming table-to-group map
 
-The seed job creates `RealtimeNotify_<Table>` AFTER INSERT, UPDATE and DELETE triggers on these 22 tables. Each trigger writes a row to `dbo.RealtimeNotificationOutbox`. The `DatabaseChanges` function reads the outbox through a SQL trigger, groups rows by entity and sends one coalesced `database-changed` event per mapped group. An entity missing from the map is treated as an error. `CleanupDatabaseNotifications` (daily at 03:00 UTC) deletes up to 10,000 outbox rows older than 7 days.
+The seed job (`seed-job/sql/change-event-streaming.sql`) adds these 22 tables to the `RealtimeNotifications` Change Event Streaming group, which sends committed inserts, updates and deletes to the `sql-changes` Event Hub. The `DatabaseChanges` Event Hubs trigger reads each batch, takes only the table and operation from every CloudEvent, groups changes by table and sends one coalesced `database-changed` event per mapped group. Continuation segments, malformed events and unmapped tables are logged and skipped. See [Real-time eventing](../architecture/realtime-eventing.md#3-sql-changes-through-change-event-streaming) for CES limitations.
 
 | Source table | Groups |
 |---|---|
@@ -143,11 +143,11 @@ The seed job creates `RealtimeNotify_<Table>` AFTER INSERT, UPDATE and DELETE tr
 | `Sales.CurrencyRate` | `finance` |
 | `Sales.SpecialOfferProduct` | `promotions` |
 
-`Sales.SalesOrderHeader` is not in the outbox: `OrderPlacedSqlTrigger` watches it directly with Change Tracking and publishes to `orders`.
+`Sales.SalesOrderHeader` is not streamed: `OrderPlacedSqlTrigger` watches it directly with Change Tracking and publishes to `orders`.
 
 ## Adding a new live-data event
 
-1. Publish from the server after the change succeeds: call `SendToGroupAsync` or `SendCoalescedAsync`, write through `NotifyingTableClient`, or add the table to the outbox map in `DatabaseChangeNotifications.cs` and the matching trigger in the seed job.
+1. Publish from the server after the change succeeds: call `SendToGroupAsync` or `SendCoalescedAsync`, write through `NotifyingTableClient`, or add the table to the `Groups` map in `DatabaseChangeNotifications.cs` and the table list in `seed-job/sql/change-event-streaming.sql`.
 2. Register the group's query keys in the consuming app's `useRealTimeUpdates.ts` (admin status pages also listen for the `webpubsub` DOM event).
 3. Keep payloads free of private records, tokens and Durable management URLs. Do not add `refetchInterval` or polling.
 4. Update this page and run `node --experimental-vm-modules --test tests/scripts/test-live-updates.mjs`.

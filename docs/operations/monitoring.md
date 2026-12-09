@@ -1,6 +1,6 @@
 ---
 title: Monitoring and telemetry
-summary: How every AdventureWorks service reports to one Application Insights instance, the custom events each emits (including the Sql.SessionPrincipal identity evidence and Seed.Completed), sampling and W3C trace correlation, how browser apps receive the connection string and how their telemetry is verified, and the read-only KQL queries used to diagnose deployed behavior.
+summary: How every AdventureWorks service reports to one Application Insights instance, the custom events each emits (including the Sql.SessionPrincipal identity evidence and Seed.Completed), sampling and W3C trace correlation, how browser apps receive the connection string and how their telemetry is verified, the Azure Monitor health model for user journeys, and the read-only KQL queries used to diagnose deployed behavior.
 audience: [developer, operator, demo-presenter]
 components: [app, app-admin, app-manufacturing, api, api-functions, api-mcp, manufacturing-agent, mcp-inspector, seed-job, infra]
 related:
@@ -320,9 +320,9 @@ spans, expose internal hosted tools/hidden reasoning, or control provider-manage
 tracing. The hosted response contract does not supply official reasoning summaries.
 
 Durable instrumentation runs in activities and persisted status observers, not
-orchestrator replay; `push-v1` is retained. SQL notifications expose age/batch
-measurements and coalescing-call outcomes, not proof of browser receipt. DAB/SQL
-Change Tracking does not preserve the initiating browser trace: order/run IDs provide
+orchestrator replay; `push-v1` is retained. SQL change notifications expose age (from the Event Hubs
+enqueued time) and batch measurements and coalescing-call outcomes, not proof of browser receipt. DAB writes
+streamed through Change Event Streaming do not preserve the initiating browser trace: order/run IDs provide
 server-side causal joins instead. No private record IDs or values enter `orders` or
 `finance` signals. See [Functions background telemetry](../../api-functions/README.md#background-telemetry).
 
@@ -355,6 +355,41 @@ Liveness does not prove that dependencies work. Use the sanitized readiness cont
 DAB's own `/health` endpoint probes entities anonymously. Most entities require a role, so it reports `Unhealthy` even when authenticated traffic works. Do not use it as a readiness signal.
 
 No Azure Monitor alerts or availability tests are provisioned. Web PubSub runs on the Free tier, which allows 20 concurrent connections and 20,000 messages per day, and there is no alert on that quota either. Check usage in the Web PubSub metrics blade when live updates stop during heavy simulation.
+
+## Azure Monitor health model
+
+[`healthmodel.bicep`](../../infra/modules/healthmodel.bicep) deploys an Azure Monitor
+health model (`Microsoft.CloudHealth/healthmodels`, preview) named `aw-health-<token>`
+(azd output `HEALTH_MODEL_NAME`). It turns platform signals into a health state for the
+three user journeys:
+
+| Level | Entities |
+|---|---|
+| Root | `adventureworks` |
+| User journeys | Storefront shopping and checkout, admin operations, manufacturing operations |
+| Platform | `storefront-swa`, `admin-app`, `manufacturing-app`, `functions`, `dab-api`, `api-mcp`, `sql-database`, `storage`, `web-pubsub`, `key-vault` (impact Limited), `foundry` |
+
+Each journey depends on its front end plus Functions, DAB, api-mcp, Web PubSub and
+Foundry; Functions, DAB and api-mcp depend on SQL, and Functions on storage and api-mcp
+on Key Vault. Health rolls up worst-of. Every platform entity has a Resource Health
+signal plus a few metric or log signals (for example Functions, DAB and api-mcp 5xx
+ratios from Application Insights, readiness 503s, SQL CPU and deadlocks, storage
+availability, the Web PubSub connection quota and Foundry guardrail blocks). Log ratios
+report 0 without traffic, so scale-to-zero services are not marked unhealthy. The model
+has a system-assigned identity with Monitoring Reader on the resource group.
+
+- **View it** in the Azure portal under **Azure Monitor → Health models**, or open the
+  `aw-health-*` resource in the resource group. It is read-only observability and does
+  not page anyone.
+- **Region.** Health models are offered in a limited region set. When the deployment
+  region (for example East US 2 or Poland Central) is not supported, the model is
+  created in Sweden Central; it still monitors the resources in the resource group.
+- **Opt out** by setting `ENABLE_HEALTH_MODEL=false` before provisioning. Changing it
+  for an existing demo requires the environment owner to recreate the environment (see
+  [deployment](deployment.md)).
+- **Complements readiness.** The model shows platform and journey trends; Functions
+  `GET /api/health/readiness` and MCP `GET /ready` remain the dependency-readiness
+  contracts.
 
 ## Diagnostic queries
 

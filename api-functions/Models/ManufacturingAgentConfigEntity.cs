@@ -19,7 +19,15 @@ public enum ManufacturingAgentMode
     ProposePending = 2,
 
     /// <summary>Agent places supply orders and starts manufacturing runs autonomously.</summary>
-    FullyAutonomous = 3
+    FullyAutonomous = 3,
+
+    /// <summary>
+    /// Agent proposes actions as in <see cref="ProposePending"/>; a Decision model then triages each
+    /// proposal: confident "skip" verdicts are auto-rejected, everything else stays pending for a human
+    /// with the model's recommendation and confidence attached. The hosted agent runs with the
+    /// ProposePending tool set, so it never receives write tools in this mode.
+    /// </summary>
+    Guided = 4
 }
 
 /// <summary>

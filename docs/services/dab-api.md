@@ -86,7 +86,7 @@ Check the GraphQL `errors` array as well as the HTTP status. See [authenticated 
 
 - DAB connects to SQL as the runtime user-assigned managed identity, using `DATABASE_CONNECTION_STRING` with `Authentication=Active Directory Default`. There are no SQL passwords.
 - The seed job grants that identity `db_datareader`, `db_datawriter`, `EXECUTE` and object-level `VIEW DEFINITION`.
-- DAB itself does not publish Web PubSub events. SQL triggers on selected tables write DAB changes to `dbo.RealtimeNotificationOutbox`, and the Functions `DatabaseChanges` listener publishes them. See [Web PubSub events](../reference/webpubsub-events.md).
+- DAB itself does not publish Web PubSub events. Azure SQL Change Event Streaming sends committed changes on selected tables to the `sql-changes` Event Hub, and the Functions `DatabaseChanges` Event Hubs trigger publishes them. See [Web PubSub events](../reference/webpubsub-events.md).
 
 ## Container image and startup
 

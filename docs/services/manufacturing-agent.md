@@ -27,7 +27,7 @@ sequenceDiagram
     participant A as "Hosted Manufacturing agent"
     participant M as "api-mcp"
     SQL->>T: "New SalesOrderHeader row"
-    T->>T: "Read mode (Off, ReadOnly, ProposePending, FullyAutonomous)"
+    T->>T: "Read mode (Off, ReadOnly, ProposePending, FullyAutonomous, Guided)"
     T->>Q: "Enqueue run (when mode is not Off)"
     Q->>F: "Dequeue"
     F->>A: "POST Responses request: order, mode, run ID"
@@ -35,12 +35,13 @@ sequenceDiagram
     M-->>A: "MCP token with the mode's scopes"
     A->>M: "MCP tool calls (inventory, feasibility, supply)"
     A-->>F: "JSON: findingsSummary, toolsUsed, recommendedActions, actionsExecuted"
-    F->>F: "Save run; in ProposePending create proposals; push manufacturing-agent events"
+    F->>F: "Save run; in ProposePending or Guided create proposals (Guided: Decision triage); push manufacturing-agent events"
 ```
 
 - The mode is stored in the `awManufacturingAgentConfig` table and defaults to Off. Runs are stored in `awManufacturingAgentRuns`.
 - Functions calls `MANUFACTURING_AGENT_ENDPOINT` with an Entra token for `https://ai.azure.com`. If the call fails, the queue trigger re-enqueues the run with exponential backoff.
 - In **ProposePending** mode, Functions (not the model) creates a proposal for each recommended action through `POST /api/manufacturing/proposals`. People approve or reject proposals in the manufacturing portal.
+- **Guided** mode (4) sends the agent `Mode=ProposePending (2)`, so it gets the same read-only tools. After proposals are created, a [Decision model](../features/ai/decision-model.md) triages each one. A confident skip is rejected automatically; everything else stays pending with the recommendation and confidence.
 - Progress is pushed to the `manufacturing-agent` Web PubSub group. See [Web PubSub events](../reference/webpubsub-events.md).
 
 ## Authentication to api-mcp
@@ -58,7 +59,7 @@ The token is attached to a server-side MCP tool (`adventureworks_mcp`), so Found
 
 | Mode | Scopes | Tools |
 |---|---|---|
-| ReadOnly, ProposePending | `mcp.access`, `products.read`, `orders.read`, `inventory.read`, `manufacturing.read` | 18 read tools: `get_manufacturing_status`, `get_active_manufacturing_operations`, `get_production_feasibility`, `get_all_products_feasibility`, `get_manufacturing_catalog_snapshot`, `get_overstock_items`, `get_thin_margin_products`, `get_component_shortage_forecast`, `get_reorder_recommendations`, `get_supply_chain_vendors`, `get_vendor_details`, `get_supply_catalog`, `get_supply_quote`, `get_active_supply_orders`, `get_supply_order_history`, `get_order_details`, `check_inventory_availability`, `get_product_details` |
+| ReadOnly, ProposePending, Guided | `mcp.access`, `products.read`, `orders.read`, `inventory.read`, `manufacturing.read` | 18 read tools: `get_manufacturing_status`, `get_active_manufacturing_operations`, `get_production_feasibility`, `get_all_products_feasibility`, `get_manufacturing_catalog_snapshot`, `get_overstock_items`, `get_thin_margin_products`, `get_component_shortage_forecast`, `get_reorder_recommendations`, `get_supply_chain_vendors`, `get_vendor_details`, `get_supply_catalog`, `get_supply_quote`, `get_active_supply_orders`, `get_supply_order_history`, `get_order_details`, `check_inventory_availability`, `get_product_details` |
 | FullyAutonomous | The above plus `manufacturing.write` | The 18 read tools plus `begin_manufacturing_run` and `place_supply_order` |
 
 ## Runtime

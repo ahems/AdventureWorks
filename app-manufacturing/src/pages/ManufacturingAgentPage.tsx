@@ -22,6 +22,7 @@ import {
   Wrench,
   ListChecks,
   Timer,
+  Scale,
 } from "lucide-react";
 import {
   Card,
@@ -315,7 +316,7 @@ const ModeSelector: React.FC = () => {
     });
   }
 
-  const modes: ManufacturingAgentMode[] = [0, 1, 2, 3];
+  const modes: ManufacturingAgentMode[] = [0, 1, 2, 4, 3];
   const countdown = formatCountdown(config?.autoShutoffAt);
 
   if (isLoading)
@@ -326,7 +327,7 @@ const ModeSelector: React.FC = () => {
           <Skeleton className="h-3 w-3/4" />
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
             {modes.map((mode) => (
               <Skeleton key={mode} className="h-16 w-full" />
             ))}
@@ -363,7 +364,7 @@ const ModeSelector: React.FC = () => {
       </CardHeader>
       <CardContent className="space-y-4">
         {/* Mode buttons */}
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
           {modes.map((mode) => {
             const active = mode === currentMode;
             const mLabel = AGENT_MODE_LABELS[mode];
@@ -503,6 +504,54 @@ const modeConfig: Record<
     colour: "text-doodle-green",
     title: "Fully Autonomous — acting directly",
   },
+  Guided: {
+    icon: Scale,
+    colour: "text-violet-500",
+    title: "Guided — AI-triaged proposals awaiting human review",
+  },
+};
+
+const recommendationConfig: Record<
+  NonNullable<AgentProposal["decisionRecommendation"]>,
+  { label: string; className: string }
+> = {
+  execute: {
+    label: "AI recommends approve",
+    className: "border-doodle-green/40 text-doodle-green",
+  },
+  review: {
+    label: "AI suggests review",
+    className: "border-amber-500/40 text-amber-600",
+  },
+  skip: {
+    label: "AI recommends skip",
+    className: "border-destructive/40 text-destructive",
+  },
+};
+
+/** Guided-mode Decision triage badge, e.g. "AI recommends approve · 91%". */
+const ProposalRecommendationBadge: React.FC<{
+  proposal: AgentProposal;
+}> = ({ proposal }) => {
+  const rec = proposal.decisionRecommendation;
+  if (!rec) return null;
+  const cfg = recommendationConfig[rec];
+  const confidence =
+    proposal.decisionConfidence != null
+      ? ` · ${Math.round(proposal.decisionConfidence * 100)}%`
+      : "";
+  return (
+    <Badge
+      variant="outline"
+      className={`text-xs gap-1 ${cfg.className}`}
+      title={proposal.decisionReason ?? undefined}
+      data-testid="proposal-recommendation"
+    >
+      <Scale className="h-3 w-3" />
+      {cfg.label}
+      {confidence}
+    </Badge>
+  );
 };
 
 const statusConfig = {
@@ -800,6 +849,7 @@ const ProposalsPanel: React.FC = () => {
                     Vendor {p.vendorId}
                   </span>
                 )}
+                <ProposalRecommendationBadge proposal={p} />
                 <span className="text-xs text-muted-foreground ml-auto">
                   from order #{p.salesOrderId}
                 </span>
@@ -844,7 +894,7 @@ const ManufacturingAgentPage: React.FC = () => {
     queryFn: fetchAgentConfig,
   });
   const isOff = (config?.mode ?? 0) === 0;
-  const isProposePending = config?.mode === 2;
+  const isProposePending = config?.mode === 2 || config?.mode === 4;
 
   // Runs: real-time via Web PubSub, disabled when Off
   const { data: runs = [], isLoading: runsLoading } = useQuery({
@@ -878,7 +928,7 @@ const ManufacturingAgentPage: React.FC = () => {
         <QueueStatusCard />
       </div>
 
-      {/* Proposals (ProposePending only) */}
+      {/* Proposals (ProposePending and Guided) */}
       {isProposePending && (
         <Card className="doodle-card">
           <CardHeader className="pb-2">
@@ -887,8 +937,9 @@ const ManufacturingAgentPage: React.FC = () => {
               Approvals
             </CardTitle>
             <CardDescription>
-              The agent has proposed the following actions. Review and approve
-              or reject each one.
+              {config?.mode === 4
+                ? "The agent proposed these actions and a Decision model triaged them. Confident skips were rejected automatically; you approve or reject the rest."
+                : "The agent has proposed the following actions. Review and approve or reject each one."}
             </CardDescription>
           </CardHeader>
           <CardContent className="p-0">

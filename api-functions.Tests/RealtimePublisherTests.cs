@@ -240,12 +240,8 @@ public class RealtimePublisherTests
     public async Task Direct_cart_insert_update_delete_publish_anonymous_invalidation()
     {
         var publisher = new Publisher();
-        var trigger = new DatabaseChangeNotifications(publisher);
-        var changes = new[] { SqlChangeOperation.Insert, SqlChangeOperation.Update, SqlChangeOperation.Delete }
-            .Select(operation => new SqlChange<DatabaseChangeNotifications.Row>(SqlChangeOperation.Insert,
-                new() { NotificationID = 123, Entity = "Sales.ShoppingCartItem", ChangeType = operation.ToString() }))
-            .ToArray();
-        await trigger.Run(changes);
+        var trigger = NewChangeTrigger(publisher);
+        await trigger.Run(new[] { "INS", "UPD", "DEL" }.Select(operation => ChangeEvent("Sales", "ShoppingCartItem", operation)).ToArray());
         var sent = Assert.Single(publisher.Events);
         Assert.Equal("orders", sent.Group);
         Assert.Equal("{\"event\":\"orders-changed\"}", sent.Payload.GetRawText());
@@ -259,29 +255,63 @@ public class RealtimePublisherTests
     [InlineData("Production.ProductReview", "reviews")]
     [InlineData("Purchasing.Vendor", "supply-chain,warehouse")]
     [InlineData("Sales.SpecialOffer", "promotions")]
-    public async Task Outbox_preserves_domain_groups(string entity, string groups)
+    public async Task Change_events_preserve_domain_groups(string entity, string groups)
     {
         var publisher = new Publisher();
-        await new DatabaseChangeNotifications(publisher).Run([
-            new(SqlChangeOperation.Insert, new() { Entity = entity, ChangeType = "Update" })
-        ]);
+        var parts = entity.Split('.');
+        await NewChangeTrigger(publisher).Run([ChangeEvent(parts[0], parts[1], "UPD")]);
         Assert.Equal(groups.Split(','), publisher.Events.Select(e => e.Group));
     }
 
     [Fact]
-    public async Task Outbox_cleanup_does_not_emit_changes_and_invalid_signals_fail_explicitly()
+    public async Task Unmapped_malformed_and_continuation_events_are_ignored()
     {
         var publisher = new Publisher();
-        var trigger = new DatabaseChangeNotifications(publisher);
-        await trigger.Run([new(SqlChangeOperation.Delete, new())]);
+        await NewChangeTrigger(publisher).Run([
+            ChangeEvent("Private", "Unknown", "INS"),
+            ChangeEvent("Sales", "ShoppingCartItem", "TRUNCATE"),
+            ChangeEvent("Sales", "ShoppingCartItem", "INS", segmentIndex: 1),
+            new Azure.Messaging.EventHubs.EventData(BinaryData.FromString("not json"))
+        ]);
         Assert.Empty(publisher.Events);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => trigger.Run([
-            new(SqlChangeOperation.Insert, new() { Entity = "Private.Unknown", ChangeType = "Insert" })
-        ]));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => trigger.Run([
-            new(SqlChangeOperation.Insert, new() { Entity = "Sales.ShoppingCartItem", ChangeType = "Invalid" })
-        ]));
-        Assert.Empty(publisher.Events);
+    }
+
+    [Fact]
+    public void Ces_parser_reads_string_object_and_truncated_payloads()
+    {
+        Assert.Equal(new SqlChangeEvent("Production.WorkOrder", "Delete"),
+            SqlChangeEventParser.Parse(ChangeEvent("Production", "WorkOrder", "DEL").EventBody.ToString()));
+        Assert.Equal(new SqlChangeEvent("Sales.SpecialOffer", "Insert"), SqlChangeEventParser.Parse(
+            """{"operation":"INS","segmentindex":0,"data":{"eventsource":{"schema":"Sales","tbl":"SpecialOffer"}}}"""));
+        // A segmented message's first part carries a truncated data string; the header scan still finds the table.
+        Assert.Equal(new SqlChangeEvent("Sales.SalesOrderDetail", "Update"), SqlChangeEventParser.Parse(
+            """{"operation":"UPD","segmentindex":0,"finalsegment":false,"data":"{\"eventsource\":{\"db\":\"x\",\"schema\":\"Sales\",\"tbl\":\"SalesOrderDetail\",\"cols\":[{"""));
+        Assert.Equal(new SqlChangeEvent("Sales.CurrencyRate", "Insert"), SqlChangeEventParser.Parse(
+            """{"data":{"eventsource":{"schema":"Sales","tbl":"CurrencyRate"}}}""",
+            new Dictionary<string, object> { ["ce_operation"] = "INS" }));
+        Assert.Null(SqlChangeEventParser.Parse("""{"operation":"INS","data":{}}"""));
+    }
+
+    private static DatabaseChangeNotifications NewChangeTrigger(Publisher publisher) =>
+        new(publisher, NullLogger<DatabaseChangeNotifications>.Instance);
+
+    private static Azure.Messaging.EventHubs.EventData ChangeEvent(string schema, string table, string operation, int segmentIndex = 0)
+    {
+        var data = JsonSerializer.Serialize(new
+        {
+            eventsource = new { db = "adventureworks", schema, tbl = table, cols = Array.Empty<object>() },
+            eventrow = new { old = "{}", current = "{\"ShoppingCartItemID\":1}" }
+        });
+        var cloudEvent = JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["specversion"] = "1.0",
+            ["type"] = "com.microsoft.SQL.CES.DML.V1",
+            ["operation"] = operation,
+            ["segmentindex"] = segmentIndex,
+            ["finalsegment"] = true,
+            ["data"] = data
+        });
+        return new Azure.Messaging.EventHubs.EventData(BinaryData.FromString(cloudEvent));
     }
 
     [Fact]
@@ -302,37 +332,23 @@ public class RealtimePublisherTests
             .Where(m => m.GetParameters().Any(p => p.GetCustomAttributes(typeof(SqlTriggerAttribute), false).Length > 0));
         var names = sqlFunctions.Select(m =>
             ((FunctionAttribute)m.GetCustomAttributes(typeof(FunctionAttribute), false).Single()).Name).Order().ToArray();
-        Assert.Equal(new[] { "DatabaseChanges", "OrderPlacedSqlTrigger" }, names);
-        Assert.All(names, name => Assert.Contains($"name: 'function:{name}'", infrastructure));
-        var migration = File.ReadAllText(Path.Combine(root, "seed-job/sql/realtime-notification-outbox.sql"));
-        Assert.Contains("CREATE OR ALTER TRIGGER", migration);
-        Assert.Contains("BEGIN TRANSACTION", migration);
-        Assert.Contains("AFTER INSERT, UPDATE, DELETE", migration);
+        Assert.Equal(new[] { "OrderPlacedSqlTrigger" }, names);
+        Assert.Contains("name: 'function:OrderPlacedSqlTrigger'", infrastructure);
+        Assert.DoesNotContain("name: 'function:DatabaseChanges'", infrastructure);
+        var trigger = typeof(DatabaseChangeNotifications).GetMethod(nameof(DatabaseChangeNotifications.Run))!
+            .GetParameters().Single().GetCustomAttributes(typeof(EventHubTriggerAttribute), false).Cast<EventHubTriggerAttribute>().Single();
+        Assert.Equal("%SQL_CHANGES_EVENT_HUB%", trigger.EventHubName);
+        Assert.Equal("EventHubConnection", trigger.Connection);
+        foreach (var setting in new[] { "EventHubConnection__fullyQualifiedNamespace", "EventHubConnection__credential", "SQL_CHANGES_EVENT_HUB", "SQL_CHANGES_CONSUMER_GROUP" })
+            Assert.Contains($"name: '{setting}'", infrastructure);
+        var migration = File.ReadAllText(Path.Combine(root, "seed-job/sql/change-event-streaming.sql"));
+        Assert.Contains("sp_create_event_stream_group", migration);
+        Assert.DoesNotContain("TRIGGER", migration);
         Assert.DoesNotContain("ShoppingCartID", migration);
-        var mappedEntities = (IReadOnlyDictionary<string, string[]>)typeof(DatabaseChangeNotifications)
-            .GetField("Groups", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
+        var mappedEntities = DatabaseChangeNotifications.StreamedTables.Order().ToArray();
         var migratedEntities = System.Text.RegularExpressions.Regex.Matches(migration, @"\('([A-Za-z]+\.[A-Za-z]+)'\)")
             .Select(match => match.Groups[1].Value).Order().ToArray();
-        Assert.Equal(mappedEntities.Keys.Order(), migratedEntities);
-    }
-
-    [Theory]
-    [InlineData("OrderGenerationService.cs", "SalesOrderDetailID", "InsertedIds")]
-    [InlineData("ReviewService.cs", "ProductReviewID", "InsertedIds")]
-    [InlineData("WorkOrderSimulationService.cs", "WorkOrderID", "InsertedIds")]
-    [InlineData("SpecialOfferService.cs", "SpecialOfferID", "ExpiredIds")]
-    public void Identity_and_updated_row_results_are_compatible_with_notification_triggers(
-        string service, string key, string results)
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory != null && !File.Exists(Path.Combine(directory.FullName, "azure.yaml")))
-            directory = directory.Parent;
-        Assert.NotNull(directory);
-        var source = File.ReadAllText(Path.Combine(directory!.FullName, "api-functions", "Services", service));
-        Assert.Contains($"DECLARE @{results} TABLE ({key} int);", source);
-        Assert.Contains($"OUTPUT INSERTED.{key} INTO @{results}", source);
-        Assert.Contains($"SELECT {key} FROM @{results};", source);
-        Assert.DoesNotMatch($@"OUTPUT INSERTED\.{key}\s*\r?\n\s*(VALUES|FROM)", source);
+        Assert.Equal(mappedEntities, migratedEntities);
     }
 
     [Fact]

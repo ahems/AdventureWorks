@@ -108,9 +108,10 @@ The demo deploys these Azure services (details in
   MCP Inspector on Azure Container Apps.
 - **Data API Builder (DAB)** on Container Apps — GraphQL, REST and an MCP endpoint over the
   AdventureWorks schema, with JWT role-based permissions.
-- **Azure Functions on Flex Consumption** — 238 .NET 10 isolated-worker functions (HTTP, queue, timer,
-  SQL-trigger and Durable) for business logic, AI calls and simulations. Two always-ready instances
-  host the SQL change listeners.
+- **Azure Functions on Flex Consumption** — 237 .NET 10 isolated-worker functions (HTTP, queue, timer,
+  SQL-trigger, Event Hubs and Durable) for business logic, AI calls and simulations. One always-ready
+  instance hosts the `OrderPlacedSqlTrigger` order listener; SQL change notifications arrive through
+  Azure SQL Change Event Streaming and Event Hubs.
 - **api-mcp** on Container Apps — a self-contained OpenIddict OAuth authorization server that signs
   in AdventureWorks database users and issues resource-bound tokens, plus the MCP server with 63 tools.
 - **Microsoft Foundry** — chat and embedding model deployments, 15 prompt agents and the hosted Manufacturing
@@ -186,8 +187,9 @@ azd up --no-prompt
 The [Quickstart](QUICKSTART.md) covers prerequisites, deployer permissions, what each deployment hook
 does, monitoring the asynchronous seed job, demo sign-ins and clean-up.
 
-**Idle cost:** the environment is not free when idle. Two always-ready Flex Consumption instances run
-the SQL change listeners, which also keep the serverless database from auto-pausing. Run
+**Idle cost:** the environment is not free when idle. One always-ready Flex Consumption instance runs
+the `OrderPlacedSqlTrigger` order listener, which can also keep the serverless database from
+auto-pausing, and the Event Hubs Standard namespace has a fixed hourly cost. Run
 `azd down --no-prompt` when you are finished.
 
 ## Documentation

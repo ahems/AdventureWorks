@@ -1,0 +1,4 @@
+{"id": "content-product-mountain", "agent": "admin-product-content-agent", "query": "Write a two-sentence marketing description for the Mountain-200 Black, 42 mountain bike."}
+{"id": "content-product-helmet", "agent": "admin-product-content-agent", "query": "Write a short product description for the Sport-100 Helmet, Red, emphasising safety and ventilation."}
+{"id": "content-email-sale", "agent": "admin-email-content-agent", "query": "Draft a short, friendly email announcing a 15% weekend discount on touring bikes."}
+{"id": "content-email-winback", "agent": "admin-email-content-agent", "query": "Draft a brief win-back email for a customer who has not ordered in a year."}

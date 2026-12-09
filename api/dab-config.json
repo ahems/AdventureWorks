@@ -6699,7 +6699,7 @@
         "object": "Production.ProductReview",
         "type": "table"
       },
-      "description": "Customer product reviews with 1\u20135 star ratings and free-text comments. AI-enhanced: CommentsEmbedding (VECTOR(1536), text-embedding-3-small) enables semantic review search. Additional demo fields: HelpfulVotes (upvote counter), UserID (links reviewer to Person.Person for authenticated reviews), IsModerated (bit flag for staff content moderation).",
+      "description": "Customer product reviews with 1\u20135 star ratings and free-text comments. AI-enhanced: CommentsEmbedding (VECTOR(1536), text-embedding-3-small) enables semantic review search. Additional demo fields: HelpfulVotes (upvote counter), UserID (links reviewer to Person.Person for authenticated reviews), IsModerated (bit flag for staff content moderation), ModerationStatus/ModerationConfidence/ModerationReason (Azure OpenAI Decisions moderation gate outcome).",
       "fields": [
         {
           "name": "ProductReviewID",
@@ -6744,6 +6744,18 @@
         {
           "name": "IsModerated",
           "description": "0 = Review has not yet been reviewed by staff. 1 = Review has been reviewed and approved for public display by a staff moderator."
+        },
+        {
+          "name": "ModerationStatus",
+          "description": "Moderation outcome: pending (not yet decided, shown), approved (published by staff or the AI moderation job, shown), held (an Azure OpenAI Decisions gate could not confidently approve it; hidden from storefront queries until staff decide) or rejected (spam, abuse, off-topic or personal data; hidden from storefront queries). Set only by staff or the moderation job; never on create."
+        },
+        {
+          "name": "ModerationConfidence",
+          "description": "Confidence (0.0000\u20131.0000) reported by the Azure OpenAI Decisions gate for the latest automated moderation outcome. Null when a person decided or the gate was not used."
+        },
+        {
+          "name": "ModerationReason",
+          "description": "Short machine-readable reason for the latest automated moderation outcome, for example decision:reject or decision:low-confidence. Contains no review text."
         },
         {
           "name": "ModifiedDate",

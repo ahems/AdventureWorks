@@ -215,6 +215,41 @@ public class ManufacturingProposalService
     public async Task MarkExecutedAsync(string proposalId)
         => await SetStatusAsync(proposalId, "executed");
 
+    /// <summary>
+    /// Records a Guided-mode Decision triage on a still-pending proposal. A skip verdict also
+    /// rejects it. Returns false when the proposal no longer exists or was already actioned.
+    /// </summary>
+    public async Task<bool> RecordDecisionAsync(string proposalId, ManufacturingProposalVerdict verdict)
+    {
+        var entity = await GetProposalAsync(proposalId);
+        if (entity is null || entity.Status != "pending")
+            return false;
+
+        entity.DecisionRecommendation = verdict.Recommendation;
+        entity.DecisionConfidence     = verdict.Confidence;
+        entity.DecisionReason         = verdict.Reason;
+        if (verdict.AutoReject)
+        {
+            entity.Status     = "rejected";
+            entity.DecidedBy  = "decision";
+            entity.ActionedAt = DateTimeOffset.UtcNow;
+        }
+
+        var table = await GetTableClientAsync();
+        try
+        {
+            await table.UpdateEntityAsync(entity, entity.ETag, TableUpdateMode.Replace);
+        }
+        catch (RequestFailedException ex) when (ex.Status == 412)
+        {
+            // A planner actioned the proposal while the Decision call was in flight.
+            return false;
+        }
+        _logger.LogInformation("[Proposal] {ProposalId} Decision triage {Recommendation} ({Reason})",
+            proposalId, verdict.Recommendation, verdict.Reason);
+        return true;
+    }
+
     private async Task SetStatusAsync(string proposalId, string status)
     {
         var entity = await GetProposalAsync(proposalId);

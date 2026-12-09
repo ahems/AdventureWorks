@@ -22,6 +22,7 @@ When a sales order is placed, the manufacturing agent checks whether the ordered
 | 1 | ReadOnly | Investigates and records findings |
 | 2 | ProposePending | Investigates and creates proposals for a person to approve |
 | 3 | FullyAutonomous | Investigates and starts manufacturing runs or places supply orders itself |
+| 4 | Guided | Like ProposePending, then a [Decision model](../ai/decision-model.md) triages each proposal |
 
 The agent is the hosted `manufacturing-agent` azd service (`host: azure.ai.agent`, Microsoft Agent Framework). It reaches AdventureWorks data only through the api-mcp MCP tools.
 
@@ -67,8 +68,9 @@ sequenceDiagram
         A-->>W: "JSON findings"
         W-->>UI: "step-updated / run-completed"
     end
-    opt "ProposePending"
+    opt "ProposePending or Guided"
         W->>W: "Create proposals"
+        W->>W: "Guided only: Decision triage (execute, review or skip)"
         UI->>W: "Approve or reject"
     end
 ```
@@ -76,16 +78,22 @@ sequenceDiagram
 1. `OrderPlacedSqlTrigger` runs on SQL change tracking for new orders. Besides receipt and order-status work, it creates a run record and queues a message when the mode is not Off. It has an always-ready instance, which keeps a SQL session open even when idle.
 2. `ManufacturingAgentQueueTrigger` re-checks the mode (runs queued before the agent was switched off are discarded) and calls `MANUFACTURING_AGENT_ENDPOINT` with a token for `https://ai.azure.com`.
 3. The agent must return JSON with `findingsSummary`, `toolsUsed`, `recommendedActions` and `actionsExecuted`. Invalid output and transient failures are retried with a 10 s × 2ⁿ back-off up to 8 times, then the message goes to the poison queue. The host processes up to 16 messages at once (`maxDequeueCount` 5).
-4. In ProposePending mode, recommended actions become proposals.
+4. In ProposePending and Guided modes, recommended actions become proposals.
+5. In Guided mode, `ManufacturingProposalGate` asks the Decision deployment to choose `execute`, `review` or `skip` for each new proposal (threshold 0.85):
+   - **Confident skip:** the proposal is rejected automatically (`DecidedBy = decision`).
+   - **Confident execute:** the proposal stays pending and shows **AI recommends approve · NN%**.
+   - **Anything else** (low confidence, refusal, Decisions unavailable or not configured): the proposal stays pending as **AI suggests review**.
+
+   The gate never executes an action. Approval stays with a signed-in planner, because executing needs a user token with `manufacturing.write`. Each triage emits a `ManufacturingProposal.Triaged` Application Insights event.
 
 ### Hosted agent and tools
 
 The hosted agent exchanges its managed-identity assertion for an api-mcp token (client `adventureworks-agents`).
 
-- **ReadOnly and ProposePending:** 18 read tools, such as stock, feasibility, shortage forecast and vendor lookups.
+- **ReadOnly, ProposePending and Guided:** 18 read tools, such as stock, feasibility, shortage forecast and vendor lookups.
 - **FullyAutonomous:** adds `manufacturing.write` and the `begin_manufacturing_run` and `place_supply_order` tools.
 
-api-mcp's `ManufacturingAutonomyGuard` only allows write tools when the mode is 3 and the auto-shutoff has not passed. Postdeploy sets the service trust list (`MCP_TRUSTED_SERVICE_PRINCIPAL_IDS`, `MCP_HOSTED_MANUFACTURING_PRINCIPAL_ID`, `MCP_FUNCTIONS_PRINCIPAL_ID`).
+Functions sends Guided runs to the hosted agent as `Mode=ProposePending (2)`, so the agent and its tool set are unchanged. api-mcp's `ManufacturingAutonomyGuard` only allows write tools when the mode is 3 and the auto-shutoff has not passed. Postdeploy sets the service trust list (`MCP_TRUSTED_SERVICE_PRINCIPAL_IDS`, `MCP_HOSTED_MANUFACTURING_PRINCIPAL_ID`, `MCP_FUNCTIONS_PRINCIPAL_ID`).
 
 ### Proposals
 

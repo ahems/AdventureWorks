@@ -48,6 +48,13 @@ param imageDeploymentVersion string = ''
 param imageSkuName string = ''
 param availableImageDeploymentCapacity int = 0
 param imageModelFormat string = 'OpenAI'
+// Optional Ignite model deployments; preup.sh leaves the version empty when quota is unavailable.
+param modelRouterDeploymentVersion string = ''
+param modelRouterSkuName string = 'GlobalStandard'
+param decisionDeploymentVersion string = ''
+param decisionSkuName string = 'GlobalStandard'
+@description('Deploy the Azure Monitor health model for the three user journeys.')
+param enableHealthModel bool = true
 // Generate a short, unique revision suffix per deployment to avoid conflicts
 param revisionSuffix string = toLower(substring(replace(newGuid(),'-',''), 0, 8))
 param AIServicesKind string = 'AIServices'
@@ -179,6 +186,10 @@ module aifoundry 'modules/aiservices.bicep' = {
     imageDeploymentCapacity: imageDeploymentCapacity
     imageSkuName: imageSkuName
     imageModelFormat: imageModelFormat
+    modelRouterDeploymentVersion: modelRouterDeploymentVersion
+    modelRouterSkuName: empty(modelRouterSkuName) ? 'GlobalStandard' : modelRouterSkuName
+    decisionDeploymentVersion: decisionDeploymentVersion
+    decisionSkuName: empty(decisionSkuName) ? 'GlobalStandard' : decisionSkuName
     kind: AIServicesKind
     publicNetworkAccess: publicNetworkAccess
     aadAdminObjectId: aadAdminObjectId
@@ -218,6 +229,18 @@ module sqlPrivateNetwork 'modules/sql-private-network.bicep' = {
   }
   dependsOn: [
     database
+  ]
+}
+
+module sqlChangesEventHub 'modules/eventhubs.bicep' = {
+  name: 'Deploy-SQL-Changes-Event-Hub'
+  params: {
+    namespaceName: 'av-evh-${resourceToken}'
+    location: location
+    identityName: identityName
+  }
+  dependsOn: [
+    identity
   ]
 }
 
@@ -328,6 +351,10 @@ module apiFunctions 'modules/flex-api-functions.bicep' = {
     aiFoundryEndpoint: aifoundry.outputs.endpoint
     chatGptDeploymentName: chatGptDeploymentName
     imageDeploymentName: aifoundry.outputs.imageDeploymentName
+    decisionDeploymentName: aifoundry.outputs.decisionDeploymentName
+    sqlChangesEventHubNamespace: sqlChangesEventHub.outputs.namespaceName
+    sqlChangesEventHubName: sqlChangesEventHub.outputs.eventHubName
+    sqlChangesConsumerGroup: sqlChangesEventHub.outputs.consumerGroupName
     storageAccountName: storage.outputs.storageAccountName
     communicationServiceEndpoint: communication.outputs.communicationServiceEndpoint
     emailSenderDomain: communication.outputs.senderDomain
@@ -381,6 +408,21 @@ module monitoringViews 'modules/monitoring.bicep' = {
     dependsOn: [webpubsub]
   }
 
+module healthModel 'modules/healthmodel.bicep' = if (enableHealthModel) {
+  name: 'Deploy-Health-Model'
+  params: {
+    location: location
+    resourceToken: resourceToken
+    workspaceResourceId: appinsights.outputs.workspaceResourceId
+    sqlServerName: sqlServerName
+    sqlDatabaseName: sqlDatabaseName
+    storageAccountName: storage.outputs.storageAccountName
+    keyVaultName: keyVaultName
+    foundryName: foundryname
+  }
+  dependsOn: [apiFunctions, containerAppApi, containerAppApiMcp, containerAppAdmin, containerAppManufacturing, staticWebAppFrontend, webpubsub, keyvault, database]
+}
+
 module containerAppSeedJob 'modules/aca-seed-job.bicep' = {
   name: 'Deploy-Container-App-Seed-Job'
   params: {
@@ -392,6 +434,8 @@ module containerAppSeedJob 'modules/aca-seed-job.bicep' = {
     seedIdentityName: seedIdentity.name
     sqlServerName: sqlServerName
     sqlDatabaseName: sqlDatabaseName
+    sqlChangesEventHubNamespace: sqlChangesEventHub.outputs.namespaceName
+    sqlChangesEventHubName: sqlChangesEventHub.outputs.eventHubName
     containerAppEnvId: containerApp.outputs.containerAppEnvId
     // imageName omitted - will use bootstrap image during initial provision
     // and get updated with actual image during azd deploy
@@ -543,7 +587,16 @@ output AZURE_AI_PROJECT_ID string = aifoundry.outputs.projectResourceId
 output AI_FOUNDRY_PROJECT_ENDPOINT string = aifoundry.outputs.projectEndpoint
 output FOUNDRY_PROJECT_ENDPOINT string = aifoundry.outputs.projectEndpoint
 output chatGptDeploymentName string = chatGptDeploymentName
+// Empty when preup found no quota; agent scripts fall back to the chat deployment.
+output MODEL_ROUTER_DEPLOYMENT string = aifoundry.outputs.modelRouterDeploymentName
+output DECISION_DEPLOYMENT string = aifoundry.outputs.decisionDeploymentName
+
+// SQL Change Event Streaming → Event Hubs → Functions DatabaseChanges
+output EVENT_HUB_NAMESPACE string = sqlChangesEventHub.outputs.namespaceName
+output EVENT_HUB_NAME string = sqlChangesEventHub.outputs.eventHubName
 output CONTAINER_APP_ENVIRONMENT_NAME string = containerApp.outputs.containerAppEnvName
 
 // Web PubSub outputs (real-time push notifications)
 output WEB_PUBSUB_HOST_NAME string = webpubsub.outputs.webPubSubHostName
+
+output HEALTH_MODEL_NAME string = enableHealthModel ? healthModel!.outputs.healthModelName : ''

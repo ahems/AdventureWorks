@@ -262,6 +262,11 @@ jobs:
         continue-on-error: true
         run: python3 -B -m unittest discover -s seed-job/tests -p 'test_*.py'
 
+      - name: AI quality script tests (offline)
+        id: ai-quality-tests
+        continue-on-error: true
+        run: python3 -B -m unittest discover -s tests/ai-quality -p 'test_*.py'
+
       - name: Check test results
         if: always()
         run: |
@@ -277,7 +282,8 @@ jobs:
             "manufacturing-agent-build=${{ steps.manufacturing-agent-build.outcome }}" \
             "frontend-harness-tests=${{ steps.frontend-harness-tests.outcome }}" \
             "script-tests=${{ steps.script-tests.outcome }}" \
-            "seed-job-tests=${{ steps.seed-job-tests.outcome }}"; do
+            "seed-job-tests=${{ steps.seed-job-tests.outcome }}" \
+            "ai-quality-tests=${{ steps.ai-quality-tests.outcome }}"; do
             if [[ "${outcome#*=}" != "success" ]]; then
               echo "::error::${outcome%%=*} ${outcome#*=}"
               failed=1

@@ -68,7 +68,7 @@ DESCRIPTION="Generates personalised email subject lines and bodies for Adventure
 
 STARTER_PROMPTS='[{"text":"Write a cart recovery email"},{"text":"Generate a loyalty reward email"},{"text":"Create an order follow-up email"}]'
 
-AGENT_ID=$(upsert_agent "admin-email-content-agent" "Email Content Generator" "$INSTRUCTIONS" "$MEMORY_STORE" "$DESCRIPTION" "$STARTER_PROMPTS" "{}" "[]" "false")
+AGENT_ID=$(AGENT_MODEL_DEPLOYMENT="$(content_model_deployment)" upsert_agent "admin-email-content-agent" "Email Content Generator" "$INSTRUCTIONS" "$MEMORY_STORE" "$DESCRIPTION" "$STARTER_PROMPTS" "{}" "[]" "false")
 if [ -z "$AGENT_ID" ]; then error "Failed to create admin-email-content-agent"; exit 1; fi
 success "admin-email-content-agent created: $AGENT_ID"
 azd env set AI_AGENT_EMAIL_CONTENT_ID "$AGENT_ID"

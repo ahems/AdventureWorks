@@ -39,6 +39,7 @@ import { useRealTimeUpdates } from "./hooks/useRealTimeUpdates";
 import { LiveUpdatesNotice } from "./components/LiveUpdatesNotice";
 import RequireAuth from "./components/RequireAuth";
 import MonitoringPage from "./pages/MonitoringPage";
+import AiQualityPage from "./pages/AiQualityPage";
 
 const queryClient = new QueryClient({
   queryCache: new QueryCache({ onError: error => reportHandledFailure(error, "query") }),
@@ -116,6 +117,7 @@ const App = () => (
                   <Route path="/order-pipeline" element={<OrderPipelinePage />} />
                   <Route path="/warehouse" element={<WarehousePage />} />
                   <Route path="/monitoring" element={<MonitoringPage />} />
+                  <Route path="/ai-quality" element={<AiQualityPage />} />
                   <Route path="*" element={<NotFound />} />
                 </Route>
               </Route>

@@ -78,6 +78,20 @@ class AgentToolConfigurationTests(unittest.TestCase):
             self.assertEqual(initial, agent_fingerprint.fingerprint(root, [first, second]))
             second.write_text("agent two changed\n")
             self.assertNotEqual(initial, agent_fingerprint.fingerprint(root, [first, second]))
+            changed = agent_fingerprint.fingerprint(root, [first, second])
+            self.assertEqual(changed, agent_fingerprint.fingerprint(root, [first, second], model_router=""))
+            self.assertNotEqual(changed, agent_fingerprint.fingerprint(root, [first, second], model_router="model-router"))
+
+    def test_only_tool_free_content_agents_use_model_router(self):
+        agents = ROOT / "scripts/utilities/agents"
+        routed = sorted(path.name for path in agents.glob("*.sh") if "content_model_deployment" in path.read_text())
+        self.assertEqual(routed, sorted(f"admin-{name}-agent.sh" for name in (
+            "catalog-suggestion", "email-content", "product-content", "promotion", "review-batch", "translation")))
+        for name in routed:
+            call = next(line for line in (agents / name).read_text().splitlines() if "upsert_agent " in line)
+            self.assertTrue(call.rstrip(")").endswith('"[]" "false"'), name)
+        common = (agents / "lib/common.sh").read_text()
+        self.assertIn('echo "${MODEL_ROUTER_DEPLOYMENT:-$CHAT_GPT_DEPLOYMENT}"', common)
 
     def test_azd_deploy_hook_updates_definitions_only_when_sources_change(self):
         hook = (ROOT / "scripts/hooks/postdeploy.sh").read_text()

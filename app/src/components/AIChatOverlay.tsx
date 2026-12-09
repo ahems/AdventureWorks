@@ -300,7 +300,13 @@ export const AIChatOverlay = () => {
                     {message.safetySource && (
                       <p className="text-xs font-medium mt-2 flex items-center gap-1" data-testid="chat-safety-block">
                         <ShieldCheck className="h-3 w-3" />
-                        {t(message.safetySource === "foundry" ? "chat.safetyDemo.foundryBlock" : "chat.safetyDemo.ownershipBlock")}
+                        {t(
+                          message.safetySource === "foundry"
+                            ? "chat.safetyDemo.foundryBlock"
+                            : message.safetySource === "decision"
+                              ? "chat.safetyDemo.decisionBlock"
+                              : "chat.safetyDemo.ownershipBlock",
+                        )}
                       </p>
                     )}
                     <p className="text-xs opacity-70 mt-1">

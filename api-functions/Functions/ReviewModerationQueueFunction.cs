@@ -26,15 +26,18 @@ public class ReviewModerationQueueFunction
     private readonly ReviewAnalysisAgentService _reviewAnalysisAgentService;
     private readonly TelemetryClient _telemetryClient;
     private readonly WebPubSubService _webPubSub;
+    private readonly DecisionService _decisionService;
 
     public ReviewModerationQueueFunction(
         ILogger<ReviewModerationQueueFunction> logger,
         ReviewService reviewService,
         ReviewAnalysisAgentService reviewAnalysisAgentService,
         TelemetryClient telemetryClient,
-        WebPubSubService webPubSub)
+        WebPubSubService webPubSub,
+        DecisionService decisionService)
     {
         _logger = logger;
+        _decisionService = decisionService;
         _reviewService = reviewService;
         _reviewAnalysisAgentService = reviewAnalysisAgentService;
         _telemetryClient = telemetryClient;
@@ -207,6 +210,31 @@ public class ReviewModerationQueueFunction
 
         try
         {
+            var verdict = await ReviewModerationGate.EvaluateAsync(_decisionService, message);
+            if (!verdict.IsApproved)
+            {
+                var recorded = await _reviewService.RecordAutomatedModerationOutcomeAsync(
+                    message.ProductReviewId, verdict.Status, verdict.Confidence, verdict.Reason);
+                attempt.SetOutcome("skipped");
+                _telemetryClient.TrackEvent("ReviewModeration.Gated", new Dictionary<string, string>
+                {
+                    ["ProductReviewId"] = message.ProductReviewId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    ["Status"] = verdict.Status,
+                    ["Reason"] = verdict.Reason,
+                    ["Recorded"] = recorded.ToString()
+                });
+                await _reviewService.IncrementReviewModerationProgressAsync(
+                    message.JobId,
+                    success: false,
+                    skipped: true,
+                    failed: false,
+                    lastError: null,
+                    automatedOutcome: recorded ? verdict.Status : null);
+                await _webPubSub.SendToGroupAsync("reviews", new { @event = "moderation-progress", jobId = message.JobId });
+                attempt.Complete();
+                return;
+            }
+
             var analyses = await _reviewAnalysisAgentService.AnalyzeReviewsAsync(new List<ReviewInput>
             {
                 new()
@@ -244,7 +272,8 @@ public class ReviewModerationQueueFunction
 
             var outcome = await _reviewService.ApplyModerationReplyAndApproveAsync(
                 message.ProductReviewId,
-                suggestedResponse);
+                suggestedResponse,
+                moderationConfidence: verdict.Confidence);
 
             switch (outcome)
             {

@@ -1,0 +1,4 @@
+# Foundry cloud evaluation, red teaming and identity for tests/ai-quality scripts.
+azure-ai-projects>=2.2.0
+azure-ai-evaluation[redteam]>=1.13.0
+azure-identity>=1.19.0

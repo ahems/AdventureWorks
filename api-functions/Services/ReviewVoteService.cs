@@ -75,7 +75,6 @@ public sealed class SqlReviewVoteStore(string connectionString) : IReviewVoteSto
         var votes = review.HelpfulVotes;
         if (changed == 1)
         {
-            // ProductReview has a realtime-outbox trigger, so SQL Server rejects UPDATE ... OUTPUT without INTO.
             votes = await connection.ExecuteScalarAsync<int>(
                 add
                     ? """

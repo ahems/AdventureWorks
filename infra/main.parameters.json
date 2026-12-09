@@ -65,6 +65,21 @@
     "availableImageDeploymentCapacity": {
       "value": "${availableImageDeploymentCapacity}"
     },
+    "modelRouterDeploymentVersion": {
+      "value": "${modelRouterDeploymentVersion}"
+    },
+    "modelRouterSkuName": {
+      "value": "${modelRouterSkuName}"
+    },
+    "decisionDeploymentVersion": {
+      "value": "${decisionModelDeploymentVersion}"
+    },
+    "decisionSkuName": {
+      "value": "${decisionModelSkuName}"
+    },
+    "enableHealthModel": {
+      "value": "${ENABLE_HEALTH_MODEL:-true}"
+    },
     "foundryLocation": {
       "value": "${FOUNDRY_LOCATION}"
     },

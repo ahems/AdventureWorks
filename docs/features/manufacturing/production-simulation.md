@@ -217,7 +217,7 @@ Group `manufacturing-ops`:
 | `simulation-stopped` | `POST stop` cleared the queue |
 | `config-changed` | Scrap or location config was updated |
 | `state-changed` | A row in `awManufacturing` changed |
-| `database-changed` | The SQL outbox recorded a direct DAB change to a production table |
+| `database-changed` | Change Event Streaming reported a direct DAB change to a production table |
 
 Completing a work order also sends `warehouse:inventory-updated`. The Manufacturing portal invalidates its queries from these events; it does not poll. See [real-time eventing](../../architecture/realtime-eventing.md) and the [event reference](../../reference/webpubsub-events.md).
 
@@ -240,7 +240,7 @@ Queue processing uses the Functions host defaults in `api-functions/host.json` (
 
 ## Limits
 
-- The Flex Consumption plan scales queue processing up to 5 instances. `POST stop` clears the queue but does not scale the app to zero: two always-ready instances (`OrderPlacedSqlTrigger` and `DatabaseChanges`) keep running and keep a SQL session open.
+- The Flex Consumption plan scales queue processing up to 5 instances. `POST stop` clears the queue but does not scale the app to zero: one always-ready instance (`OrderPlacedSqlTrigger`) keeps running and keeps a SQL session open.
 - `queueDepth` is approximate (Azure Storage reports an estimate).
 - A total failure leaves parent assemblies waiting for materials until the component is rebuilt or bought.
 

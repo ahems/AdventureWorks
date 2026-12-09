@@ -32,7 +32,10 @@ class ManufacturingAgentToolTests(unittest.TestCase):
         self.assertTrue(all(policies[name] == "ManufacturingWrite" for name in writes))
         self.assertIn("AllowedTools = McpServiceAuthentication.GetToolsForMode(mode)", PROGRAM.read_text())
         self.assertIn("CreateMcpTool(authorization, mode)", PROGRAM.read_text())
-        self.assertIn('$"Mode={mode} ({(int)mode})\\n"', TRIGGER.read_text())
+        trigger = TRIGGER.read_text()
+        self.assertIn('$"Mode={agentMode} ({(int)agentMode})\\n"', trigger)
+        # Guided mode runs the hosted agent with the read-only ProposePending contract.
+        self.assertIn("mode == ManufacturingAgentMode.Guided ? ManufacturingAgentMode.ProposePending : mode", trigger)
         self.assertIn("get_order_details", names)
         self.assertIn("check_inventory_availability", names)
         self.assertIn("get_production_feasibility", names)

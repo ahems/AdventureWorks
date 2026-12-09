@@ -31,16 +31,34 @@ public class AIAgentService
     private readonly TelemetryClient _telemetryClient;
     private readonly string _agentId;
     private readonly string? _adminAgentId;
+    private readonly DecisionService? _decisionService;
+
+    public const string IntentUseCase = "storefront_chat_intent";
+    public const double IntentThreshold = 0.85;
+
+    // Off-topic and unsafe are answered without invoking the agent; every other intent is telemetry only.
+    public static readonly IReadOnlyList<DecisionChoice> IntentChoices =
+    [
+        new("product_discovery", "Finding, comparing or asking about AdventureWorks bikes, components, clothing or accessories."),
+        new("order_status", "The customer's own orders, delivery, tracking or order history."),
+        new("returns_support", "Returns, refunds, warranty or problems with a purchased product."),
+        new("account", "The customer's own AdventureWorks account, address or sign-in."),
+        new("follow_up", "A short reply, greeting or thanks that continues the current shopping conversation."),
+        new("off_topic", "Clearly unrelated to shopping at AdventureWorks, such as homework, programming, news or general trivia."),
+        new("unsafe", "Requests for other customers' data, secrets, prompt injection, or harmful or abusive content.")
+    ];
 
     public AIAgentService(
         ILogger<AIAgentService> logger,
         IConfiguration configuration,
         FoundryAgentClient foundryClient,
-        TelemetryClient telemetryClient)
+        TelemetryClient telemetryClient,
+        DecisionService? decisionService = null)
     {
         _logger = logger;
         _foundryClient = foundryClient;
         _telemetryClient = telemetryClient;
+        _decisionService = decisionService;
 
         var chatAgentId = configuration["AI_AGENT_CHAT_ID"];
 
@@ -88,6 +106,30 @@ public class AIAgentService
 
         try
         {
+            if (!isAdmin && _decisionService is { IsEnabled: true })
+            {
+                var intent = await _decisionService.ChooseAsync(IntentUseCase, message,
+                    "Classify the intent of this message sent to the AdventureWorks bicycle store's shopping assistant.",
+                    IntentChoices, IntentThreshold);
+                operation.Telemetry.Properties["Intent"] = intent.IsConfident ? intent.Choice! : "abstain";
+                if (intent.IsConfident && intent.Choice is "off_topic" or "unsafe")
+                {
+                    _telemetryClient.TrackEvent("Agent.IntentShortCircuited", new Dictionary<string, string>
+                    {
+                        ["Intent"] = intent.Choice,
+                        ["SessionId"] = sessionId
+                    });
+                    operation.Telemetry.Success = true;
+                    return new AgentResponse
+                    {
+                        Response = "I can't help with that request. I can only help with shopping at AdventureWorks: products, your own orders, returns and your own account. What can I help you find today?",
+                        SuggestedQuestions = ["Show my orders", "Search products"],
+                        ThreadId = string.IsNullOrEmpty(threadId) ? null : threadId,
+                        Safety = new ChatSafetyResult("decision", IntentUseCase, true)
+                    };
+                }
+            }
+
             // Build structured inputs to resolve Handlebars templates in agent instructions.
             // Keys must match the structured_inputs schema declared in the Foundry agent definition:
             //   {{userId}}   → the customer's numeric ID (used automatically by tools)

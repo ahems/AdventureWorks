@@ -29,7 +29,7 @@ Unfamiliar terms are defined in the [glossary](glossary.md).
 
 - [System overview](architecture/system-overview.md) — components, hosting and how they connect end to end.
 - [Request flows](architecture/request-flows.md) — sequence diagrams for sign-in, checkout, order processing and agent runs.
-- [Real-time eventing](architecture/realtime-eventing.md) — Web PubSub push, outbox listener and polling-free frontends.
+- [Real-time eventing](architecture/realtime-eventing.md) — Web PubSub push, SQL Change Event Streaming through Event Hubs and polling-free frontends.
 - [Data stores](architecture/data-stores.md) — Azure SQL schema, Storage queues/tables/blobs and Durable Functions state.
 - [Identity and authentication](architecture/identity-and-auth.md) — managed identities, OAuth tokens, scopes, roles and categories.
 - [AI architecture](architecture/ai-architecture.md) — Foundry models, prompt agents, hosted agent and MCP tools.
@@ -71,6 +71,8 @@ live in this folder.
 
 - [Foundry agents](features/ai/foundry-agents.md) — catalog of Foundry agents, their tools and callers.
 - [AI chat](features/ai/ai-chat.md) — storefront shopping assistant and admin business assistant.
+- [Decision model gates](features/ai/decision-model.md) — typed Decisions API gates for chat intent, review moderation and Guided manufacturing proposals.
+- [Agent optimization loop](features/ai/agent-optimization.md) — improve agent instructions with evaluations and the Foundry optimizer, keeping the agent scripts as the source of truth.
 - [AI content generation](features/ai/ai-content-generation.md) — AI product copy, images, customers, categories and translations.
 - [Product reviews](features/reviews/product-reviews.md) — reviews, AI generation, verified reviews and moderation.
 - [Semantic search](features/search/semantic-search.md) — vector search and suggestions over SQL embeddings.
@@ -129,6 +131,7 @@ live in this folder.
 - [Authenticated deployment scripts](testing/AZURE_AUTHENTICATED_SCRIPTS.md) — call protected APIs with `azure-auth.py` tokens.
 - [AI and MCP testing guide](testing/AI_AND_MCP_TESTING_GUIDE.md) — testing Foundry agents and MCP tools.
 - [AI chat MCP testing](testing/AI_CHAT_MCP_TESTING.md) — testing chat agents' delegated MCP calls.
+- [AI quality testing](testing/ai-quality.md) — opt-in Foundry cloud evaluations and AI red teaming, shown on the admin AI Quality page.
 - [Test scripts](../tests/scripts/README.md) — prerequisites and commands for the shell and Node test scripts.
 
 ## 10. Reference

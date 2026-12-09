@@ -65,12 +65,14 @@ public static class FunctionAuthorizationRegistry
         new("VoteReviewHelpful", AccessTier.Consumer, FunctionScopes.CustomersWrite, AccessMode.SelfOrInternal, "business_entity_id(self; consumer only, one vote per review)"),  // POST /api/reviews/{productReviewId:int}/vote
         new("RemoveReviewHelpfulVote", AccessTier.Consumer, FunctionScopes.CustomersWrite, AccessMode.SelfOrInternal, "business_entity_id(self; consumer only, own vote)"),  // DELETE /api/reviews/{productReviewId:int}/vote
 
-        // ---- Tier I — internal-only (124) ----
+        // ---- Tier I — internal-only (131) ----
         new("MonitoringSummary", AccessTier.Internal, FunctionScopes.MonitoringRead, AccessMode.InternalOnly, null),
         new("MonitoringTrace", AccessTier.Internal, FunctionScopes.MonitoringRead, AccessMode.InternalOnly, null),
         new("MonitoringCaptureStatus", AccessTier.Internal, FunctionScopes.MonitoringRead, AccessMode.InternalOnly, null),
         new("MonitoringCaptureStart", AccessTier.Internal, FunctionScopes.MonitoringWrite, AccessMode.InternalOnly, null),
         new("MonitoringCaptureStop", AccessTier.Internal, FunctionScopes.MonitoringWrite, AccessMode.InternalOnly, null),
+        new("AiQualityRuns", AccessTier.Internal, FunctionScopes.MonitoringRead, AccessMode.InternalOnly, null),  // /api/ai-quality/runs
+        new("AiQualityRun", AccessTier.Internal, FunctionScopes.MonitoringRead, AccessMode.InternalOnly, null),  // /api/ai-quality/evals/{evalId}/runs/{runId}
         new("AdminRequestPasswordReset", AccessTier.Internal, FunctionScopes.CustomersWrite, AccessMode.InternalOnly, null),  // /api/password/reset/admin-request (staff-only; reports eligibility)
         new("GenerateManufacturingDiagram", AccessTier.Internal, FunctionScopes.ManufacturingWrite, AccessMode.InternalOnly, null),
         new("GenerateManufacturingInstructions", AccessTier.Internal, FunctionScopes.ManufacturingWrite, AccessMode.InternalOnly, null),

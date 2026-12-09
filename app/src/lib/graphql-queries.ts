@@ -3,7 +3,15 @@ import { gql } from "graphql-request";
 // Query to get product reviews by product ID
 export const GET_PRODUCT_REVIEWS = gql`
   query GetProductReviews($productId: Int!) {
-    productReviews(filter: { ProductID: { eq: $productId } }) {
+    productReviews(
+      filter: {
+        and: [
+          { ProductID: { eq: $productId } }
+          { ModerationStatus: { neq: "held" } }
+          { ModerationStatus: { neq: "rejected" } }
+        ]
+      }
+    ) {
       items {
         ProductReviewID
         ProductID
@@ -30,7 +38,16 @@ export const GET_PRODUCT_REVIEWS = gql`
 // Query to get all product reviews
 export const GET_ALL_REVIEWS = gql`
   query GetAllReviews($first: Int = 500, $after: String) {
-    productReviews(first: $first, after: $after) {
+    productReviews(
+      first: $first
+      after: $after
+      filter: {
+        and: [
+          { ModerationStatus: { neq: "held" } }
+          { ModerationStatus: { neq: "rejected" } }
+        ]
+      }
+    ) {
       hasNextPage
       endCursor
       items {

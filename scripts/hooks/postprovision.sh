@@ -779,7 +779,8 @@ else
     exit 1
 fi
 
-FOUNDRY_AGENT_CONFIG_HASH=$(python3 scripts/utilities/agents/lib/agent-config-fingerprint.py)
+FOUNDRY_AGENT_CONFIG_HASH=$(python3 scripts/utilities/agents/lib/agent-config-fingerprint.py \
+    "$(azd env get-value MODEL_ROUTER_DEPLOYMENT --no-prompt 2>/dev/null || true)")
 azd env set FOUNDRY_AGENT_CONFIG_HASH "$FOUNDRY_AGENT_CONFIG_HASH"
 
 echo "Azure resource configuration complete."

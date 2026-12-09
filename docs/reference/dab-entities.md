@@ -90,7 +90,6 @@ The sales, marketing, operations and executive admin roles (the roles with `cust
 | `Sales.GuestCartSession` | Guest-cart state is owned by Functions | Cart routes in Azure Functions |
 | `Person.PasswordResetToken` | Password-reset token hashes are owned by Functions | Password reset routes in Azure Functions |
 | `Production.ProductReviewVote` | One helpful vote per shopper and review, owned by Functions | `POST`/`DELETE /api/reviews/{id}/vote` in Azure Functions |
-| `dbo.RealtimeNotificationOutbox` | Internal real-time outbox written by SQL triggers | `DatabaseChanges` SQL trigger function |
 | `dbo.AWBuildVersion`, `dbo.ErrorLog` | Not used by the application | Not exposed |
 
 ## Entities by schema

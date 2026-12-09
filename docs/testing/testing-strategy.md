@@ -41,6 +41,7 @@ These suites need no Azure access. The last column shows whether the
 | Frontend telemetry envelopes, receipt download (`node --test`) | Telemetry payload parsing; admin receipt download handling | `node --test tests/scripts/test-frontend-telemetry-envelopes.mjs`; `node --experimental-vm-modules --test tests/scripts/test-receipt-download.mjs` | No |
 | Assurance engine (`tests/auth`, `unittest`) | Contract parsing, canaries, agent tool sweep, fixtures and report logic | `python3 -B -m unittest discover -s tests/auth -p 'test_*.py'` (needs `pyyaml` and `cryptography`) | Yes |
 | Repository scripts (`tests/scripts`, `unittest`) | Auth helper, deployment hooks, GitHub workflow setup, agent tool lists, manufacturing content scripts, localized SQL guard | `python3 -B -m unittest discover -s tests/scripts -p 'test_*.py'` | Five modules |
+| AI quality scripts (`tests/ai-quality`, `unittest`) | Dataset validation, run metadata, guardrail checks and exit codes for the Foundry evaluation and red-team scripts | `python3 -B -m unittest discover -s tests/ai-quality -p 'test_*.py'` | No |
 | Seed job (Python, `unittest`) | Seed deployment, log mount and Foundry dependencies | `python3 -B -m unittest discover -s seed-job/tests -p 'test_*.py'` | `test_seed*.py` |
 | Seed job (PowerShell) | Manufacturing overlays, runtime database access, seed lifecycle and seed telemetry | `pwsh -NoLogo -NoProfile -File seed-job/tests/Test-<Name>.ps1` | No |
 | Docs link checker (`node --test`) | Link and anchor checking used for these docs | `node --test scripts/utilities/check-docs-links.test.mjs` | No |
@@ -107,12 +108,13 @@ AI canaries make potentially billable Foundry calls and are always explicit flag
 | Hosted Manufacturing agent | `validate-auth.sh --live --hosted-agent-canary` | One no-tool request |
 | Order cancellation | `validate-auth.sh --order-canary --order-cancellation-canary` | Creates and cancels two orders; disposable consumers and the cancelled orders remain |
 | Generation agents | Add `--generation-agent-canary` to `--live` or to the order canary | Creates and keeps one AI-generated customer; with the order canary, also one AI order that is cancelled |
+| Foundry evaluations and red teaming | `python3 tests/ai-quality/run_evals.py --target eshop`; `python3 tests/ai-quality/run_redteam.py` | One call per dataset row plus judge calls per grader; red teaming sends adversarial prompts. See [AI quality testing](ai-quality.md) |
 
 [`tests/scripts/README.md`](../../tests/scripts/README.md#opt-in-canaries) has each flag's prerequisites. [AI and MCP testing](AI_AND_MCP_TESTING_GUIDE.md) covers manual MCP calls and agent checks, and the [end-to-end authentication guide](../features/authentication/END_TO_END_AUTHENTICATION.md#agent-tool-sweep-and-generation-agent-canaries) describes the evidence.
 
 ## What CI covers
 
-The [Build-Checker workflow](../operations/ci-cd.md#build-check) runs manually and weekly. Its offline authentication assurance job runs the `--offline` profile, so it covers every suite marked "Yes" in the [unit suites](#unit-suites) table. Its `offline-tests` job runs the three frontend typechecks, both Vitest suites, the storefront and `mcp-inspector` `node --test` suites, the offline frontend harnesses in `tests/scripts`, `pytest tests/scripts`, the seed-job Python tests and a `manufacturing-agent` build. It also builds every container, publishes Functions and builds the storefront. It does **not** run:
+The [Build-Checker workflow](../operations/ci-cd.md#build-check) runs manually and weekly. Its offline authentication assurance job runs the `--offline` profile, so it covers every suite marked "Yes" in the [unit suites](#unit-suites) table. Its `offline-tests` job runs the three frontend typechecks, both Vitest suites, the storefront and `mcp-inspector` `node --test` suites, the offline frontend harnesses in `tests/scripts`, `pytest tests/scripts`, the seed-job Python tests, the offline AI quality script tests and a `manufacturing-agent` build. It also builds every container, publishes Functions and builds the storefront. It does **not** run:
 
 - the seed PowerShell tests, docs link checker or preup model-selection script
 - the linters
@@ -132,6 +134,7 @@ The deployment workflow can optionally run the read-only `--infra` profile after
 - [Test script catalog](../../tests/scripts/README.md)
 - [Authenticated scripts](AZURE_AUTHENTICATED_SCRIPTS.md)
 - [AI and MCP testing](AI_AND_MCP_TESTING_GUIDE.md)
+- [AI quality testing](ai-quality.md)
 - [Chat and MCP authentication testing](AI_CHAT_MCP_TESTING.md)
 - [Health diagnostics](../features/monitoring/HEALTH_DIAGNOSTICS.md)
 - [CI/CD workflows](../operations/ci-cd.md)

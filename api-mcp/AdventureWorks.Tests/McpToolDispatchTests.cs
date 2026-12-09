@@ -190,10 +190,12 @@ public sealed class McpToolDispatchTests : IClassFixture<McpDispatchFixture>
     [InlineData("begin_manufacturing_run", 1, false)]
     [InlineData("begin_manufacturing_run", 2, false)]
     [InlineData("begin_manufacturing_run", 3, true)]
+    [InlineData("begin_manufacturing_run", 4, false)]
     [InlineData("place_supply_order", 0, false)]
     [InlineData("place_supply_order", 1, false)]
     [InlineData("place_supply_order", 2, false)]
     [InlineData("place_supply_order", 3, true)]
+    [InlineData("place_supply_order", 4, false)]
     public async Task Service_actions_require_the_persisted_autonomy_mode(
         string tool, int mode, bool allowed)
     {
@@ -530,7 +532,7 @@ public sealed class McpDispatchFixture : IDisposable
         AutonomyBody = JsonSerializer.Serialize(new
         {
             mode,
-            modeLabel = mode switch { 0 => "Off", 1 => "ReadOnly", 2 => "ProposePending", 3 => "FullyAutonomous", _ => "invalid" },
+            modeLabel = mode switch { 0 => "Off", 1 => "ReadOnly", 2 => "ProposePending", 3 => "FullyAutonomous", 4 => "Guided", _ => "invalid" },
             isAgentActive = mode != 0,
             autoShutoffAt = expiresAt?.ToString("O"),
         });

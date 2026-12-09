@@ -38,6 +38,7 @@ public sealed class ManufacturingAutonomyGuard(HttpClient http, ILogger<Manufact
                 1 => "ReadOnly",
                 2 => "ProposePending",
                 3 => "FullyAutonomous",
+                4 => "Guided",
                 _ => null,
             };
             if (expectedLabel is null || label.GetString() != expectedLabel ||

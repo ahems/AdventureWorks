@@ -72,7 +72,8 @@ sequenceDiagram
 2. Customer identity comes from the signed token, not the request body. Messages are limited to 4,000 characters.
 3. `isAdmin: true` selects the admin agent only for internal users with `sales.read`. If `AI_AGENT_ADMIN_CHAT_ID` is not set, the customer agent is used.
 4. Customer chat sends the `AdventureWorks-Eshop` RAI policy. A blocked request returns a friendly reply with `safety.source = "foundry"` and `blocked = true`.
-5. Follow-up messages pass the returned `threadId`. The function checks that the conversation belongs to the same user and agent.
+5. When `DECISION_DEPLOYMENT` is set, customer messages are first classified by a [Decision model](decision-model.md). A confident `off_topic` or `unsafe` intent returns a canned reply with `safety.source = "decision"` without calling the agent; other intents are recorded in telemetry only.
+6. Follow-up messages pass the returned `threadId`. The function checks that the conversation belongs to the same user and agent.
 
 `GET /api/agent/status` is anonymous and returns basic feature information.
 
@@ -101,6 +102,7 @@ None. Chat is request/response.
 | `AI_AGENT_ADMIN_CHAT_ID` | Admin agent |
 | `AI_FOUNDRY_PROJECT_ENDPOINT` | Foundry project |
 | `MCP_SERVICE_URL` | MCP server for tools |
+| `DECISION_DEPLOYMENT` | Optional intent gate ([Decision model](decision-model.md)) |
 
 ## Limits
 

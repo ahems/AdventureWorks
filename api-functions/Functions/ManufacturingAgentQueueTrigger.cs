@@ -53,6 +53,8 @@ public class ManufacturingAgentQueueTrigger
     private readonly IHttpClientFactory                      _httpClientFactory;
     private readonly TokenCredential                         _credential;
     private readonly WebPubSubService                        _webPubSub;
+    private readonly ManufacturingProposalService            _proposalService;
+    private readonly DecisionService                         _decisions;
     private readonly string                                  _agentEndpoint;
     private readonly string                                  _projectEndpoint;
     private readonly string                                  _functionsBaseUrl;
@@ -71,6 +73,8 @@ public class ManufacturingAgentQueueTrigger
         DefaultAzureCredential credential,
         WebPubSubService webPubSub,
         IConfiguration configuration,
+        ManufacturingProposalService proposalService,
+        DecisionService decisions,
         MonitoringCaptureService? capture = null,
         TelemetryClient? telemetry = null)
     {
@@ -80,6 +84,8 @@ public class ManufacturingAgentQueueTrigger
         _httpClientFactory = httpClientFactory;
         _credential        = credential;
         _webPubSub         = webPubSub;
+        _proposalService   = proposalService;
+        _decisions         = decisions;
         _capture           = capture;
         _telemetry         = telemetry;
 
@@ -174,16 +180,19 @@ public class ManufacturingAgentQueueTrigger
         {
             var result = await InvokeHostedAgentAsync(msg, mode, stepCallback, captureLease);
 
-            // In ProposePending mode: the agent returns recommendedActions (structured
+            // In ProposePending and Guided modes: the agent returns recommendedActions (structured
             // list of what it thinks should be done). The trigger creates the actual
             // proposals here, keeping the model out of the write path entirely.
             List<string>? createdProposalIds = null;
-            if (mode == ManufacturingAgentMode.ProposePending &&
+            if (mode is ManufacturingAgentMode.ProposePending or ManufacturingAgentMode.Guided &&
                 result.RecommendedActions?.Count > 0)
             {
                 createdProposalIds = await CreateProposalsFromRecommendationsAsync(
                     result.RecommendedActions, msg.SalesOrderId, msg.RunId);
             }
+
+            if (mode == ManufacturingAgentMode.Guided && createdProposalIds is { Count: > 0 })
+                await TriageProposalsAsync(createdProposalIds, result.FindingsSummary, msg.RunId);
 
             await _runService.CompleteRunAsync(
                 msg.RunId,
@@ -230,11 +239,12 @@ public class ManufacturingAgentQueueTrigger
     {
         // Format the user message. The agent's instructions explain how to interpret
         // these fields and which tools to call based on Mode.
+        var agentMode = HostedAgentMode(mode);
         var userMessage =
             $"New sales order received.\n" +
             $"SalesOrderID={msg.SalesOrderId}\n" +
             $"CustomerID={msg.CustomerId}\n" +
-            $"Mode={mode} ({(int)mode})\n" +
+            $"Mode={agentMode} ({(int)agentMode})\n" +
             $"RunID={msg.RunId}\n" +
             (stepCallbackUrl != null ? $"StepCallbackUrl={stepCallbackUrl}\n" : "") +
             "\nPlease analyse this order and respond according to the Mode instructions.";
@@ -593,6 +603,46 @@ public class ManufacturingAgentQueueTrigger
             }
         }
         return proposalIds.Count > 0 ? proposalIds : null;
+    }
+
+    /// <summary>
+    /// Guided mode runs the hosted agent exactly as ProposePending (read-only tools, structured
+    /// recommendations); Decision triage happens afterwards in this trigger.
+    /// </summary>
+    public static ManufacturingAgentMode HostedAgentMode(ManufacturingAgentMode mode) =>
+        mode == ManufacturingAgentMode.Guided ? ManufacturingAgentMode.ProposePending : mode;
+
+    /// <summary>
+    /// Guided mode: triage each new proposal with the Decision model. Triage failures leave the
+    /// proposal pending for a planner and never fail the run.
+    /// </summary>
+    private async Task TriageProposalsAsync(List<string> proposalIds, string? findingsSummary, string runId)
+    {
+        foreach (var proposalId in proposalIds)
+        {
+            try
+            {
+                var proposal = await _proposalService.GetProposalAsync(proposalId);
+                if (proposal is null || proposal.Status != "pending")
+                    continue;
+
+                var verdict  = await ManufacturingProposalGate.EvaluateAsync(_decisions, proposal, findingsSummary);
+                var recorded = await _proposalService.RecordDecisionAsync(proposalId, verdict);
+                _telemetry?.TrackEvent("ManufacturingProposal.Triaged", new Dictionary<string, string>
+                {
+                    ["proposalId"]     = proposalId,
+                    ["runId"]          = runId,
+                    ["recommendation"] = verdict.Recommendation,
+                    ["reason"]         = verdict.Reason,
+                    ["recorded"]       = recorded ? "true" : "false",
+                });
+            }
+            catch (Exception ex)
+            {
+                BackgroundWorkTelemetry.Outcome("partial");
+                _logger.LogWarning(ex, "[AgentQueue] Decision triage failed for proposal {ProposalId}", proposalId);
+            }
+        }
     }
 
     // ── Exponential backoff re-enqueue ────────────────────────────────────────

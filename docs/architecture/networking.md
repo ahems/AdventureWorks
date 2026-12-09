@@ -23,6 +23,7 @@ flowchart TB
   subgraph public["Public endpoints by design"]
     swa["Static Web App<br/>(storefront)"]
     wps["Web PubSub"]
+    evh["Event Hubs<br/>(sql-changes)"]
     foundry["Microsoft Foundry<br/>+ hosted agent"]
     acr["Container Registry"]
     acs["Communication Services"]
@@ -59,6 +60,8 @@ flowchart TB
   peSt --> st
   peKv --> kv
   fn --> wps
+  sql -->|"Change Event Streaming"| evh
+  evh -->|"Event Hubs trigger"| fn
   fn --> foundry
   foundry -->|"MCP over public ingress"| aca
   aca -.->|"image pull"| acr
@@ -97,6 +100,7 @@ Each zone is linked to the VNet, so the normal public host names (for example
 | Container Apps | Public ingress | DAB, api-mcp, admin, manufacturing and Inspector apps serve HTTPS. The seed job has no ingress. |
 | Functions | Public HTTPS | Protected by OAuth (`FUNCTIONS_OAUTH_MODE=enforced`). |
 | Static Web App, Web PubSub, Foundry, Container Registry, Communication Services | Public | Access is controlled by identity and OAuth, not network rules. |
+| Event Hubs (`av-evh-*`) | Public | Azure SQL Change Event Streaming requires the public Event Hubs endpoint. Local (SAS) auth is disabled; only the runtime identity can send or receive. |
 
 The Foundry hosted manufacturing agent runs outside the VNet and calls api-mcp through
 its public ingress with a managed-identity OAuth token.

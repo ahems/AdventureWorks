@@ -9,6 +9,9 @@ param bootstrapImage string = 'mcr.microsoft.com/azure-powershell:latest'
 param imageName string = ''
 param sqlServerName string
 param sqlDatabaseName string
+// SQL Change Event Streaming destination configured by the seed job (realtime notifications).
+param sqlChangesEventHubNamespace string
+param sqlChangesEventHubName string
 
 resource azidentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' existing = {
   name: identityName
@@ -108,6 +111,14 @@ resource seedJob 'Microsoft.App/jobs@2024-03-01' = {
             {
               name: 'TENANT_ID'
               value: subscription().tenantId
+            }
+            {
+              name: 'SQL_CHANGES_EVENT_HUB_NAMESPACE'
+              value: sqlChangesEventHubNamespace
+            }
+            {
+              name: 'SQL_CHANGES_EVENT_HUB'
+              value: sqlChangesEventHubName
             }
             {
               name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'

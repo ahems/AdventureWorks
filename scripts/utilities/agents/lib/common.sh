@@ -45,6 +45,8 @@ PROJECT_ENDPOINT=$(get_azd_value "AI_FOUNDRY_PROJECT_ENDPOINT")
 MCP_SERVICE_URL=$(get_azd_value "MCP_SERVICE_URL")
 API_URL=$(get_azd_value "API_URL")
 CHAT_GPT_DEPLOYMENT=$(get_azd_value "chatGptDeploymentName")
+# Optional Foundry Model Router deployment (empty when the region/subscription has no capacity).
+MODEL_ROUTER_DEPLOYMENT=$(get_azd_value "MODEL_ROUTER_DEPLOYMENT")
 EMBEDDING_DEPLOYMENT="embedding"   # deployment name (not the model name)
 AZURE_SUBSCRIPTION_ID=$(get_azd_value "AZURE_SUBSCRIPTION_ID")
 APPINSIGHTS_CONNECTION_STRING=$(get_azd_value "APPLICATIONINSIGHTS_CONNECTION_STRING")
@@ -77,6 +79,13 @@ if [ -z "$AZURE_SUBSCRIPTION_ID" ]; then
     error "AZURE_SUBSCRIPTION_ID is not set in the selected azd environment."
     exit 1
 fi
+
+# ── Model selection ───────────────────────────────────────────────────────────
+# Tool-free content-generation agents use Model Router so each request is served by the
+# best-value model; agents that call MCP tools stay pinned to the chat deployment.
+content_model_deployment() {
+    echo "${MODEL_ROUTER_DEPLOYMENT:-$CHAT_GPT_DEPLOYMENT}"
+}
 
 # ── Get a fresh Azure AI Foundry bearer token ─────────────────────────────────
 get_ai_token() {
@@ -293,7 +302,7 @@ d = {
 }
 print(json.dumps(d))
 " "$name" "$display_name" "$instructions" "$memory_store_name" \
-  "$description" "$tools_json" "$CHAT_GPT_DEPLOYMENT" \
+  "$description" "$tools_json" "${AGENT_MODEL_DEPLOYMENT:-$CHAT_GPT_DEPLOYMENT}" \
   "$structured_inputs" "$starter_prompts")
 
     local resp_file="$AGENT_TEMP_DIR/agent-response.json"

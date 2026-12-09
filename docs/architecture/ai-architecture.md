@@ -150,7 +150,9 @@ its 15 reviewed read-only tools.
 Customer chat sends the RAI policy **`AdventureWorks-Eshop`** in the `x-policy-id` header
 on every request (the policy is not bound to the deployment). It blocks hate, sexual,
 violence and self-harm content at medium severity, jailbreak attempts and protected text,
-and uses the `AdventureWorks-Chat-CodeOutput` blocklist to stop code-like output. A block
+and uses the `AdventureWorks-Chat-CodeOutput` blocklist to stop code-like output. When a
+Decision deployment exists, an intent gate answers clearly off-topic or unsafe messages
+before the agent runs (see [Decision model gates](../features/ai/decision-model.md)). A block
 returns a canned reply with `safety.source = "foundry"`. Separately, MCP ownership rules
 stop a customer reading another customer's data. The storefront includes six "safety
 demo" prompts that show both protections.

@@ -51,7 +51,7 @@ flowchart LR
 - `postdeploy.sh` re-runs creation only when the hash changes.
 - The `api-functions` postdeploy hook re-upserts the Help-Me-Choose agent and copies the `AI_AGENT_*` IDs, `MCP_SERVICE_URL`, `MANUFACTURING_AGENT_ENDPOINT` and `API_FUNCTIONS_URL` into Function app settings.
 
-Each prompt agent uses the `chatGptDeploymentName` model. Tools are built by `scripts/utilities/agents/lib/build-agent-tools.py` with an explicit allow-list against the `adventureworks_mcp` server; an empty allow-list means no MCP tool. Agent definitions never store an MCP authorization header.
+Each prompt agent uses the `chatGptDeploymentName` model, except the six tool-free content agents (product content, translation, email content, review batch, promotion and catalog suggestion). Those use the Foundry **model router** (`MODEL_ROUTER_DEPLOYMENT`) when it is deployed, so each request is routed to the cheapest suitable model; they fall back to the chat deployment otherwise. Agents with MCP tools or memory stay on the chat deployment. Tools are built by `scripts/utilities/agents/lib/build-agent-tools.py` with an explicit allow-list against the `adventureworks_mcp` server; an empty allow-list means no MCP tool. Agent definitions never store an MCP authorization header.
 
 To change an agent, edit its script and run `azd deploy --no-prompt`; the hooks detect the change and upsert the agents.
 
@@ -101,6 +101,14 @@ Agent definitions and memory stores live in the Foundry project. Conversation st
 
 None directly. Features that call agents publish their own events.
 
+Each `Foundry.Responses.Completed` telemetry event records `ServedModel`: the model that actually answered, or `unknown` if the value is missing or unsafe. To see how the model router spreads content traffic across models:
+
+```kusto
+customEvents
+| where name == "Foundry.Responses.Completed"
+| summarize requests = count() by servedModel = tostring(customDimensions.ServedModel), bin(timestamp, 1h)
+```
+
 ## Security
 
 - Hooks use an Azure CLI token for `https://ai.azure.com`. Functions uses its managed identity.
@@ -112,6 +120,7 @@ None directly. Features that call agents publish their own events.
 |---|---|
 | `AI_FOUNDRY_PROJECT_ENDPOINT` | Foundry project |
 | `chatGptDeploymentName` | Model for prompt agents |
+| `MODEL_ROUTER_DEPLOYMENT` | Optional model router for the tool-free content agents |
 | `AI_AGENT_*_ID`, `AI_AGENT_*_MEMORY_STORE` | Agent and memory IDs |
 | `FOUNDRY_AGENT_CONFIG_HASH` | Detects script changes |
 | `MCP_SERVICE_URL` | MCP server used by agent tools |
@@ -126,4 +135,4 @@ None directly. Features that call agents publish their own events.
 - `scripts/hooks/postprovision.sh`, `scripts/hooks/postdeploy.sh`, `scripts/hooks/api-functions-postdeploy.sh` (called by `postdeploy.sh`)
 - `api-functions/Services/FoundryAgentClient.cs`
 - `infra/modules/eshop-chat-guardrails.bicep`
-- [AI architecture](../../architecture/ai-architecture.md) · [AI content generation](ai-content-generation.md)
+- [AI architecture](../../architecture/ai-architecture.md) · [AI content generation](ai-content-generation.md) · [Agent optimization loop](agent-optimization.md) · [AI quality testing](../../testing/ai-quality.md)

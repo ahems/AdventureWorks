@@ -89,6 +89,65 @@ public class AIAgentServiceTests
         Assert.DoesNotContain("secret partial output", result.Response);
     }
 
+    [Theory]
+    [InlineData("off_topic", "decided", true)]
+    [InlineData("unsafe", "decided", true)]
+    [InlineData("product_discovery", "decided", false)]
+    [InlineData("off_topic", "abstained", false)]
+    [InlineData(null, "disabled", false)]
+    public async Task Decision_intent_gate_short_circuits_only_confident_off_topic_or_unsafe_customer_messages(
+        string? choice, string status, bool shortCircuit)
+    {
+        using var telemetry = new TelemetryConfiguration { DisableTelemetry = true };
+        using var handler = new RecordingHandler();
+        var client = new FoundryAgentClient(NullLogger<FoundryAgentClient>.Instance,
+            new TelemetryClient(telemetry), new TestCredential(), "https://foundry.test", new TestFactory(handler),
+            fallbackMcpServiceUrl: "https://mcp.test/mcp");
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["AI_AGENT_CHAT_ID"] = "eshop-chat-agent",
+            ["AI_AGENT_ADMIN_CHAT_ID"] = "admin-chat-agent"
+        }).Build();
+        var decisions = new FakeDecisionService(new DecisionOutcome(AIAgentService.IntentUseCase, status, choice, 0.95));
+        var service = new AIAgentService(NullLogger<AIAgentService>.Instance, config, client,
+            new TelemetryClient(telemetry), decisions);
+
+        var result = await service.ProcessMessageAsync("What is the capital of France?", [], customerId: 123,
+            threadId: shortCircuit ? "resp-prior" : null, mcpAccessToken: "user-token", conversationOwner: "caller");
+
+        Assert.Equal(status == "disabled" ? 0 : 1, decisions.Calls);
+        if (shortCircuit)
+        {
+            Assert.Null(handler.AgentId);
+            Assert.Equal("decision", result.Safety?.Source);
+            Assert.Equal("resp-prior", result.ThreadId);
+            Assert.Empty(result.ToolsUsed);
+        }
+        else
+        {
+            Assert.Equal("eshop-chat-agent", handler.AgentId);
+            Assert.Null(result.Safety);
+        }
+
+        await service.ProcessMessageAsync("Sales overview", [], isAdmin: true, mcpAccessToken: "admin-token");
+        Assert.Equal(status == "disabled" ? 0 : 1, decisions.Calls);
+        Assert.Equal("admin-chat-agent", handler.AgentId);
+    }
+
+    private sealed class FakeDecisionService(DecisionOutcome outcome) : DecisionService
+    {
+        public int Calls { get; private set; }
+        public override bool IsEnabled => outcome.Status != DecisionOutcome.Disabled;
+
+        public override Task<DecisionOutcome> ChooseAsync(string useCase, string input, string instructions,
+            IReadOnlyList<DecisionChoice> choices, double threshold, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            Assert.Contains(choices, item => item.Value == "off_topic");
+            return Task.FromResult(outcome);
+        }
+    }
+
     private sealed class RecordingHandler : HttpMessageHandler
     {
         public string? AgentId { get; private set; }

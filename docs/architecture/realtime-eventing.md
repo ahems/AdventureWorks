@@ -25,7 +25,7 @@ flowchart LR
   subgraph producers["Producers (Azure Functions)"]
     explicit["Explicit sends<br/>SendToGroupAsync"]
     notify["NotifyingTableClient<br/>state-changed (11 tables)"]
-    outbox["DatabaseChanges SQL trigger<br/>database-changed (22 tables)"]
+    ces["DatabaseChanges Event Hubs trigger<br/>database-changed (22 tables)"]
     orderTrg["OrderPlacedSqlTrigger<br/>new orders"]
     util["Utility lifecycle observer<br/>utility-status-changed"]
   end
@@ -47,7 +47,7 @@ flowchart LR
 
   explicit --> wps
   notify --> wps
-  outbox --> wps
+  ces --> wps
   orderTrg --> wps
   util --> wps
   wps --> g1 & g2 & g3 & g4
@@ -137,34 +137,38 @@ every successful write:
 | `awManufacturing` | `manufacturing-ops` |
 | `awAutoPromotionConfig` | `promotions` |
 
-### 3. SQL changes through the outbox
+### 3. SQL changes through Change Event Streaming
 
 DAB writes straight to SQL, so Functions code never sees those changes. To catch them,
-the seed job installs `RealtimeNotify_<Table>` DML triggers on 22 tables. Each trigger
-writes a row to `dbo.RealtimeNotificationOutbox` inside the same transaction. One
-Functions SQL trigger, `DatabaseChanges`, watches the outbox and publishes a coalesced
-`database-changed` event (`{entity, changeTypes}`) to the mapped groups.
+the seed job enables **Azure SQL Change Event Streaming** (CES, public preview) and adds
+22 tables to the `RealtimeNotifications` stream group
+([`change-event-streaming.sql`](../../seed-job/sql/change-event-streaming.sql)). CES reads
+committed DML from the transaction log and sends one CloudEvent per row change to the
+`sql-changes` Event Hub, authenticating as the SQL server's managed identity (the runtime
+user-assigned identity, which holds Event Hubs Data Sender on that hub). One Functions
+Event Hubs trigger, `DatabaseChanges`, reads batches from the `functions` consumer group
+and publishes a coalesced `database-changed` event (`{entity, changeTypes}`) to the
+mapped groups.
 
-Because these tables have triggers, SQL Server rejects `INSERT`/`UPDATE`/`DELETE ... OUTPUT`
-without `INTO` on them. Service SQL must use `OUTPUT ... INTO @table` or read the row back
-afterwards; [`test_trigger_output_clauses.py`](../../tests/scripts/test_trigger_output_clauses.py)
-enforces this.
+`DatabaseChanges` reads only the table name and operation (`INS`/`UPD`/`DEL`) from each
+event; row values never leave the function. Continuation segments of split messages,
+malformed events and tables missing from the map are logged and skipped.
 
 ```mermaid
 sequenceDiagram
   autonumber
   participant W as Writer (DAB, Functions or seed)
   participant T as Table (e.g. Production.WorkOrder)
-  participant TR as RealtimeNotify_WorkOrder trigger
-  participant OB as dbo.RealtimeNotificationOutbox
-  participant DC as DatabaseChanges (Functions SQL trigger)
+  participant CES as Change Event Streaming
+  participant EH as Event Hub sql-changes
+  participant DC as DatabaseChanges (Functions Event Hubs trigger)
   participant WPS as Web PubSub
 
-  W->>T: INSERT / UPDATE / DELETE
-  T->>TR: Fires in the same transaction
-  TR->>OB: INSERT outbox row (entity, change type)
-  OB-->>DC: Change Tracking (lease table in az_func)
-  DC->>DC: Map entity → groups, coalesce for 5 s
+  W->>T: INSERT / UPDATE / DELETE (commit)
+  T-->>CES: Committed change read from the transaction log
+  CES->>EH: CloudEvent com.microsoft.SQL.CES.DML.V1 (managed identity)
+  EH-->>DC: Event batch (consumer group functions)
+  DC->>DC: Map table → groups, coalesce for 5 s
   DC->>WPS: database-changed → manufacturing-ops, warehouse, …
 ```
 
@@ -184,14 +188,26 @@ sequenceDiagram
 | `SpecialOffer`, `SpecialOfferProduct` | promotions |
 | `CurrencyRate` | finance |
 
-`Sales.SalesOrderHeader` is **not** in the outbox. New and changed orders are handled by
+`Sales.SalesOrderHeader` is **not** streamed. New and changed orders are handled by
 `OrderPlacedSqlTrigger`, which uses Change Tracking on the header table directly and
 drives the order pipeline (see [request flows](request-flows.md#3-checkout-and-the-order-pipeline)).
 
-Both SQL triggers run on their own Flex Consumption always-ready instance (two in total)
-so changes are picked up without a cold start. A daily timer at 03:00 deletes outbox rows
-older than seven days. The outbox, DML triggers, Change Tracking and lease tables are all
-provisioned by the seed job, not at runtime.
+`OrderPlacedSqlTrigger` runs on the only Flex Consumption always-ready instance so new
+orders are picked up without a cold start. `DatabaseChanges` has no always-ready instance:
+the Event Hubs trigger scales from zero with target-based scaling. CES, Change Tracking
+and the `az_func` lease tables are all provisioned by the seed job, not at runtime.
+
+CES limitations to keep in mind:
+
+- It is a preview feature.
+- Delivery is near-real-time and asynchronous, not part of the writer's transaction.
+  Because CES is log-based, only committed changes are emitted.
+- `TRUNCATE TABLE` is not allowed on streamed tables.
+- Existing rows are not snapshotted; only changes after enrolment are streamed.
+- Columns of unsupported types (for example `geography` or `xml`) are left out of the
+  payload. This does not matter here because only the table and operation are used.
+- A stalled stream (for example an unreachable Event Hub) can block transaction log
+  truncation.
 
 ### 4. Durable utility jobs
 
@@ -252,9 +268,9 @@ simulations can still reach the daily limit.
 
 1. **Publish.** In the Functions mutation path, call
    `WebPubSubService.SendToGroupAsync` (or `SendCoalescedAsync`) for the right group. For
-   a Table Storage table use `NotifyingTableClient`; for a new SQL table add a
-   `RealtimeNotify_<Table>` trigger in the seed job and an entry in the
-   `DatabaseChanges` entity map.
+   a Table Storage table use `NotifyingTableClient`; for a new SQL table add it to the table list in
+   `seed-job/sql/change-event-streaming.sql` and to the `Groups` map in
+   `DatabaseChangeNotifications.cs`.
 2. **Subscribe.** Register the query key under that group in
    `app/src/hooks/useRealTimeUpdates.ts` or
    `app-manufacturing/src/hooks/useRealTimeUpdates.ts`. In the admin portal, add the key
@@ -272,7 +288,7 @@ simulations can still reach the daily limit.
 ## Related documentation
 
 - [Web PubSub event reference](../reference/webpubsub-events.md)
-- [Data stores](data-stores.md) — outbox, Change Tracking and lease tables
+- [Data stores](data-stores.md) — Change Event Streaming, Event Hubs, Change Tracking and lease tables
 - [Identity and authentication](identity-and-auth.md) — scopes behind group grants
 - [Storefront](../apps/storefront.md), [Admin portal](../apps/admin-portal.md),
   [Manufacturing portal](../apps/manufacturing-portal.md)

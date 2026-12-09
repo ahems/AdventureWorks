@@ -8,6 +8,12 @@ param aiFoundryEndpoint string = ''
 param chatGptDeploymentName string = ''
 // Foundry image deployment name (aiservices.bicep output); empty when no image model was deployed.
 param imageDeploymentName string = ''
+// gpt-6-luna deployment for the Azure OpenAI Decisions API; empty disables Decision gates (callers keep current behaviour).
+param decisionDeploymentName string = ''
+// SQL Change Event Streaming destination consumed by the DatabaseChanges Event Hubs trigger.
+param sqlChangesEventHubNamespace string
+param sqlChangesEventHubName string
+param sqlChangesConsumerGroup string
 param storageAccountName string = ''
 param communicationServiceEndpoint string = ''
 param emailSenderDomain string = ''
@@ -102,11 +108,6 @@ resource functionApp 'Microsoft.Web/sites@2023-12-01' = {
             name: 'function:OrderPlacedSqlTrigger'
             instanceCount: 1
           }
-          {
-            // All direct-DAB change signals share one transactional SQL outbox.
-            name: 'function:DatabaseChanges'
-            instanceCount: 1
-          }
         ]
       }
       runtime: {
@@ -159,6 +160,31 @@ resource functionApp 'Microsoft.Web/sites@2023-12-01' = {
         {
           name: 'AI_IMAGE_DEPLOYMENT_NAME'
           value: imageDeploymentName
+        }
+        {
+          name: 'DECISION_DEPLOYMENT'
+          value: decisionDeploymentName
+        }
+        // Identity-based Event Hubs connection for the SQL Change Event Streaming consumer.
+        {
+          name: 'EventHubConnection__fullyQualifiedNamespace'
+          value: '${sqlChangesEventHubNamespace}.servicebus.windows.net'
+        }
+        {
+          name: 'EventHubConnection__credential'
+          value: 'managedidentity'
+        }
+        {
+          name: 'EventHubConnection__clientId'
+          value: azidentity.properties.clientId
+        }
+        {
+          name: 'SQL_CHANGES_EVENT_HUB'
+          value: sqlChangesEventHubName
+        }
+        {
+          name: 'SQL_CHANGES_CONSUMER_GROUP'
+          value: sqlChangesConsumerGroup
         }
         // Anonymous storefront AI routes: per-client fixed window + global daily budget (aiRateLimits table).
         {

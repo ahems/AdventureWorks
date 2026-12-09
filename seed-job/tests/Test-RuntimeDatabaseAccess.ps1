@@ -51,16 +51,35 @@ Grant-RuntimeChangeTrackingAccess $tracking 'runtime'
 Assert ($tracking.Command.CommandText.Contains('GRANT VIEW CHANGE TRACKING ON OBJECT::[Sales].[SalesOrderHeader] TO')) 'Change Tracking grant uses object-level SQL syntax'
 Assert ($tracking.Command.CommandText -match 'sys.change_tracking_tables' -and $tracking.Command.CommandText -match 'THROW 51023') 'Grant requires tracked table'
 Assert ($tracking.Command.Disposed -and $tracking.Command.Parameters.Count -eq 1) 'Tracking grant binds identity and disposes'
-Assert ($tracking.Command.ExecutedSql.Count -eq 2 -and $tracking.Command.ExecutedSql[0] -match 'RealtimeNotify_') 'Runs the outbox migration before binding grants'
-Assert ($tracking.Command.CommandText -match "dbo.RealtimeNotificationOutbox") 'Tracking and explicit leases cover the consolidated outbox'
+Assert ($tracking.Command.ExecutedSql.Count -eq 1) 'Only binds order-trigger tracking grants and lease'
+Assert ($tracking.Command.CommandText -notmatch 'RealtimeNotificationOutbox|RealtimeNotify_') 'Legacy trigger outbox is not provisioned'
 Assert ($tracking.Command.CommandText -notmatch 'Production.WorkOrder') 'No per-source SQL binding leases are provisioned'
-$outbox = Get-Content -Raw (Join-Path $PSScriptRoot '../sql/realtime-notification-outbox.sql')
-Assert ($outbox -match 'BEGIN TRANSACTION' -and $outbox -match 'COMMIT TRANSACTION') 'Outbox schema and triggers migrate atomically'
-Assert ($outbox -match 'CREATE OR ALTER TRIGGER' -and $outbox -match 'AFTER INSERT, UPDATE, DELETE') 'Idempotent triggers capture every committed mutation'
-Assert ($outbox -notmatch 'ShoppingCartID|CustomerID|DISABLE CHANGE_TRACKING|DROP TABLE') 'Signals carry no private identifiers and migration preserves existing data/tracking'
+
+$ces = [RuntimeTestConnection]::new()
+Initialize-ChangeEventStreaming $ces 'av-evh-abc' 'sql-changes'
+$destination = ($ces.Command.Parameters | Where-Object ParameterName -eq '@destinationLocation').Value
+Assert ($destination -eq 'av-evh-abc.servicebus.windows.net:9093/sql-changes') 'Destination is the Event Hubs Kafka endpoint for the hub'
+Assert ($ces.Command.CommandText -notmatch 'av-evh-abc') 'Destination is bound, never interpolated'
+Assert ($ces.Command.Executed -and $ces.Command.Disposed) 'Change Event Streaming setup executes and disposes'
+$rejected = $false
+try { Initialize-ChangeEventStreaming ([RuntimeTestConnection]::new()) "evh';DROP" 'sql-changes' } catch { $rejected = $true }
+Assert $rejected 'Malformed Event Hubs namespace is rejected'
+$cesSql = Get-Content -Raw (Join-Path $PSScriptRoot '../sql/change-event-streaming.sql')
+Assert ($cesSql -match "IDENTITY = ''Managed Identity''" -and $cesSql -notmatch 'SHARED ACCESS SIGNATURE|SharedAccessKey') 'Streams with the server managed identity, never SAS keys'
+Assert ($cesSql -match 'sp_enable_event_stream' -and $cesSql -match 'sp_create_event_stream_group' -and
+    $cesSql -match "@destination_type = N'AzureEventHubs'" -and $cesSql -match 'sp_add_object_to_event_stream_group') 'Enables CES, creates the stream group and adds tables'
+Assert ($cesSql -match 'is_replicated = 0' -and $cesSql -match 'THROW 51033') 'Idempotent table enrolment that fails closed'
+Assert ($cesSql -notmatch 'BEGIN TRANSACTION|CREATE OR ALTER TRIGGER|DROP TABLE') 'No triggers, outbox or explicit transaction'
+$outboxTables = [regex]::Matches($cesSql, "\('([A-Za-z]+\.[A-Za-z]+)'\)") | ForEach-Object { $_.Groups[1].Value }
+$functions = Get-Content -Raw (Join-Path $PSScriptRoot '../../api-functions/Functions/DatabaseChangeNotifications.cs')
+foreach ($table in $outboxTables) {
+    Assert ($functions.Contains('["' + $table + '"]')) "Functions maps streamed table $table to a Web PubSub group"
+}
+Assert ($outboxTables.Count -eq 22) 'All 22 realtime notification tables are streamed'
 $seed = Get-Content -Raw (Join-Path $PSScriptRoot '../seed-database.ps1')
 Assert ($seed -match 'if \(\$RealtimeNotificationsOnly\)' -and
-    $seed.IndexOf('Realtime notification outbox, transactional triggers') -lt $seed.IndexOf('Read-ManufacturingOverlays')) 'Migration-only mode exits before any seed artifacts are read/imported'
+    $seed.IndexOf('Realtime Change Event Streaming, order tracking') -lt $seed.IndexOf('Read-ManufacturingOverlays')) 'Migration-only mode exits before any seed artifacts are read/imported'
+Assert (($seed | Select-String 'Initialize-ChangeEventStreaming' -AllMatches).Matches.Count -eq 3) 'Targeted, existing and fresh seed paths enable Change Event Streaming'
 
 $xmlSchema = [RuntimeTestConnection]::new()
 Grant-RuntimeXmlSchemaAccess $xmlSchema "runtime's identity"

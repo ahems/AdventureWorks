@@ -71,7 +71,7 @@ DESCRIPTION="Suggests new product categories or subcategories for the AdventureW
 STARTER_PROMPTS='[{"text":"Suggest a new top-level category"},{"text":"Suggest a subcategory for Accessories"},{"text":"What product category is missing?"}]'
 
 # No MCP tools needed — category hierarchy supplied via structured_inputs
-AGENT_ID=$(upsert_agent "admin-catalog-suggestion-agent" "Catalog Suggestion Advisor" "$INSTRUCTIONS" "$MEMORY_STORE" "$DESCRIPTION" "$STARTER_PROMPTS" "{}" "[]" "false")
+AGENT_ID=$(AGENT_MODEL_DEPLOYMENT="$(content_model_deployment)" upsert_agent "admin-catalog-suggestion-agent" "Catalog Suggestion Advisor" "$INSTRUCTIONS" "$MEMORY_STORE" "$DESCRIPTION" "$STARTER_PROMPTS" "{}" "[]" "false")
 if [ -z "$AGENT_ID" ]; then error "Failed to create admin-catalog-suggestion-agent"; exit 1; fi
 success "admin-catalog-suggestion-agent created: $AGENT_ID"
 azd env set AI_AGENT_CATALOG_SUGGESTION_ID "$AGENT_ID"

@@ -79,7 +79,7 @@ STRUCTURED_INPUTS='{
 }'
 
 # Product and promotion data is supplied by the backend; this agent must not query MCP.
-AGENT_ID=$(upsert_agent "admin-promotion-agent" "Promotions & Offers Advisor" "$INSTRUCTIONS" "$MEMORY_STORE" "$DESCRIPTION" "$STARTER_PROMPTS" "$STRUCTURED_INPUTS" "[]" "false")
+AGENT_ID=$(AGENT_MODEL_DEPLOYMENT="$(content_model_deployment)" upsert_agent "admin-promotion-agent" "Promotions & Offers Advisor" "$INSTRUCTIONS" "$MEMORY_STORE" "$DESCRIPTION" "$STARTER_PROMPTS" "$STRUCTURED_INPUTS" "[]" "false")
 if [ -z "$AGENT_ID" ]; then error "Failed to create admin-promotion-agent"; exit 1; fi
 success "admin-promotion-agent created: $AGENT_ID"
 azd env set AI_AGENT_PROMOTION_ID "$AGENT_ID"

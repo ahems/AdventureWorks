@@ -962,7 +962,7 @@ class ContractTests(unittest.TestCase):
             prefix + "Service_actions_require_the_persisted_autonomy_mode" +
             f'(tool: "{tool}", mode: {mode}, allowed: {allowed})'
             for tool in ["begin_manufacturing_run", "place_supply_order"]
-            for mode, allowed in [(0, "False"), (1, "False"), (2, "False"), (3, "True")]
+            for mode, allowed in [(0, "False"), (1, "False"), (2, "False"), (3, "True"), (4, "False")]
         )
         expected.update(
             prefix + f'Service_actions_fail_closed_when_autonomy_cannot_be_confirmed(condition: "{condition}")'

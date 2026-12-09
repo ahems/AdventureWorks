@@ -25,7 +25,7 @@ This page is the map. Each linked page goes deeper.
 | Admin portal | Employee back office: catalog, orders, customers, reviews, promotions, simulators | [`app-admin/`](../../app-admin/) | [Admin portal](../apps/admin-portal.md) |
 | Manufacturing portal | Shop floor, planning, supply chain, warehouse, finance, AI agent control | [`app-manufacturing/`](../../app-manufacturing/) | [Manufacturing portal](../apps/manufacturing-portal.md) |
 | DAB API | Data API Builder: REST, GraphQL and MCP over 69 entities (66 tables + 3 views) | [`api/`](../../api/) | [DAB API](../services/dab-api.md) |
-| Functions API | 238 Azure Functions (205 HTTP) for business logic, AI, simulators and eventing | [`api-functions/`](../../api-functions/) | [Functions](../services/functions.md) |
+| Functions API | 237 Azure Functions (205 HTTP) for business logic, AI, simulators and eventing | [`api-functions/`](../../api-functions/) | [Functions](../services/functions.md) |
 | OAuth + MCP server | OpenIddict authorization server and 63 protected MCP tools | [`api-mcp/`](../../api-mcp/) | [api-mcp](../services/api-mcp.md) |
 | MCP Inspector | Hosted, authenticated MCP Inspector for the two MCP endpoints | [`mcp-inspector/`](../../mcp-inspector/) | [MCP Inspector](../apps/mcp-inspector.md) |
 | Manufacturing agent | Foundry hosted agent that analyses and acts on manufacturing state | [`manufacturing-agent/`](../../manufacturing-agent/) | [Manufacturing agent](../services/manufacturing-agent.md) |
@@ -64,6 +64,7 @@ flowchart LR
     sql[("Azure SQL<br/>AdventureWorks")]
     storage[("Azure Storage<br/>queues · tables · blobs")]
     wps["Azure Web PubSub"]
+    evh["Azure Event Hubs<br/>sql-changes"]
     kv[("Key Vault<br/>mcp-signing cert")]
     acs["Communication Services<br/>email"]
   end
@@ -90,6 +91,8 @@ flowchart LR
   dab --> sql
   func --> sql
   func --> storage
+  sql -->|"Change Event Streaming"| evh
+  evh -->|"DatabaseChanges trigger"| func
   func -->|"publish events"| wps
   wps -.->|"WebSocket push"| app
   wps -.->|"WebSocket push"| admin
@@ -112,7 +115,8 @@ Key points:
   and Functions for business logic; both validate a token issued by api-mcp.
 - **api-mcp is both the identity provider and an API.** It signs user tokens for three
   audiences (MCP, DAB, Functions) and serves the MCP tools used by agents.
-- **Functions is the integration hub.** It owns queues, timers and SQL triggers, calls
+- **Functions is the integration hub.** It owns queues, timers, the order SQL trigger and the
+  Change Event Streaming Event Hubs trigger, calls
   Foundry, sends email and publishes Web PubSub events.
 - **Agents act as the user.** Functions forwards the user's MCP-audience token so every
   tool call is authorized as the signed-in person.
@@ -161,9 +165,11 @@ flowchart TB
     kv[("Key Vault")]
     acr["Container Registry (Basic)"]
     wps["Web PubSub (Free)"]
+    evh["Event Hubs (Standard)<br/>sql-changes"]
     acs["Communication Services"]
     foundry["Foundry account + project"]
     law["Log Analytics + Application Insights"]
+    hm["Azure Monitor health model (preview)"]
   end
 
   pe --- sql
@@ -172,11 +178,14 @@ flowchart TB
   aca --> pe
   flex --> pe
   acr -->|"image pull (managed identity)"| aca
+  sql -->|"Change Event Streaming"| evh
+  evh --> flex
   flex --> wps
   flex --> foundry
   flex --> acs
   aca --> law
   flex --> law
+  hm -.->|"Resource Health, metrics, logs"| law
 ```
 
 Network details are in [networking](networking.md); every resource and its SKU is in the
@@ -186,7 +195,7 @@ Network details are in [networking](networking.md); every resource and its SKU i
 
 | Workload | Size | Replicas / instances | Port |
 | -------- | ---- | -------------------- | ---- |
-| Functions (Flex Consumption FC1, .NET 10 isolated) | 2048 MB instance memory | Up to 5 instances; 2 always-ready (`OrderPlacedSqlTrigger`, `DatabaseChanges`) | HTTPS |
+| Functions (Flex Consumption FC1, .NET 10 isolated) | 2048 MB instance memory | Up to 5 instances; 1 always-ready (`OrderPlacedSqlTrigger`) | HTTPS |
 | DAB (`api`) | 2 vCPU / 4 GiB | 0–3 | 80 |
 | api-mcp | 1 vCPU / 2 GiB | 0–1 | 8080 |
 | Admin portal | 0.25 vCPU / 0.5 GiB | 0–3 | 80 |
@@ -209,7 +218,7 @@ is an application user; app users are covered in [identity and authentication](i
 
 | Identity | Used by | Grants |
 | -------- | ------- | ------ |
-| Runtime UAMI (`av-identity-*`) | DAB, Functions, api-mcp, admin, manufacturing and inspector apps, Static Web App | SQL runtime user (reader, writer, execute, change tracking), Storage data roles, Web PubSub Service Owner, Communication Services, Foundry, Key Vault Secrets User, ACR pull |
+| Runtime UAMI (`av-identity-*`) | DAB, Functions, api-mcp, admin, manufacturing and inspector apps, Static Web App | SQL runtime user (reader, writer, execute, change tracking), Storage data roles, Event Hubs Data Sender and Receiver on `sql-changes` (also the SQL server's identity for Change Event Streaming), Web PubSub Service Owner, Communication Services, Foundry, Key Vault Secrets User, ACR pull |
 | Seed UAMI (`av-seed-identity-*`) | Seed job | Microsoft Entra admin of the SQL server, ACR pull |
 
 The seed job connects as the SQL admin, creates the schema and grants the runtime

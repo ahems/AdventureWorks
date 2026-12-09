@@ -1,6 +1,6 @@
 ---
 title: AdventureWorks data stores — Azure SQL, Azure Storage and Durable Functions state
-summary: Where AdventureWorks keeps its data — the AdventureWorks Azure SQL schemas with AI vector columns and eventing objects, Azure Storage queues, tables, blobs and file share, and Durable Functions task hub state — and the rules for provisioning them.
+summary: Where AdventureWorks keeps its data — the AdventureWorks Azure SQL schemas with AI vector columns and eventing objects, the Event Hubs stream for SQL change events, Azure Storage queues, tables, blobs and file share, and Durable Functions task hub state — and the rules for provisioning them.
 audience: [developer, operator, ai-agent]
 components: [api, api-functions, api-mcp, seed-job, infra]
 related: [../reference/storage-resources.md, ../reference/dab-entities.md, realtime-eventing.md, networking.md, ../services/seed-job.md, ../features/monitoring/HEALTH_DIAGNOSTICS.md]
@@ -28,8 +28,10 @@ flowchart LR
   subgraph sql["Azure SQL database"]
     biz[("AdventureWorks schemas<br/>Person · Sales · Production<br/>Purchasing · HumanResources")]
     ai[("AI columns + views<br/>VECTOR(1536)")]
-    evt[("Eventing<br/>dbo outbox · az_func leases")]
+    evt[("Eventing<br/>Change Event Streaming · az_func leases")]
   end
+
+  evh[["Event Hubs<br/>sql-changes"]]
 
   subgraph st["Azure Storage account"]
     q[["16 queues + poison"]]
@@ -44,6 +46,8 @@ flowchart LR
   fn --> biz
   fn --> ai
   fn --> evt
+  evt -->|"CES CloudEvents"| evh
+  evh -->|"DatabaseChanges trigger"| fn
   fn --> q
   fn --> t
   fn --> b
@@ -90,8 +94,8 @@ erDiagram
 | `Production` | Catalog, inventory, bills of materials, work orders, reviews | `Product`, `ProductInventory`, `BillOfMaterials`, `WorkOrder`, `ProductReview`, `ProductReviewReply`, `ProductReviewVote` |
 | `Purchasing` | Vendors and purchase orders | `Vendor`, `ProductVendor`, `PurchaseOrderHeader` |
 | `HumanResources` | Employees and departments (used for staff roles) | `Employee`, `EmployeeDepartmentHistory`, `vEmployee` |
-| `dbo` | Eventing outbox and utility procedures | `RealtimeNotificationOutbox`, `uspFindDateHighWatermark`, `uspShiftDatesForward` |
-| `az_func` | Azure Functions SQL trigger leases | `GlobalState`, `Notifications_SalesOrderHeader`, `Notifications_RealtimeNotificationOutbox` |
+| `dbo` | Utility procedures | `uspFindDateHighWatermark`, `uspShiftDatesForward` |
+| `az_func` | Azure Functions SQL trigger leases | `GlobalState`, `Notifications_SalesOrderHeader` |
 
 Most tables are exposed through DAB as 69 entities (66 tables + 3 views); see the
 [DAB entity reference](../reference/dab-entities.md). `Person.Address` is not, because its
@@ -115,12 +119,20 @@ See [AI architecture](ai-architecture.md#embeddings-and-vector-search).
 
 | Object | Used by |
 | ------ | ------- |
-| `RealtimeNotify_<Table>` DML triggers on 22 tables | Write change rows into the outbox |
-| `dbo.RealtimeNotificationOutbox` (Change Tracking on) | `DatabaseChanges` Functions SQL trigger |
+| Change Event Streaming group `RealtimeNotifications` (22 tables) and scoped credential `SqlChangesEventHubCredential` | Streams committed DML to the `sql-changes` Event Hub for the `DatabaseChanges` Event Hubs trigger |
 | Change Tracking on `Sales.SalesOrderHeader` (2-day retention) | `OrderPlacedSqlTrigger` |
 | `az_func.*` lease tables | Functions SQL trigger extension |
 
 How these produce live updates is in [real-time eventing](realtime-eventing.md).
+
+### Event Hubs
+
+An Event Hubs Standard namespace (`av-evh-*`, [`eventhubs.bicep`](../../infra/modules/eventhubs.bicep))
+holds the `sql-changes` hub (2 partitions, 1-day retention) and the `functions` consumer
+group. Local (SAS) authentication is disabled; the runtime identity sends (as the SQL
+server's identity) and receives with Event Hubs data roles scoped to the hub. The namespace
+uses its public endpoint because Change Event Streaming requires it. Events carry change
+signals only; `DatabaseChanges` reads the table and operation and discards row values.
 
 ### Database access
 

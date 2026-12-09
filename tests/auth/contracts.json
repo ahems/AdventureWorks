@@ -29,6 +29,8 @@
     "MonitoringSummary": "monitoring/summary",
     "MonitoringTrace": "monitoring/traces/{traceId}",
     "MonitoringCaptureStatus": "monitoring/capture",
+    "AiQualityRuns": "ai-quality/runs",
+    "AiQualityRun": "ai-quality/evals/{evalId}/runs/{runId}",
     "AIJobQueue_Status": "ai-job-queue/status",
     "AutoPromotion_GetConfig": "auto-promotion/config",
     "BankGetAccount": "bank/accounts/{currencyCode}",
@@ -227,6 +229,8 @@
     "justification": "Built-in preview role used because deployment users cannot safely receive roleDefinitions/write. It grants all Cognitive Services data actions at the Foundry project scope, broader than the former AIServices/* custom role, but no management actions, so no key retrieval or account changes. Agent business access remains bounded by OAuth-delegated MCP/API tokens and tool policies."
   },
   "azdRoleAssignmentAllowlist": [
+    "2b629674-e913-4c01-ae53-ef4638d8f975",
+    "a638d3c7-ab3a-418d-83e6-5f17a39d4fde",
     "43d0d8ad-25c7-4714-9337-8ba259a9fe05",
     "73c42c96-874c-492b-b04d-ab87d138a893",
     "09976791-48a7-449e-bb21-39d1a415f350",

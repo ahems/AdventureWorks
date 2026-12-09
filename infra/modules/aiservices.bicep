@@ -43,6 +43,16 @@ param imageDeploymentVersion string = ''
 param imageDeploymentCapacity int = 0
 param imageSkuName string = ''
 param imageModelFormat string = 'OpenAI'
+@description('Model router version; empty skips the deployment (preup found no quota).')
+param modelRouterDeploymentVersion string = ''
+param modelRouterSkuName string = 'GlobalStandard'
+param modelRouterDeploymentName string = 'model-router'
+@description('gpt-6-luna version for the Decisions API; empty skips the deployment (preup found no quota).')
+param decisionDeploymentVersion string = ''
+param decisionSkuName string = 'GlobalStandard'
+param decisionDeploymentName string = 'decision'
+@description('RAI policy for the model router deployment; empty uses the account default.')
+param modelRouterRaiPolicyName string = ''
 var embedding = {
   modelName: !empty(embeddingModelName) ? embeddingModelName : 'text-embedding-ada-002'
   deploymentName: !empty(embeddingDeploymentName) ? embeddingDeploymentName : 'embedding'
@@ -114,7 +124,42 @@ var imageDeployment = !empty(imageModel.modelName) && !empty(imageModel.deployme
   }
 ] : []
 
-var allDeployments = concat(deployments, imageDeployment)
+var modelRouterDeployment = !empty(modelRouterDeploymentVersion) ? [
+  {
+    name: modelRouterDeploymentName
+    model: {
+      format: 'OpenAI'
+      name: 'model-router'
+      version: modelRouterDeploymentVersion
+    }
+    sku: {
+      name: modelRouterSkuName
+      capacity: 10
+    }
+    raiPolicyName: modelRouterRaiPolicyName
+    routing: {
+      mode: 'balanced'
+    }
+  }
+] : []
+
+var decisionDeployment = !empty(decisionDeploymentVersion) ? [
+  {
+    name: decisionDeploymentName
+    model: {
+      format: 'OpenAI'
+      name: 'gpt-6-luna'
+      version: decisionDeploymentVersion
+    }
+    sku: {
+      name: decisionSkuName
+      capacity: 10
+    }
+    raiPolicyName: ''
+  }
+] : []
+
+var allDeployments = concat(deployments, imageDeployment, modelRouterDeployment, decisionDeployment)
 
 resource azidentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' existing = {
   name: identityName
@@ -358,11 +403,13 @@ resource foundryAgentsProjectUserRoleAssignment 'Microsoft.Authorization/roleAss
 // Models deployed here are accessible via Azure AI Model Inference API endpoint
 // Wait for project connections too: all account child writes share the parent lock.
 @batchSize(1)
-resource deployment 'Microsoft.CognitiveServices/accounts/deployments@2025-06-01' = [for deployment in allDeployments: {
+resource deployment 'Microsoft.CognitiveServices/accounts/deployments@2025-12-01' = [for deployment in allDeployments: {
   parent: account
   name: deployment.name
   properties: {
     model: deployment.model
+    raiPolicyName: empty(deployment.?raiPolicyName ?? '') ? null : deployment.raiPolicyName
+    routing: deployment.?routing
   }
   sku: deployment.sku
   dependsOn: [storageAccountConnection]
@@ -382,3 +429,6 @@ output storageConnectionId string = storageAccountConnection.id
 output storageConnectionName string = storageAccountConnection.name
 // Empty when preup found no image model quota, so callers can treat image generation as unavailable.
 output imageDeploymentName string = empty(imageDeployment) ? '' : imageModel.deploymentName
+// Empty when the optional deployment was skipped; callers fall back to the chat deployment / no gate.
+output modelRouterDeploymentName string = empty(modelRouterDeployment) ? '' : modelRouterDeploymentName
+output decisionDeploymentName string = empty(decisionDeployment) ? '' : decisionDeploymentName

@@ -1,6 +1,6 @@
 ---
 title: Database seed job (seed-job/) — Azure Container Apps job that builds and loads AdventureWorks
-summary: Component README for the PowerShell seed job that creates the AdventureWorks schema, loads sample and AI-generated data and images, applies manufacturing overlays, real-time outbox setup and runtime SQL grants over the private network; files, modes, logs, troubleshooting and tests.
+summary: Component README for the PowerShell seed job that creates the AdventureWorks schema, loads sample and AI-generated data and images, applies manufacturing overlays, Azure SQL Change Event Streaming setup and runtime SQL grants over the private network; files, modes, logs, troubleshooting and tests.
 audience: [developer, operator, ai-agent]
 components: [seed-job, infra]
 related: [docs/services/seed-job.md, seed-job/sql/README.md, docs/operations/seed-data-generation.md, docs/operations/deployment.md]
@@ -12,8 +12,8 @@ The seed job builds and loads the AdventureWorks Azure SQL database for each new
 environment. It creates the schema (including `VECTOR(1536)` embedding columns), loads
 the original AdventureWorks data plus AI-generated reviews, descriptions, translations
 and embeddings, imports 1,770 product images into `Production.ProductPhoto`, applies the
-approved manufacturing instruction/illustration overlays, sets up the real-time
-notification outbox and grants the runtime managed identity its database access. For the
+approved manufacturing instruction/illustration overlays, enables Azure SQL Change
+Event Streaming for real-time push and grants the runtime managed identity its database access. For the
 service overview, see **[docs/services/seed-job.md](../docs/services/seed-job.md)**.
 
 **Tech and hosting:** PowerShell 7 in an `mcr.microsoft.com/azure-powershell` image,
@@ -27,8 +27,8 @@ in the `azd up` result.
 
 | Path | Purpose |
 |---|---|
-| `seed-database.ps1` | Entry point: schema, CSV loads, images, overlays, date shift, Change Tracking, outbox, grants |
-| `RuntimeDatabaseAccess.psm1` | Creates the runtime identity's SQL user by SID and grants runtime access |
+| `seed-database.ps1` | Entry point: schema, CSV loads, images, overlays, date shift, Change Tracking, Change Event Streaming, grants |
+| `RuntimeDatabaseAccess.psm1` | Creates the runtime identity's SQL user by SID, grants runtime access and runs `Initialize-ChangeEventStreaming` |
 | `ManufacturingOverlays.psm1` | Validated, transactional import of the approved manufacturing overlays |
 | `SeedDataFiles.psm1` | Resolves `<name>.csv` to `<name>.csv.gz`, decompresses gzip seed data, detects Git LFS pointers and provides the staged set-based upsert/update used for AI CSVs |
 | `SeedTelemetry.psm1` | Sparse `Seed.Started`, deduplicated `Seed.Stage`, `Seed.Failed`/`Seed.Completed` lifecycle events plus `Sql.SessionPrincipal` hashed identity evidence; two-second best-effort sends and console/system-log fallback; no SQL text, tokens or row data |
@@ -47,8 +47,16 @@ and grants `db_datareader`, `db_datawriter`, `EXECUTE`, `VIEW CHANGE TRACKING` o
 `Sales.SalesOrderHeader`, access to the manufacturing XML schema collection and
 object-level `VIEW DEFINITION` on tables with default or computed columns. The runtime
 identity never needs `db_owner` or `db_ddladmin`. The job also pre-creates the
-`dbo.RealtimeNotificationOutbox`, its DML triggers and the `az_func` lease tables for the
-Functions SQL listeners.
+`az_func` lease tables for the `OrderPlacedSqlTrigger` listener.
+
+`Initialize-ChangeEventStreaming` runs
+[`sql/change-event-streaming.sql`](sql/change-event-streaming.sql) on every seed path (fresh,
+existing database and `-RealtimeNotificationsOnly`). It idempotently creates a database
+master key, the `SqlChangesEventHubCredential` scoped credential (`IDENTITY = 'Managed
+Identity'`, the SQL server's runtime identity), enables event streaming and adds the 22
+real-time tables to the `RealtimeNotifications` stream group targeting
+`SQL_CHANGES_EVENT_HUB_NAMESPACE`/`SQL_CHANGES_EVENT_HUB`. It fails closed if the
+destination is invalid, a table or primary key is missing, or any table is not enrolled.
 
 ### Persistent seed logs: managed-identity SMB mount (preview)
 
@@ -91,7 +99,8 @@ Evidence is written under the git-ignored `.auth-results/`. See the
   the guest-cart schema, overlays and grants are applied. A partially seeded
   database fails rather than being wiped.
 - **Targeted modes:** `-ManufacturingOverlaysOnly` (optionally with `-VerifyOnly`),
-  `-RealtimeNotificationsOnly` and `-GuestCartsOnly`, used for tests and content
+  `-RealtimeNotificationsOnly` (re-applies Change Event Streaming and the order Change
+  Tracking grants) and `-GuestCartsOnly`, used for tests and content
   publication. Do not use them to repair a deployed demo; seed changes reach Azure
   through a recreated environment.
 
