@@ -3,6 +3,7 @@ import { Link, useNavigate, useLocation } from "react-router-dom";
 import { ArrowLeft, Loader2, Eye, EyeOff, Bike, Mail, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import { z } from "zod";
 import { Twemoji } from "@/components/Twemoji";
 import { TwemojiText } from "@/components/TwemojiText";
@@ -48,7 +49,9 @@ const AuthPage: React.FC = () => {
   const [resetEmail, setResetEmail] = useState("");
   const [isResetting, setIsResetting] = useState(false);
 
-  const { login, signup, isLoading } = useAuth();
+  const { login, loginRandom, signup, isLoading } = useAuth();
+  const { selectedLanguage } = useLanguage();
+  const [isRandomLogin, setIsRandomLogin] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -97,6 +100,7 @@ const AuthPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading || isRandomLogin) return;
     setErrors({});
 
     if (isLogin) {
@@ -142,7 +146,19 @@ const AuthPage: React.FC = () => {
     }
   };
 
+  const handleRandomLogin = async () => {
+    if (isLoading || isRandomLogin) return;
+    setErrors({});
+    setIsRandomLogin(true);
+    try {
+      if (await loginRandom(selectedLanguage)) navigate(from, { replace: true });
+    } finally {
+      setIsRandomLogin(false);
+    }
+  };
+
   const toggleMode = () => {
+    if (isLoading || isRandomLogin) return;
     setIsLogin(!isLogin);
     setErrors({});
     setPassword("");
@@ -350,10 +366,10 @@ const AuthPage: React.FC = () => {
               {/* Submit Button */}
               <button
                 type="submit"
-                disabled={isLoading}
+                disabled={isLoading || isRandomLogin}
                 className="doodle-button doodle-button-primary w-full py-3 text-lg flex items-center justify-center gap-2"
               >
-                {isLoading ? (
+                {isLoading && !isRandomLogin ? (
                   <>
                     <Loader2 className="w-5 h-5 animate-spin" />
                     {isLogin ? t("auth.signingIn") : t("auth.creatingAccount")}
@@ -375,10 +391,23 @@ const AuthPage: React.FC = () => {
               </p>
               <button
                 onClick={toggleMode}
+                disabled={isLoading || isRandomLogin}
                 className="font-doodle text-doodle-accent hover:text-doodle-green transition-colors font-bold mt-1"
               >
                 {isLogin ? t("auth.createOneHere") : t("auth.signInInstead")}
               </button>
+              {isLogin && (
+                <button
+                  type="button"
+                  onClick={handleRandomLogin}
+                  disabled={isLoading || isRandomLogin}
+                  aria-busy={isRandomLogin}
+                  className="doodle-button w-full mt-4 py-2 flex items-center justify-center gap-2 disabled:opacity-50"
+                >
+                  {isRandomLogin && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+                  {isRandomLogin ? t("auth.signingIn") : t("auth.randomSignIn")}
+                </button>
+              )}
             </div>
 
             {/* Demo Hint */}

@@ -41,9 +41,9 @@ public static class McpAuthorizationExtensions
         builder.Services.AddRateLimiter(rateLimiter =>
         {
             rateLimiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            // /token: only the password-bearing e-shop credentials grant gets the strict
-            // per-IP budget. Refresh, authorization-code and managed-identity grants carry no
-            // password, so they share a separate, much higher budget and are not throttled
+            // /token: credential and random-demo sign-ins share the strict per-IP budget.
+            // Refresh, authorization-code and managed-identity grants share a higher budget
+            // and are not throttled
             // by storefront sign-in traffic from the same address. OpenIddict has already
             // extracted the request during UseAuthentication, which runs before UseRateLimiter.
             rateLimiter.AddPolicy(TokenRateLimitPolicy, context =>
@@ -52,6 +52,7 @@ public static class McpAuthorizationExtensions
                 var grantType = context.GetOpenIddictServerRequest()?.GrantType;
                 var isCredentialsGrant = grantType is null
                     || string.Equals(grantType, EshopCredentialsGrant.GrantType, StringComparison.Ordinal)
+                    || string.Equals(grantType, EshopRandomDemoGrant.GrantType, StringComparison.Ordinal)
                     || string.Equals(grantType, OpenIddictConstants.GrantTypes.Password, StringComparison.Ordinal);
                 return isCredentialsGrant
                     ? RateLimitPartition.GetFixedWindowLimiter(
@@ -133,6 +134,7 @@ public static class McpAuthorizationExtensions
                 o.AllowRefreshTokenFlow();
                 o.AllowCustomFlow(ManagedIdentityGrant.GrantType);
                 o.AllowCustomFlow(EshopCredentialsGrant.GrantType);
+                o.AllowCustomFlow(EshopRandomDemoGrant.GrantType);
 
                 o.RegisterScopes(OAuthScopes.All.ToArray());
                 o.RegisterScopes(OpenIddictConstants.Scopes.OfflineAccess);

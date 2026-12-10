@@ -4,7 +4,12 @@ import { getFunctionsApiUrl } from "./utils";
 import {
   clearEshopOAuthSession,
   signInWithEshopCredentials,
+  signInAsRandomDemoUser,
+  getEshopAccessToken,
+  DemoSignInError,
+  type DemoSignInFailure,
 } from "@/services/eshopOAuth";
+import { decodeTokenClaims } from "@/services/dabAuth";
 import { trackError } from "@/lib/appInsights";
 import { functionsFetch } from "@/services/functionsAuth";
 
@@ -19,6 +24,7 @@ export interface AuthUser {
 export interface AuthResult {
   success: boolean;
   error?: string;
+  errorCode?: DemoSignInFailure;
   user?: AuthUser;
 }
 
@@ -148,34 +154,7 @@ export async function loginUser(
 
     const emailAddress = emailAddresses[0];
 
-    // Get person details
-    const personResponse = await graphqlClient.request<GetPersonByIdResponse>(
-      GET_PERSON_BY_ID,
-      {
-        businessEntityId: emailAddress.BusinessEntityID,
-      },
-    );
-
-    const person = personResponse.people?.items?.[0];
-
-    if (!person) {
-      clearEshopOAuthSession();
-      return {
-        success: false,
-        error: "Account data not found.",
-      };
-    }
-
-    return {
-      success: true,
-      user: {
-        businessEntityId: person.BusinessEntityID,
-        email: email,
-        firstName: person.FirstName,
-        lastName: person.LastName,
-        emailAddressId: emailAddress.EmailAddressID,
-      },
-    }
+    return await loadUserProfile(emailAddress.BusinessEntityID, emailAddress);
   } catch (error) {
     clearEshopOAuthSession();
     trackError("Login error", error, {
@@ -188,6 +167,64 @@ export async function loginUser(
         error instanceof Error && error.message.startsWith("Sign-in failed.")
           ? error.message
           : "An error occurred during login. Please try again.",
+    };
+  }
+}
+
+async function loadUserProfile(
+  businessEntityId: number,
+  loginEmail?: EmailAddressItem,
+): Promise<AuthResult> {
+  const personResponse = await graphqlClient.request<GetPersonByIdResponse>(
+    GET_PERSON_BY_ID,
+    { businessEntityId },
+  );
+
+  const person = personResponse.people?.items?.[0];
+
+  const emailAddress = loginEmail ?? person?.emailAddresses?.items
+    .filter(item => item.EmailAddress?.trim())
+    .sort((a, b) => a.EmailAddressID - b.EmailAddressID)[0];
+
+  if (!person || person.BusinessEntityID !== businessEntityId || !emailAddress) {
+    clearEshopOAuthSession();
+    return {
+      success: false,
+      error: "Account data not found.",
+    };
+  }
+
+  return {
+    success: true,
+    user: {
+      businessEntityId: person.BusinessEntityID,
+      email: emailAddress.EmailAddress,
+      firstName: person.FirstName,
+      lastName: person.LastName,
+      emailAddressId: emailAddress.EmailAddressID,
+    },
+  };
+}
+
+export async function loginRandomDemoUser(locale: string): Promise<AuthResult> {
+  try {
+    await signInAsRandomDemoUser(locale);
+    const token = await getEshopAccessToken("dab");
+    const claims = token ? decodeTokenClaims(token) : null;
+    const businessEntityId = Number(claims?.business_entity_id);
+    if (!Number.isSafeInteger(businessEntityId) || businessEntityId <= 0 || claims?.category !== "consumer") {
+      throw new Error("The demo session has no valid consumer identity.");
+    }
+    return await loadUserProfile(businessEntityId);
+  } catch (error) {
+    clearEshopOAuthSession();
+    trackError("Random demo login error", error, {
+      service: "authService",
+      function: "loginRandomDemoUser",
+    });
+    return {
+      success: false,
+      errorCode: error instanceof DemoSignInError ? error.code : "failed",
     };
   }
 }

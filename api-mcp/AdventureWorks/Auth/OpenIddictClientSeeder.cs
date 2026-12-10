@@ -103,6 +103,8 @@ public sealed class OpenIddictClientSeeder : IHostedService
             {
                 descriptor.Permissions.Add(
                     Permissions.Prefixes.GrantType + EshopCredentialsGrant.GrantType);
+                descriptor.Permissions.Add(
+                    Permissions.Prefixes.GrantType + EshopRandomDemoGrant.GrantType);
             }
 
             // Trusted first-party apps may request offline_access and redeem refresh tokens so

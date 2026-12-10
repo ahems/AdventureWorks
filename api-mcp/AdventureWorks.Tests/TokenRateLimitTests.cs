@@ -29,6 +29,16 @@ public class TokenRateLimitTests : IClassFixture<OAuthTestFactory>
 
         Assert.Equal(HttpStatusCode.TooManyRequests, await PostCredentialsAsync(client));
 
+        var randomSignIn = await client.PostAsync("/token", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["grant_type"] = EshopRandomDemoGrant.GrantType,
+            ["client_id"] = EshopCredentialsGrant.ClientId,
+            ["locale"] = "en",
+            ["resource"] = OAuthTestFactory.DabResourceIdentifier,
+            ["scope"] = "customers.read",
+        }));
+        Assert.Equal(HttpStatusCode.TooManyRequests, randomSignIn.StatusCode);
+
         // Same client address, credentials budget exhausted: workload grants still succeed,
         // including beyond the credentials limit.
         for (var i = 0; i < McpAuthorizationExtensions.CredentialsGrantPermitsPerMinute + 5; i++)

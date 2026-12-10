@@ -232,6 +232,11 @@ public static class AuthorizationEndpoints
             return await EshopCredentialsTokenAsync(ctx, request);
         }
 
+        if (string.Equals(request.GrantType, EshopRandomDemoGrant.GrantType, StringComparison.Ordinal))
+        {
+            return await EshopRandomDemoTokenAsync(ctx, request);
+        }
+
         if (!request.IsAuthorizationCodeGrantType())
         {
             return Forbid("Unsupported grant type.", Errors.UnsupportedGrantType);
@@ -275,6 +280,53 @@ public static class AuthorizationEndpoints
             return Forbid("The username or password is invalid.", Errors.InvalidGrant);
         }
 
+        return CompleteEshopSignIn(ctx, request, user);
+    }
+
+    private static async Task<IResult> EshopRandomDemoTokenAsync(HttpContext ctx, OpenIddictRequest request)
+    {
+        if (!string.Equals(request.ClientId, EshopCredentialsGrant.ClientId, StringComparison.Ordinal))
+        {
+            return Forbid("This client may not use random demo sign-in.", Errors.UnauthorizedClient);
+        }
+
+        var allowedParameters = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "grant_type", "client_id", "resource", "scope", "locale",
+        };
+        if (request.GetParameters().Keys.Any(key => !allowedParameters.Contains(key)))
+        {
+            return Forbid("Random demo sign-in does not accept identity or credential parameters.", Errors.InvalidRequest);
+        }
+
+        var countryCode = Services.CustomerGeneratorService.CountryCodeForLocale((string?)request["locale"]);
+        if (countryCode is null)
+        {
+            return Forbid("A supported storefront locale is required.", Errors.InvalidRequest);
+        }
+
+        var options = ctx.RequestServices.GetRequiredService<AuthorizationServerOptions>();
+        if (!TryResolveRequestedResource(request, options, out _, out var includeOwnerClaims) || !includeOwnerClaims)
+        {
+            return Forbid("Random demo sign-in requires a DAB or Functions resource.", "invalid_target");
+        }
+
+        var directory = ctx.RequestServices.GetRequiredService<IUserDirectory>();
+        var user = await directory.SelectRandomDemoConsumerAsync(countryCode, ctx.RequestAborted);
+        if (user is null)
+        {
+            return Forbid("No demo consumers are available. Please sign in or create an account.",
+                EshopRandomDemoGrant.NoEligibleUsers);
+        }
+        if (!user.IsConsumer || user.CustomerId is null or <= 0)
+        {
+            return Forbid("The selected account is not an eligible demo consumer.", Errors.AccessDenied);
+        }
+        return CompleteEshopSignIn(ctx, request, user);
+    }
+
+    private static IResult CompleteEshopSignIn(HttpContext ctx, OpenIddictRequest request, ResolvedUser user)
+    {
         var options = ctx.RequestServices.GetRequiredService<AuthorizationServerOptions>();
         if (!TryResolveRequestedResource(request, options, out var resource, out var includeOwnerClaims)
             || !includeOwnerClaims)

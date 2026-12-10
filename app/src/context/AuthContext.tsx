@@ -5,9 +5,11 @@ import React, {
   useCallback,
   ReactNode,
   useEffect,
+  useRef,
 } from "react";
+import { useTranslation } from "react-i18next";
 import { toast } from "@/hooks/use-toast";
-import { loginUser, signupUser, updateUserProfile } from "@/lib/authService";
+import { loginUser, loginRandomDemoUser, signupUser, updateUserProfile, type AuthResult } from "@/lib/authService";
 import {
   setUserContext,
   clearUserContext,
@@ -33,6 +35,7 @@ interface AuthContextType {
   user: User | null;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<boolean>;
+  loginRandom: (locale: string) => Promise<boolean>;
   signup: (
     email: string,
     password: string,
@@ -58,6 +61,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
 }) => {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const loginInFlight = useRef(false);
+  const { t } = useTranslation("account");
 
   // Check for existing session on mount
   useEffect(() => {
@@ -104,54 +109,83 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
     };
   }, []);
 
-  const login = useCallback(
-    async (email: string, password: string): Promise<boolean> => {
+  const performLogin = useCallback(
+    async (authenticate: () => Promise<AuthResult>, randomDemo = false): Promise<boolean> => {
+      if (loginInFlight.current) return false;
+      loginInFlight.current = true;
       setIsLoading(true);
       setUser(null);
       clearUserContext();
       sessionStorage.removeItem(CURRENT_USER_KEY);
       clearEshopOAuthSession();
 
-      const result = await loginUser(email, password);
+      try {
+        const result = await authenticate();
 
-      if (!result.success) {
-        setIsLoading(false);
+        if (!result.success) {
+          clearEshopOAuthSession();
+          toast({
+            title: randomDemo ? t("auth.randomSignInFailed") : "Login Failed",
+            description: randomDemo
+              ? t(`auth.randomSignInErrors.${result.errorCode ?? "failed"}`)
+              : result.error || "An error occurred during login.",
+            variant: "destructive",
+          });
+          return false;
+        }
+
+        const userData = result.user;
+        if (!userData) throw new Error("The sign-in response contained no user.");
+        const user: User = {
+          id: String(userData.businessEntityId),
+          email: userData.email,
+          firstName: userData.firstName,
+          lastName: userData.lastName,
+          businessEntityId: userData.businessEntityId,
+          emailAddressId: userData.emailAddressId,
+        };
+
+        setUser(user);
+        sessionStorage.setItem(CURRENT_USER_KEY, JSON.stringify(user));
+
+        setUserContext(String(userData.businessEntityId));
+        trackEvent("User_Login", {
+          userId: userData.businessEntityId,
+        });
+
         toast({
-          title: "Login Failed",
-          description: result.error || "An error occurred during login.",
+          title: "Welcome back!",
+          description: `Good to see you again, ${userData.firstName}!`,
+        });
+
+        return true;
+      } catch (error) {
+        setUser(null);
+        clearUserContext();
+        sessionStorage.removeItem(CURRENT_USER_KEY);
+        clearEshopOAuthSession();
+        trackError("Unable to complete sign-in", error, { context: "AuthContext.performLogin" });
+        toast({
+          title: randomDemo ? t("auth.randomSignInFailed") : "Login Failed",
+          description: randomDemo ? t("auth.randomSignInErrors.failed") : "An error occurred during login.",
           variant: "destructive",
         });
         return false;
+      } finally {
+        setIsLoading(false);
+        loginInFlight.current = false;
       }
-
-      const userData = result.user!;
-      const user: User = {
-        id: String(userData.businessEntityId),
-        email: userData.email,
-        firstName: userData.firstName,
-        lastName: userData.lastName,
-        businessEntityId: userData.businessEntityId,
-        emailAddressId: userData.emailAddressId,
-      };
-
-      setUser(user);
-      sessionStorage.setItem(CURRENT_USER_KEY, JSON.stringify(user));
-      setIsLoading(false);
-
-      // Track login event in Application Insights
-      setUserContext(String(userData.businessEntityId));
-      trackEvent("User_Login", {
-        userId: userData.businessEntityId,
-      });
-
-      toast({
-        title: "Welcome back!",
-        description: `Good to see you again, ${userData.firstName}!`,
-      });
-
-      return true;
     },
-    [],
+    [t],
+  );
+
+  const login = useCallback(
+    (email: string, password: string) => performLogin(() => loginUser(email, password)),
+    [performLogin],
+  );
+  const loginRandom = useCallback(
+    (locale: string) => performLogin(() => loginRandomDemoUser(locale), true),
+    [performLogin],
   );
 
   const signup = useCallback(
@@ -287,6 +321,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
         user,
         isLoading,
         login,
+        loginRandom,
         signup,
         logout,
         updateProfile,

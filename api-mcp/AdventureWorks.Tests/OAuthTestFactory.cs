@@ -106,6 +106,11 @@ public sealed class OAuthTestFactory : WebApplicationFactory<Program>
 /// <summary>In-memory <see cref="IUserDirectory"/> for authorization-flow tests.</summary>
 public sealed class FakeUserDirectory : IUserDirectory
 {
+    public Func<string, ResolvedUser?>? RandomDemoSelector { get; set; }
+
+    public Task<ResolvedUser?> SelectRandomDemoConsumerAsync(string countryCode, CancellationToken ct = default) =>
+        Task.FromResult(RandomDemoSelector?.Invoke(countryCode));
+
     private readonly Dictionary<string, ResolvedUser> _byUsername = new(System.StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<int, ResolvedUser> _byBeid = new();
     private readonly Dictionary<string, ResolvedUser> _bySubject = new(System.StringComparer.Ordinal);

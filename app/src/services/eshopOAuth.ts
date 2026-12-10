@@ -3,6 +3,8 @@ import { getApiMcpUrl } from "@/lib/utils";
 const CLIENT_ID = "adventureworks-eshop";
 const GRANT_TYPE =
   "urn:adventureworks:params:oauth:grant-type:eshop-credentials";
+const RANDOM_DEMO_GRANT_TYPE =
+  "urn:adventureworks:params:oauth:grant-type:eshop-random-demo";
 const REFRESH_TOKEN_KEY = "eshop_oauth_refresh_token";
 const TOKEN_KEYS = {
   dab: "dab_oauth_token",
@@ -22,6 +24,14 @@ const REQUESTED_SCOPES = [
 const REFRESH_WINDOW_SECONDS = 60;
 
 export type EshopResource = keyof typeof TOKEN_KEYS;
+
+export type DemoSignInFailure = "unavailable" | "rateLimited" | "invalidLocale" | "failed";
+
+export class DemoSignInError extends Error {
+  constructor(public readonly code: DemoSignInFailure) {
+    super(`Demo sign-in failed: ${code}`);
+  }
+}
 
 interface StoredToken {
   accessToken: string;
@@ -112,6 +122,15 @@ async function postTokenRequest(parameters: URLSearchParams): Promise<TokenRespo
   });
 
   if (!response.ok) {
+    if (parameters.get("grant_type") === RANDOM_DEMO_GRANT_TYPE) {
+      if (response.status === 429) throw new DemoSignInError("rateLimited");
+      if (response.status === 400) {
+        const body: { error?: string } = await response.json();
+        if (body.error === "demo_users_unavailable") throw new DemoSignInError("unavailable");
+        if (body.error === "invalid_request") throw new DemoSignInError("invalidLocale");
+      }
+      throw new DemoSignInError("failed");
+    }
     throw new Error(
       response.status === 400 || response.status === 401
         ? "Sign-in failed. Check your email and password and try again."
@@ -131,17 +150,27 @@ export async function signInWithEshopCredentials(
   username: string,
   password: string,
 ): Promise<void> {
+  await signInWithParameters(new URLSearchParams({
+    grant_type: GRANT_TYPE,
+    username,
+    password,
+  }));
+}
+
+export async function signInAsRandomDemoUser(locale: string): Promise<void> {
+  await signInWithParameters(new URLSearchParams({
+    grant_type: RANDOM_DEMO_GRANT_TYPE,
+    locale,
+  }));
+}
+
+async function signInWithParameters(dabParameters: URLSearchParams): Promise<void> {
   clearEshopOAuthSession();
 
   try {
-    const dabParameters = new URLSearchParams({
-      grant_type: GRANT_TYPE,
-      client_id: CLIENT_ID,
-      username,
-      password,
-      resource: getResourceIdentifier("dab"),
-      scope: REQUESTED_SCOPES.join(" "),
-    });
+    dabParameters.set("client_id", CLIENT_ID);
+    dabParameters.set("resource", getResourceIdentifier("dab"));
+    dabParameters.set("scope", REQUESTED_SCOPES.join(" "));
     const dabToken = await postTokenRequest(dabParameters);
     if (!dabToken.refresh_token) {
       throw new Error("The authorization service did not issue a session refresh token.");

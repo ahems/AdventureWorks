@@ -74,6 +74,61 @@ public sealed class SqlUserDirectory : IUserDirectory
         return beid is null or 0 ? null : await ResolveByBusinessEntityIdAsync(beid.Value, ct);
     }
 
+    public async Task<ResolvedUser?> SelectRandomDemoConsumerAsync(string countryCode, CancellationToken ct = default)
+    {
+        await using var conn = await OpenAsync(ct);
+        var beid = await conn.QuerySingleOrDefaultAsync<int?>(
+            new CommandDefinition(
+                """
+                SELECT TOP (1) p.BusinessEntityID
+                FROM Person.Person p
+                CROSS APPLY (
+                    SELECT TOP (1) c.CustomerID
+                    FROM Sales.Customer c
+                    WHERE c.PersonID = p.BusinessEntityID
+                    ORDER BY c.CustomerID
+                ) customer
+                WHERE p.PersonType = 'IN'
+                  AND NOT EXISTS (
+                    SELECT 1 FROM HumanResources.Employee employee
+                    WHERE employee.BusinessEntityID = p.BusinessEntityID
+                  )
+                  AND EXISTS (
+                    SELECT 1 FROM Person.EmailAddress email
+                    WHERE email.BusinessEntityID = p.BusinessEntityID
+                      AND NULLIF(LTRIM(RTRIM(email.EmailAddress)), '') IS NOT NULL
+                      AND NOT EXISTS (
+                        SELECT 1 FROM Person.EmailAddress otherEmail
+                        WHERE otherEmail.EmailAddress = email.EmailAddress
+                          AND (otherEmail.BusinessEntityID <> email.BusinessEntityID
+                            OR otherEmail.EmailAddressID <> email.EmailAddressID)
+                      )
+                  )
+                ORDER BY
+                    CASE WHEN EXISTS (
+                        SELECT 1 FROM Person.BusinessEntityAddress bea
+                        JOIN Person.Address a ON a.AddressID = bea.AddressID
+                        JOIN Person.StateProvince sp ON sp.StateProvinceID = a.StateProvinceID
+                        WHERE bea.BusinessEntityID = p.BusinessEntityID
+                          AND sp.CountryRegionCode = @CountryCode
+                    ) THEN 0 ELSE 1 END,
+                    CASE WHEN EXISTS (
+                        SELECT 1 FROM Sales.SalesOrderHeader orders
+                        WHERE orders.CustomerID = customer.CustomerID
+                    ) THEN 0 ELSE 1 END,
+                    NEWID()
+                """,
+                new { CountryCode = countryCode }, cancellationToken: ct));
+
+        if (beid is null) return null;
+        var user = await ResolveByBusinessEntityIdAsync(beid.Value, ct);
+        if (user is null || !user.IsConsumer || user.CustomerId is null or <= 0)
+        {
+            throw new InvalidOperationException("The selected demo consumer is no longer eligible.");
+        }
+        return user;
+    }
+
     public async Task<ResolvedUser?> ResolveByBusinessEntityIdAsync(int businessEntityId, CancellationToken ct = default)
     {
         if (businessEntityId <= 0)

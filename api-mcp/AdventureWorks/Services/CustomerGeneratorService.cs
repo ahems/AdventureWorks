@@ -45,6 +45,10 @@ public class CustomerGeneratorService
     /// </summary>
     private static readonly string[] CardTypes = ["Vista", "SuperiorCard", "Distinguish", "ColonialVoice"];
 
+    public static string? CountryCodeForLocale(string? locale) =>
+        SupportedCountries.FirstOrDefault(c =>
+            c.CultureCode.Equals(locale?.Trim(), StringComparison.OrdinalIgnoreCase))?.CountryCode;
+
     public RandomCustomerProfile GenerateRandomCustomer()
     {
         // Pick a random country from supported cultures

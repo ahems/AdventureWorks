@@ -212,6 +212,42 @@ The storefront has no `/oauth/callback` page: it signs in with the custom
 loopback redirects are registered by the server but no app is run locally; all
 apps are deployed and tested in Azure.
 
+### Random demo-consumer sign-in
+
+The storefront also offers **Sign in as a random user**. Its
+`urn:adventureworks:params:oauth:grant-type:eshop-random-demo` grant at `POST /token`
+deliberately allows passwordless access to an existing consumer in this disposable
+demo. It issues normal signed, resource-bound tokens and refresh tokens; it does
+**not** verify, reveal or reset a password.
+
+Only `adventureworks-eshop` is registered for this grant. This is a public client
+ID, not a secret: anyone can request a random consumer session. Eligible accounts
+include original, generated and signup consumers with a customer record and usable
+email; employees and other contacts are excluded. Do not put private data in this
+demo. All normal resource, scope and ownership restrictions still apply after
+sign-in. There is no target-user parameter or public candidate-list endpoint.
+
+The `locale` parameter uses the storefront's supported language codes. The existing
+customer-generator mapping determines its country; any attached address in that
+country counts. Selection is random within the first available group:
+
+1. Matching country with an order.
+2. Matching country without requiring an order.
+3. Any country with an order.
+4. Any eligible consumer.
+
+Order eligibility uses the same canonical CustomerID as the token's owner claim,
+with no order-status filter. The UI language remains unchanged. Missing/unsupported
+locales return `invalid_request`; an empty population returns
+`demo_users_unavailable`. No account is created. Random and password sign-ins
+share the strict per-IP token-endpoint budget; refresh/workload traffic retains its
+separate budget.
+
+The storefront uses its existing session storage, authenticated DAB profile read,
+Functions-token refresh, return navigation and logout. Failed token/profile
+completion clears partial session state. Deploy api-mcp before the storefront;
+no password seeding, schema migration or infrastructure change is needed.
+
 The hosted Inspector admits employee/manufacturing users only. Its OAuth gateway
 holds separate MCP/DAB resource tokens server-side and exposes only the two exact
 configured targets through an opaque cookie session. It does not launch the

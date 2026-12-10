@@ -41,6 +41,18 @@ The target is authenticated and authorized access to every business API by every
 site and agent, with managed identity and Entra authorization for Azure dependencies.
 Explicit public and platform exceptions are permitted, but must be bounded and tested.
 
+**Intentional demo access:** storefront random-user sign-in is passwordless.
+Anonymous visitors can obtain a real session for a server-selected existing
+consumer, including generated/signup demo accounts. It never selects employees,
+accepts a target identity or changes a password. The public client ID is not an
+access-control secret. Normal OAuth audience/scope checks and consumer ownership
+still protect API operations from access outside the selected identity.
+See [random demo-consumer sign-in](../mcp-oauth/README.md#random-demo-consumer-sign-in)
+for eligibility and locale-first fallback. Regression coverage lives in
+`api-mcp/AdventureWorks.Tests/RandomDemoSignInTests.cs`, `TokenRateLimitTests.cs`
+and `app/scripts/random-demo-login.test.mjs`; fake-directory tests do not by
+themselves prove the deployed SQL selection.
+
 The assurance runner, [`tests/auth/validate.py`](../../../tests/auth/validate.py)
 (wrapped by `tests/scripts/validate-auth.sh`), records one status per check:
 
