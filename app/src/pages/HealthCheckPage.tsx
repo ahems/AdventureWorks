@@ -223,7 +223,8 @@ export default function HealthCheckPage() {
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <CardTitle className="font-doodle text-lg">Browser real-time connection: {webSocket}</CardTitle>
                     <StatusBadge status={webSocket === "connected" ? "healthy" : webSocket === "connecting"
-                      ? "checking" : webSocket === "not-configured" ? "not-configured" : "unhealthy"} />
+                      ? "checking" : webSocket === "not-configured" ? "not-configured"
+                      : webSocket === "anonymous" ? "not-run" : "unhealthy"} />
                   </div>
                   <CardDescription>
                     Uses the existing app WebSocket; no additional connection opened.

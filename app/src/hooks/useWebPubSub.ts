@@ -8,7 +8,8 @@ import {
   subscribeEshopSession,
 } from "@/services/eshopOAuth";
 
-export type WebPubSubStatus = "connecting" | "connected" | "disconnected" | "failed" | "not-configured";
+// "anonymous" means no signed-in shopper: push is intentionally unavailable, not failed.
+export type WebPubSubStatus = "connecting" | "connected" | "disconnected" | "failed" | "not-configured" | "anonymous";
 let connectionStatus: WebPubSubStatus = "connecting";
 const statusListeners = new Set<() => void>();
 
@@ -62,8 +63,7 @@ export function useWebPubSub(
           functionsUrl.replace(/\/$/, "") + "/api/webpubsub/negotiate";
         const accessToken = await getEshopAccessToken("functions");
         if (!accessToken) {
-          setStatus("failed");
-          console.warn("[WebPubSub] Functions authorization is required — live updates unavailable.");
+          setStatus("anonymous");
           return;
         }
 

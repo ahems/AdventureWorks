@@ -435,7 +435,7 @@ test("frontends contain no recurring network polling; only verified display cloc
   }
 });
 
-async function loadSocket(app, fetchResponse) {
+async function loadSocket(app, fetchResponse, { token = "test-functions-token" } = {}) {
   const timers = new Map();
   const warnings = [];
   const clients = [];
@@ -481,8 +481,8 @@ async function loadSocket(app, fetchResponse) {
         ? { WebPubSubClient: Client }
         : name === "@/services/dabAuth" || name === "@/services/eshopOAuth"
           ? {
-            getFunctionsAccessToken: async () => "test-functions-token",
-            getEshopAccessToken: async () => "test-functions-token",
+            getFunctionsAccessToken: async () => token,
+            getEshopAccessToken: async () => token,
             getTabAuthorizationGeneration: () => generation,
             getEshopSessionGeneration: () => sessionGeneration,
             subscribeEshopSession: listener => { sessionListeners.add(listener); return () => sessionListeners.delete(listener); },
@@ -526,6 +526,17 @@ test("storefront re-negotiates after sign-in and sign-out and refreshes caches o
   assert.equal(env.api.getWebPubSubStatus(), "connected");
   assert.equal(env.timers.size, 0);
   env.cleanups.at(-1)();
+});
+
+test("storefront treats signed-out shoppers as anonymous without negotiating or warning", async () => {
+  const env = await loadSocket("app", async () => ({ ok: true, json: async () => ({ url: "wss://socket.example" }) }), { token: null });
+  env.api.useWebPubSub(["orders"], () => {});
+  await env.settle();
+  assert.equal(env.api.getWebPubSubStatus(), "anonymous");
+  assert.equal(env.fetches(), 0);
+  assert.equal(env.warnings.length, 0);
+  assert.equal(env.timers.size, 0);
+  env.cleanups[0]();
 });
 
 for (const app of ["app", "app-admin"]) {

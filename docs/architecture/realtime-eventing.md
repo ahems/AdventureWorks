@@ -267,8 +267,9 @@ Each app mounts a `useRealTimeUpdates` dispatcher at its root, built on a shared
 ### When live updates are unavailable
 
 If negotiation or the WebSocket fails, every app shows a "live updates unavailable"
-notice. The app does **not** fall back to polling; data refreshes the next time the user
-navigates or focuses the window.
+notice. The storefront does not show it to signed-out shoppers, who have no realtime
+access by design (status `anonymous`), or while connecting. The app does **not** fall
+back to polling; data refreshes the next time the user navigates or focuses the window.
 
 ## Limits
 
