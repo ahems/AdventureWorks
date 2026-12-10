@@ -344,10 +344,11 @@ environment variables):
    | `DEPLOYER_TENANT_ID` | Entra tenant ID |
    | `DEPLOYER_SUBSCRIPTION_ID` | Target subscription ID |
 
-Optionally add `CHAT_MODEL_NAME_REGEX` (for example `^gpt-6\.2-astra$`) to pin
+Optionally add `CHAT_MODEL_NAME_REGEX` (for example `^gpt-6\.1-terra$`) to pin
 the chat model that `preup.sh` would otherwise rank automatically from available
 quota. Use it when a newly available model variant is not yet compatible with
-the Foundry Responses calls used by the AI features.
+the Foundry Responses calls used by the AI features. `preup.sh` already skips
+`gpt-6.2-astra` through the `CHAT_MODEL_EXCLUDE_REGEX` default.
 
 The deployment service principal itself needs no client secret, Microsoft Graph
 application permission, Entra directory role, SQL administrator access, or

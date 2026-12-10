@@ -82,7 +82,7 @@ If the model selections are already stored in the azd environment, it exits at t
 - Defaults `SQL_DATABASE_NAME` to `AdventureWorks`.
 - Creates the resource group and the Foundry account, which Bicep later adopts.
 - Selects models from regional availability and quota:
-  - **Chat model:** influenced by `CHAT_MODEL_NAME_REGEX`, `CHAT_MODEL_COST_TIER` (`economy`, `balanced` or `premium`) and `CHAT_MODEL_MIN_CAPACITY`.
+  - **Chat model:** influenced by `CHAT_MODEL_NAME_REGEX`, `CHAT_MODEL_EXCLUDE_REGEX` (default skips `gpt-6.2-astra`), `CHAT_MODEL_COST_TIER` (`economy`, `balanced` or `premium`) and `CHAT_MODEL_MIN_CAPACITY`.
   - **Embedding model:** prefers a "small" model.
   - **Image model:** optional; only `gpt-image-2` is selected.
 

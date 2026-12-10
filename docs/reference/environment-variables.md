@@ -46,6 +46,7 @@ The `preup` hook ([`preup.sh`](../../scripts/hooks/preup.sh)) writes these value
 | `imageDeploymentModelName`, `imageDeploymentVersion`, `imageDeploymentSkuName`, `imageModelFormat`, `availableImageDeploymentCapacity` | `preup.sh` | Selected image model and capacity (optional) |
 | `ENABLE_HEALTH_MODEL` | user | Deploys the Azure Monitor health model (default `true`); set `false` before provisioning to opt out |
 | `CHAT_MODEL_NAME_REGEX` | user / `preup.sh` | Optional filter for chat model selection, for example `^(gpt-4\.1|gpt-4o)$` |
+| `CHAT_MODEL_EXCLUDE_REGEX` | user / `preup.sh` | Chat models to skip (default `^gpt-6\.2-astra$`, which returns empty output through the Foundry project Responses endpoint); `^$` excludes nothing |
 
 ### Bicep parameter mapping
 

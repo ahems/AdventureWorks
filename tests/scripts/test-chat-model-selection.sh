@@ -7,6 +7,7 @@ selection=$(sed -n '/^# Select a current, general-purpose chat model\./,/^# Sele
 [[ -n "$selection" ]] || { echo "FAIL: chat selection block not found" >&2; exit 1; }
 
 quota=$(jq -nc '[
+  {ModelName: "gpt-6.2-astra", ModelVersion: "2026-11-17", SkuName: "GlobalStandard", AvailableCapacity: 7000},
   {ModelName: "gpt-6.1-terra", ModelVersion: "2026-10-26", SkuName: "GlobalStandard", AvailableCapacity: 7000},
   {ModelName: "gpt-5-mini", ModelVersion: "2025-08-07", SkuName: "GlobalStandard", AvailableCapacity: 20000},
   {ModelName: "gpt-5-nano", ModelVersion: "2025-08-07", SkuName: "GlobalStandard", AvailableCapacity: 30000},
@@ -20,7 +21,7 @@ quota=$(jq -nc '[
 ]')
 
 run_selection() {
-  local candidates=$1 preferred=${2:-} tier=${3:-balanced} mincap=${4:-1}
+  local candidates=$1 preferred=${2:-} tier=${3:-balanced} mincap=${4:-1} exclude=${5:-}
   {
     cat <<'SETUP'
 set -euo pipefail
@@ -28,9 +29,11 @@ all_quota=$1
 preferred=$2
 tier=$3
 mincap=$4
+exclude=$5
 get_azd_value() {
   case "$1" in
     CHAT_MODEL_NAME_REGEX) printf '%s\n' "$preferred" ;;
+    CHAT_MODEL_EXCLUDE_REGEX) printf '%s\n' "${exclude:-$2}" ;;
     CHAT_MODEL_COST_TIER) printf '%s\n' "$tier" ;;
     CHAT_MODEL_MIN_CAPACITY) printf '%s\n' "$mincap" ;;
     *) echo "Unexpected setting: $1" >&2; exit 1 ;;
@@ -42,7 +45,7 @@ color_yellow() { printf '%s\n' "$1" >&2; }
 color_green() { printf '%s\n' "$1" >&2; }
 SETUP
     printf '%s\n' "$selection"
-  } | bash -s -- "$candidates" "$preferred" "$tier" "$mincap" 2>&1
+  } | bash -s -- "$candidates" "$preferred" "$tier" "$mincap" "$exclude" 2>&1
 }
 
 assert_pick() {
@@ -59,6 +62,8 @@ assert_pick() {
 }
 
 assert_pick "default policy selects deployed model without fallback" gpt-6.1-terra "$quota"
+assert_pick "default exclusion skips empty-Responses model" gpt-6.1-terra "$quota" '^gpt-6'
+assert_pick "empty-match exclusion permits every model" gpt-6.2-astra "$quota" '' balanced 1 '^$'
 assert_pick "explicit regex override" gpt-4.1 "$quota" '^gpt-4\.1$'
 assert_pick "GPT-4.1 ranks above GPT-4o" gpt-4.1 "$quota" '^gpt-4'
 assert_pick "GPT-3.5 is ranked below unknown general chat" other-chat "$quota" '^(gpt-3\.5-turbo|other-chat)$'
@@ -76,6 +81,14 @@ output=$(run_selection "$quota" '^unavailable-model$')
 grep -q 'Preferred chat policy had no match; using safe general-chat fallback.' <<< "$output"
 grep -q '^chatGptModelName=' <<< "$output"
 echo "PASS: genuine no-match still uses fallback"
+
+gpt6_quota=$(jq '[.[] | select(.ModelName | startswith("gpt-6"))]' <<< "$quota")
+output=$(run_selection "$gpt6_quota" '^unavailable-model$')
+if ! grep -Fxq 'chatGptModelName=gpt-6.1-terra' <<< "$output"; then
+  printf 'FAIL: fallback did not honour the exclusion\n%s\n' "$output" >&2
+  exit 1
+fi
+echo "PASS: fallback honours the exclusion"
 
 output=$(run_selection '[]')
 grep -q 'Warning: No chat model selected.' <<< "$output"

@@ -84,7 +84,9 @@ Foundry account, lists models with quota in `FOUNDRY_LOCATION`, and picks:
 - **Chat:** ranked by model family (newest first), version date, size, SKU
   (GlobalStandard, then DataZone, then Standard) and capacity. Override with
   `CHAT_MODEL_NAME_REGEX`, `CHAT_MODEL_COST_TIER` (`economy`, `balanced` default,
-  `premium`) or `CHAT_MODEL_MIN_CAPACITY`.
+  `premium`) or `CHAT_MODEL_MIN_CAPACITY`. `CHAT_MODEL_EXCLUDE_REGEX` (default
+  `^gpt-6\.2-astra$`) skips models that return empty output through the Foundry
+  project Responses endpoint used by every agent.
 - **Embedding:** prefers a model whose name contains "small".
 - **Image:** only `gpt-image-2`; otherwise no image deployment.
 

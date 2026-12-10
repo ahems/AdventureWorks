@@ -63,6 +63,7 @@ By default the `preup` hook discovers which chat, embedding and image models hav
 | --- | --- |
 | `CHAT_MODEL_COST_TIER` | `economy`, `balanced` (default) or `premium` |
 | `CHAT_MODEL_NAME_REGEX` | Restrict candidates to matching model names |
+| `CHAT_MODEL_EXCLUDE_REGEX` | Exclude matching model names (default `^gpt-6\.2-astra$`, which returns empty agent output; `^$` excludes nothing) |
 | `CHAT_MODEL_MIN_CAPACITY` | Minimum deployable capacity (default `1`) |
 
 For example, `azd env set CHAT_MODEL_COST_TIER economy` before `azd up`. Let the hook discover

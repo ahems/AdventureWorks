@@ -580,11 +580,15 @@ sorted=$(echo "$all_quota" | jq -c 'sort_by(-.AvailableCapacity)')
 # not the primary ranking: sorting by capacity first tended to choose old mini models.
 # Override with: azd env set CHAT_MODEL_NAME_REGEX '^(gpt-4\.1|gpt-4o)$'
 # Set CHAT_MODEL_COST_TIER to economy, balanced (default), or premium.
+# CHAT_MODEL_EXCLUDE_REGEX removes models that the catalog advertises for Responses
+# but that return empty output through the Foundry project endpoint used by agents.
+# gpt-6.2-astra (2026-11-17) did so in testing. Set the value to '^$' to exclude nothing.
 chat_model_name_regex=$(get_azd_value "CHAT_MODEL_NAME_REGEX" "")
+chat_model_exclude_regex=$(get_azd_value "CHAT_MODEL_EXCLUDE_REGEX" '^gpt-6\.2-astra$')
 chat_model_cost_tier=$(get_azd_value "CHAT_MODEL_COST_TIER" "balanced")
 chat_min_capacity=$(get_azd_value "CHAT_MODEL_MIN_CAPACITY" "1")
 
-if ! chat_pick=$(echo "$all_quota" | jq -c   --arg preferred "$chat_model_name_regex"   --arg tier "$chat_model_cost_tier"   --argjson mincap "$chat_min_capacity" '
+if ! chat_pick=$(echo "$all_quota" | jq -c   --arg preferred "$chat_model_name_regex"   --arg exclude "$chat_model_exclude_regex"   --arg tier "$chat_model_cost_tier"   --argjson mincap "$chat_min_capacity" '
   def lname: (.ModelName | ascii_downcase);
   def is_chat:
     (lname | test("embedding|dall-e|image|tts|whisper|audio|realtime|transcri|moderation"; "i") | not);
@@ -614,6 +618,7 @@ if ! chat_pick=$(echo "$all_quota" | jq -c   --arg preferred "$chat_model_name_r
   [ .[]
     | select(.AvailableCapacity >= $mincap)
     | select(is_chat)
+    | select(.ModelName | test($exclude; "i") | not)
     | select(($preferred == "") or (.ModelName | test($preferred; "i")))
     | select(if $tier == "economy" then (size_penalty >= 1)
              elif $tier == "premium" then true
@@ -624,7 +629,7 @@ if ! chat_pick=$(echo "$all_quota" | jq -c   --arg preferred "$chat_model_name_r
   ] | sort_by(._rank) | reverse | first // null
   | if . == null then null else del(._rank) end
 '); then
-  color_red "Error: Failed to evaluate preferred chat policy. Check CHAT_MODEL_NAME_REGEX, CHAT_MODEL_COST_TIER, and CHAT_MODEL_MIN_CAPACITY and the jq diagnostics above."
+  color_red "Error: Failed to evaluate preferred chat policy. Check CHAT_MODEL_NAME_REGEX, CHAT_MODEL_EXCLUDE_REGEX, CHAT_MODEL_COST_TIER, and CHAT_MODEL_MIN_CAPACITY and the jq diagnostics above."
   exit 1
 fi
 
@@ -632,9 +637,10 @@ fi
 # any non-specialized, non-nano chat model, newest version first.
 if [[ "$chat_pick" == "null" ]] || [[ -z "$chat_pick" ]]; then
   color_yellow "Preferred chat policy had no match; using safe general-chat fallback."
-  chat_pick=$(echo "$all_quota" | jq -c '
+  chat_pick=$(echo "$all_quota" | jq -c --arg exclude "$chat_model_exclude_regex" '
     [ .[]
       | select(.ModelName | test("embedding|dall-e|image|tts|whisper|audio|realtime|transcri|moderation|nano"; "i") | not)
+      | select(.ModelName | test($exclude; "i") | not)
       | . + { _v: ((.ModelVersion // "") | gsub("[^0-9]"; "") | .[0:8] | tonumber? // 0) }
     ] | sort_by([._v, .AvailableCapacity]) | reverse | first // null
       | if . == null then null else del(._v) end
