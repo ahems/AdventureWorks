@@ -1,6 +1,6 @@
 """Exercise the production selection predicates with disposable SQLite fixtures.
 
-Only TOP/CROSS APPLY/NEWID syntax is adapted; Azure smoke tests must also execute
+Only TOP/NEWID syntax is adapted; Azure smoke tests must also execute
 the original T-SQL through the deployed grant.
 """
 
@@ -18,19 +18,10 @@ class RandomDemoSelectionTests(unittest.TestCase):
             / "api-mcp/AdventureWorks/Auth/SqlUserDirectory.cs"
         ).read_text()
         self.sql = re.search(
-            r'"""\s*(SELECT TOP \(1\) p\.BusinessEntityID.*?)\s*"""',
+            r'"""\s*(WITH CanonicalCustomers AS .*?)\s*"""',
             source, re.DOTALL,
         ).group(1)
         self.sql = self.sql.replace("SELECT TOP (1) p.BusinessEntityID", "SELECT p.BusinessEntityID", 1)
-        self.sql, count = re.subn(
-            r"CROSS APPLY \(\s*SELECT TOP \(1\) c.CustomerID\s*"
-            r"FROM Sales.Customer c\s*WHERE c.PersonID = p.BusinessEntityID\s*"
-            r"ORDER BY c.CustomerID\s*\) customer",
-            "JOIN (SELECT PersonID, MIN(CustomerID) AS CustomerID FROM Sales.Customer "
-            "GROUP BY PersonID) customer ON customer.PersonID = p.BusinessEntityID",
-            self.sql,
-        )
-        self.assertEqual(1, count, "Review the dialect adapter if production SQL changes")
         self.sql += " LIMIT 1"
         self.db = sqlite3.connect(":memory:")
         self.addCleanup(self.db.close)
@@ -100,6 +91,43 @@ class RandomDemoSelectionTests(unittest.TestCase):
         self.assertEqual({1, 2}, set(results))
         self.assertGreater(results.count(2), 25)
         self.assertLess(results.count(2), 75)
+
+    def test_multiple_usable_emails_do_not_multiply_candidates(self):
+        self.consumer(1, country=1, orders=1)
+        self.consumer(2, country=1, orders=1)
+        self.db.executemany(
+            "INSERT INTO Person.EmailAddress VALUES (1, ?, ?)",
+            [(email_id, f"extra{email_id}@example.invalid") for email_id in range(10, 110)],
+        )
+        results = [self.pick() for _ in range(100)]
+        self.assertGreater(results.count(2), 25)
+        self.assertLess(results.count(2), 75)
+
+    def test_duplicate_email_does_not_exclude_a_person_with_another_unique_email(self):
+        self.consumer(1, country=1, orders=1)
+        self.db.execute("INSERT INTO Person.EmailAddress VALUES (2, 2, '1@example.invalid')")
+        self.db.execute("INSERT INTO Person.EmailAddress VALUES (1, 3, 'unique@example.invalid')")
+        self.assertEqual(1, self.pick())
+
+    def test_larger_unindexed_population_does_not_repeat_scans_per_person(self):
+        for beid in range(1, 4001):
+            self.consumer(beid, country=1 if beid % 2 else 2, orders=4)
+
+        # Bound VM work, not wall time; the former correlated predicates exceed this budget.
+        steps = 0
+
+        def over_budget():
+            nonlocal steps
+            steps += 1
+            return steps > 2000
+
+        self.db.set_progress_handler(over_budget, 1000)
+        try:
+            selected = self.pick()
+        finally:
+            self.db.set_progress_handler(None, 0)
+        self.assertIsNotNone(selected)
+        self.assertEqual(1, selected % 2)
 
 
 if __name__ == "__main__":

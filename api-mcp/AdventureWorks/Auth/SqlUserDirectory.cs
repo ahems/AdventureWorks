@@ -80,42 +80,46 @@ public sealed class SqlUserDirectory : IUserDirectory
         var beid = await conn.QuerySingleOrDefaultAsync<int?>(
             new CommandDefinition(
                 """
+                WITH CanonicalCustomers AS (
+                    SELECT c.PersonID, MIN(c.CustomerID) AS CustomerID
+                    FROM Sales.Customer c
+                    WHERE c.PersonID IS NOT NULL
+                    GROUP BY c.PersonID
+                ),
+                UniqueEmailOwners AS (
+                    SELECT MIN(email.BusinessEntityID) AS BusinessEntityID
+                    FROM Person.EmailAddress email
+                    WHERE NULLIF(LTRIM(RTRIM(email.EmailAddress)), '') IS NOT NULL
+                    GROUP BY email.EmailAddress
+                    HAVING COUNT(*) = 1
+                ),
+                EligibleEmailOwners AS (
+                    SELECT DISTINCT BusinessEntityID
+                    FROM UniqueEmailOwners
+                ),
+                LocalePeople AS (
+                    SELECT DISTINCT bea.BusinessEntityID
+                    FROM Person.BusinessEntityAddress bea
+                    JOIN Person.Address a ON a.AddressID = bea.AddressID
+                    JOIN Person.StateProvince sp ON sp.StateProvinceID = a.StateProvinceID
+                    WHERE sp.CountryRegionCode = @CountryCode
+                ),
+                CustomersWithOrders AS (
+                    SELECT DISTINCT CustomerID
+                    FROM Sales.SalesOrderHeader
+                )
                 SELECT TOP (1) p.BusinessEntityID
                 FROM Person.Person p
-                CROSS APPLY (
-                    SELECT TOP (1) c.CustomerID
-                    FROM Sales.Customer c
-                    WHERE c.PersonID = p.BusinessEntityID
-                    ORDER BY c.CustomerID
-                ) customer
+                JOIN CanonicalCustomers customer ON customer.PersonID = p.BusinessEntityID
+                JOIN EligibleEmailOwners email ON email.BusinessEntityID = p.BusinessEntityID
+                LEFT JOIN HumanResources.Employee employee ON employee.BusinessEntityID = p.BusinessEntityID
+                LEFT JOIN LocalePeople locale ON locale.BusinessEntityID = p.BusinessEntityID
+                LEFT JOIN CustomersWithOrders orders ON orders.CustomerID = customer.CustomerID
                 WHERE p.PersonType = 'IN'
-                  AND NOT EXISTS (
-                    SELECT 1 FROM HumanResources.Employee employee
-                    WHERE employee.BusinessEntityID = p.BusinessEntityID
-                  )
-                  AND EXISTS (
-                    SELECT 1 FROM Person.EmailAddress email
-                    WHERE email.BusinessEntityID = p.BusinessEntityID
-                      AND NULLIF(LTRIM(RTRIM(email.EmailAddress)), '') IS NOT NULL
-                      AND NOT EXISTS (
-                        SELECT 1 FROM Person.EmailAddress otherEmail
-                        WHERE otherEmail.EmailAddress = email.EmailAddress
-                          AND (otherEmail.BusinessEntityID <> email.BusinessEntityID
-                            OR otherEmail.EmailAddressID <> email.EmailAddressID)
-                      )
-                  )
+                  AND employee.BusinessEntityID IS NULL
                 ORDER BY
-                    CASE WHEN EXISTS (
-                        SELECT 1 FROM Person.BusinessEntityAddress bea
-                        JOIN Person.Address a ON a.AddressID = bea.AddressID
-                        JOIN Person.StateProvince sp ON sp.StateProvinceID = a.StateProvinceID
-                        WHERE bea.BusinessEntityID = p.BusinessEntityID
-                          AND sp.CountryRegionCode = @CountryCode
-                    ) THEN 0 ELSE 1 END,
-                    CASE WHEN EXISTS (
-                        SELECT 1 FROM Sales.SalesOrderHeader orders
-                        WHERE orders.CustomerID = customer.CustomerID
-                    ) THEN 0 ELSE 1 END,
+                    CASE WHEN locale.BusinessEntityID IS NOT NULL THEN 0 ELSE 1 END,
+                    CASE WHEN orders.CustomerID IS NOT NULL THEN 0 ELSE 1 END,
                     NEWID()
                 """,
                 new { CountryCode = countryCode }, cancellationToken: ct));

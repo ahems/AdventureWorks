@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
-import { ArrowLeft, Loader2, Eye, EyeOff, Bike, Mail, X } from "lucide-react";
+import { ArrowLeft, Loader2, Eye, EyeOff, Bike, Mail, X, Dices, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
@@ -397,16 +397,30 @@ const AuthPage: React.FC = () => {
                 {isLogin ? t("auth.createOneHere") : t("auth.signInInstead")}
               </button>
               {isLogin && (
-                <button
-                  type="button"
-                  onClick={handleRandomLogin}
-                  disabled={isLoading || isRandomLogin}
-                  aria-busy={isRandomLogin}
-                  className="doodle-button w-full mt-4 py-2 flex items-center justify-center gap-2 disabled:opacity-50"
-                >
-                  {isRandomLogin && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
-                  {isRandomLogin ? t("auth.signingIn") : t("auth.randomSignIn")}
-                </button>
+                <>
+                  <div className="flex items-center gap-3 mt-5" aria-hidden="true">
+                    <span className="flex-1 border-t-2 border-dashed border-doodle-text/30" />
+                    <span className="font-doodle text-sm font-bold text-doodle-text/60">
+                      {t("auth.or")}
+                    </span>
+                    <span className="flex-1 border-t-2 border-dashed border-doodle-text/30" />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleRandomLogin}
+                    disabled={isLoading || isRandomLogin}
+                    aria-busy={isRandomLogin}
+                    className="doodle-button doodle-button-accent w-full mt-4 py-3 text-lg flex items-center justify-center gap-2 disabled:opacity-50"
+                  >
+                    {isRandomLogin ? (
+                      <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Dices className="w-5 h-5" aria-hidden="true" />
+                    )}
+                    {isRandomLogin ? t("auth.signingIn") : t("auth.randomSignIn")}
+                    {!isRandomLogin && <Sparkles className="w-4 h-4" aria-hidden="true" />}
+                  </button>
+                </>
               )}
             </div>
 

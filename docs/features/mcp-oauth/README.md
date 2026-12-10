@@ -248,6 +248,13 @@ Functions-token refresh, return navigation and logout. Failed token/profile
 completion clears partial session state. Deploy api-mcp before the storefront;
 no password seeding, schema migration or infrastructure change is needed.
 
+Candidate selection groups customer, email, country and order membership before
+joining people. Keep these joins set-based: per-person correlated scans can exceed
+the SQL command timeout on the seeded database even when readiness checks pass.
+`tests/scripts/test_random_demo_selection.py` covers fallback, duplicate membership
+and bounded work on a larger unindexed fixture; validate deployed sign-in latency
+as well, since SQLite fixtures do not establish Azure SQL execution performance.
+
 The hosted Inspector admits employee/manufacturing users only. Its OAuth gateway
 holds separate MCP/DAB resource tokens server-side and exposes only the two exact
 configured targets through an opaque cookie session. It does not launch the

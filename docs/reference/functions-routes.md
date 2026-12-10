@@ -72,7 +72,7 @@ Source files: `CheckoutFunctions.cs`, `OrderDetailFunctions.cs`, `StoreOrderFunc
 
 | Function | Trigger | Method and route / source | Tier | Scope | Web PubSub push | Notes |
 |---|---|---|---|---|---|---|
-| `PlaceCheckoutOrder` | HTTP | POST `/api/orders/checkout` | Consumer | `orders.write` | — | Ownership: customerId + businessEntityId (signed consumer); both addresses linked to the person. Server-priced; header and lines in one SQL transaction. `OrderPlacedSqlTrigger` sends the order events. |
+| `PlaceCheckoutOrder` | HTTP | POST `/api/orders/checkout` | Consumer | `orders.write` | — | Ownership: customerId + businessEntityId (signed consumer); both addresses linked to the person. Server-priced; header and lines in one SQL transaction. The `DatabaseChanges` CES trigger (`OrderPlacedProcessor`) sends the order events. |
 | `QuoteCheckout` | HTTP | POST `/api/orders/checkout/quote` | Consumer | `orders.read` | — | Same ownership checks; read-only server price and discount-code check |
 | `GetOwnedOrderDetails` | HTTP | GET `/api/orders/details` | Consumer | `orders.read` | — | Ownership: orderIds(owner CustomerID) |
 | `GetStores` | HTTP | GET `/api/stores` | Internal | `admin.read` | — | — |
