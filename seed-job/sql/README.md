@@ -24,7 +24,7 @@ This folder contains the SQL scripts and CSV data used to build the AdventureWor
 | `AdventureWorks.sql` | Active | Core schema for the AdventureWorks sample database |
 | `AdventureWorks-AI.sql` | Active | AI additions such as `VECTOR(1536)` embedding columns, search views and support tables |
 | `date-shift-procedures.sql` | Active | `dbo.uspFindDateHighWatermark` and `dbo.uspShiftDatesForward`: moves seed-era dates forward so recent activity looks like yesterday, then re-anchors pending purchase orders and in-process work and sales orders to near-future dates |
-| `change-event-streaming.sql` | Active | Azure SQL Change Event Streaming (preview): master key, managed-identity scoped credential and the `RealtimeNotifications` stream group that sends changes on 22 tables to the `sql-changes` Event Hub for real-time push |
+| `change-event-streaming.sql` | Active | Azure SQL Change Event Streaming (preview): master key, managed-identity scoped credential and the `RealtimeNotifications` stream group that sends changes on 23 tables to the `sql-changes` Event Hub for real-time push and new-order processing |
 | `guest-cart-sessions.sql` | Active | Guest-cart session schema |
 | `discount-codes.sql` | Active | Checkout discount codes (`Sales.DiscountCode`) validated by Functions |
 | `password-reset-tokens.sql` | Active | Storefront password-reset token hashes (`Person.PasswordResetToken`) |

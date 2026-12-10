@@ -66,10 +66,11 @@ export const chatWithAgent = async (
   try {
     const functionsToken = await getEshopAccessToken("functions");
     const claims = functionsToken ? decodeTokenClaims(functionsToken) : null;
+    // customer_id is 0 until a new consumer's first purchase; the server resolves identity itself.
     const customerId = Number(claims?.customer_id);
     if (
       !Number.isInteger(customerId) ||
-      customerId <= 0 ||
+      customerId < 0 ||
       !businessEntityId ||
       Number(claims?.business_entity_id) !== businessEntityId
     ) {
@@ -83,7 +84,7 @@ export const chatWithAgent = async (
     const request: AgentChatRequest = {
       message,
       conversationHistory,
-      customerId,
+      customerId: customerId > 0 ? customerId : undefined,
       userName,
       cultureId,
       threadId,

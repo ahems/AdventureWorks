@@ -9,7 +9,7 @@ namespace api_functions.Functions;
 
 /// <summary>
 /// Processes sales order status messages from the queue.
-/// The initial status-1 message is now enqueued server-side by <see cref="OrderPlacedSqlTrigger"/>.
+/// The initial status-1 message is enqueued server-side by <see cref="OrderPlacedProcessor"/> from SQL Change Event Streaming.
 /// </summary>
 public class ProcessSalesOrderStatus
 {

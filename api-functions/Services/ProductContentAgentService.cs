@@ -160,12 +160,20 @@ public class ProductContentAgentService
         {
             result = JsonSerializer.Deserialize<GenerateProductContentResponse>(cleaned,
                 new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
-                ?? new GenerateProductContentResponse();
+                ?? throw new InvalidOperationException("The product content agent returned an empty draft.");
         }
         catch (JsonException)
         {
-            result = new GenerateProductContentResponse();
+            throw new InvalidOperationException("The product content agent returned invalid JSON.");
         }
+
+        if (string.IsNullOrWhiteSpace(result.ProductName) ||
+            string.IsNullOrWhiteSpace(result.ProductDescription) ||
+            result.EstimatedWeightLb <= 0 ||
+            result.SuggestedStandardCost <= 0 ||
+            result.SuggestedListPrice <= 0 ||
+            result.SuggestedSizes is null || result.SuggestedColors is null || result.SuggestedStyles is null)
+            throw new InvalidOperationException("The product content agent returned an incomplete or invalid draft.");
 
         // Guard: list price must be >= standard cost
         if (result.SuggestedListPrice < result.SuggestedStandardCost && result.SuggestedStandardCost > 0)

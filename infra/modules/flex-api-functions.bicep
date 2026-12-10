@@ -99,16 +99,9 @@ resource functionApp 'Microsoft.Web/sites@2023-12-01' = {
       }
       scaleAndConcurrency: {
         maximumInstanceCount: 5
+        // No always-ready instances: order processing arrives through the DatabaseChanges
+        // Event Hubs trigger, which scales from zero, so idle cost (and SQL auto-pause) is preserved.
         instanceMemoryMB: 2048
-        alwaysReady: [
-          {
-            // Keep a dedicated instance for the SQL Change Tracking trigger.
-            // Without this, Flex Consumption scales it to zero and assigns a
-            // NoOpListener, causing new orders to be silently missed.
-            name: 'function:OrderPlacedSqlTrigger'
-            instanceCount: 1
-          }
-        ]
       }
       runtime: {
         name: 'dotnet-isolated'

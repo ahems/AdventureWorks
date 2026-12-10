@@ -27,7 +27,7 @@ in the `azd up` result.
 
 | Path | Purpose |
 |---|---|
-| `seed-database.ps1` | Entry point: schema, CSV loads, images, overlays, date shift, Change Tracking, Change Event Streaming, grants |
+| `seed-database.ps1` | Entry point: schema, CSV loads, images, overlays, date shift, Change Event Streaming, grants |
 | `RuntimeDatabaseAccess.psm1` | Creates the runtime identity's SQL user by SID, grants runtime access and runs `Initialize-ChangeEventStreaming` |
 | `ManufacturingOverlays.psm1` | Validated, transactional import of the approved manufacturing overlays |
 | `SeedDataFiles.psm1` | Resolves `<name>.csv` to `<name>.csv.gz`, decompresses gzip seed data, detects Git LFS pointers and provides the staged set-based upsert/update used for AI CSVs |
@@ -43,11 +43,9 @@ The job uses a dedicated **seed managed identity** (`av-seed-identity-*`), which
 makes the SQL server's Microsoft Entra administrator. It reaches SQL through the Container
 Apps private network; public SQL access is never needed. `RuntimeDatabaseAccess.psm1`
 creates the runtime identity's contained user (`CREATE USER ... WITH SID = ..., TYPE = E`)
-and grants `db_datareader`, `db_datawriter`, `EXECUTE`, `VIEW CHANGE TRACKING` on
-`Sales.SalesOrderHeader`, access to the manufacturing XML schema collection and
+and grants `db_datareader`, `db_datawriter`, `EXECUTE`, access to the manufacturing XML schema collection and
 object-level `VIEW DEFINITION` on tables with default or computed columns. The runtime
-identity never needs `db_owner` or `db_ddladmin`. The job also pre-creates the
-`az_func` lease tables for the `OrderPlacedSqlTrigger` listener.
+identity never needs `db_owner` or `db_ddladmin`.
 
 `Initialize-ChangeEventStreaming` runs
 [`sql/change-event-streaming.sql`](sql/change-event-streaming.sql) on every seed path (fresh,

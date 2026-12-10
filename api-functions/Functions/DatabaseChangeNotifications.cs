@@ -9,12 +9,19 @@ namespace api_functions.Functions;
 
 /// <summary>
 /// Turns Azure SQL Change Event Streaming (CES) CloudEvents from the sql-changes Event Hub into
-/// coalesced Web PubSub cache-invalidation signals. Row values never leave this function.
+/// coalesced Web PubSub cache-invalidation signals, and hands Sales.SalesOrderHeader inserts to
+/// <see cref="OrderPlacedProcessor"/> for post-checkout processing. Row values never reach a browser.
 /// </summary>
-public sealed class DatabaseChangeNotifications(WebPubSubService publisher, ILogger<DatabaseChangeNotifications> logger)
+public sealed class DatabaseChangeNotifications(
+    WebPubSubService publisher,
+    OrderPlacedProcessor orders,
+    ILogger<DatabaseChangeNotifications> logger)
 {
+    public const string OrderHeaderTable = "Sales.SalesOrderHeader";
+
     private static readonly Dictionary<string, string[]> Groups = new(StringComparer.Ordinal)
     {
+        ["Sales.SalesOrderHeader"] = ["orders"],
         ["Sales.ShoppingCartItem"] = ["orders"],
         ["Sales.SalesOrderDetail"] = ["orders"],
         ["Production.WorkOrder"] = ["manufacturing-ops"],
@@ -41,7 +48,10 @@ public sealed class DatabaseChangeNotifications(WebPubSubService publisher, ILog
 
     public static IReadOnlyCollection<string> StreamedTables => Groups.Keys;
 
+    // A failed order step rethrows so the whole batch is retried; the order ledger makes the
+    // retry resume each order where it stopped, and duplicate invalidations are harmless.
     [Function("DatabaseChanges")]
+    [ExponentialBackoffRetry(5, "00:00:05", "00:02:00")]
     public async Task Run(
         [EventHubTrigger("%SQL_CHANGES_EVENT_HUB%", Connection = "EventHubConnection", ConsumerGroup = "%SQL_CHANGES_CONSUMER_GROUP%", IsBatched = true)]
         EventData[] events)
@@ -49,10 +59,12 @@ public sealed class DatabaseChangeNotifications(WebPubSubService publisher, ILog
         using var attempt = BackgroundWorkTelemetry.Begin("sql-notifications");
         attempt.Tag("causal.boundary", "sql-change-event-streaming");
         var changes = new List<SqlChangeEvent>(events.Length);
+        var placedOrders = new List<OrderPlacedChange>();
         foreach (var message in events)
         {
             BackgroundWorkTelemetry.RecordNotificationAge(message.EnqueuedTime.UtcDateTime);
-            var change = SqlChangeEventParser.Parse(message.EventBody.ToString(), message.Properties);
+            var body = message.EventBody.ToString();
+            var change = SqlChangeEventParser.Parse(body, message.Properties);
             if (change is null) continue;
             if (!Groups.ContainsKey(change.Entity))
             {
@@ -60,6 +72,11 @@ public sealed class DatabaseChangeNotifications(WebPubSubService publisher, ILog
                 continue;
             }
             changes.Add(change);
+            if (change is { Entity: OrderHeaderTable, ChangeType: "Insert" })
+            {
+                if (SqlChangeEventParser.ParseOrderPlacement(body) is { } order) placedOrders.Add(order);
+                else logger.LogError("Sales.SalesOrderHeader insert event has no SalesOrderID primary key; order not processed.");
+            }
         }
         BackgroundWorkTelemetry.RecordNotificationBatch(changes.Count);
         foreach (var entity in changes.GroupBy(change => change.Entity))
@@ -75,6 +92,28 @@ public sealed class DatabaseChangeNotifications(WebPubSubService publisher, ILog
         }
         // This means coalescing accepted the call, not delivery to a browser.
         attempt.Tag("publish.stage", "coalescing-call");
+
+        var failures = new List<Exception>();
+        foreach (var order in placedOrders.GroupBy(o => o.SalesOrderId)
+                     .Select(g => g.FirstOrDefault(o => o.CustomerId is not null && o.OnlineOrderFlag is not null) ?? g.First()))
+        {
+            try
+            {
+                await orders.ProcessAsync(order);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Post-checkout processing failed for SalesOrderID={SalesOrderId}; the batch will be retried.",
+                    order.SalesOrderId);
+                failures.Add(ex);
+            }
+        }
+        attempt.Tag("orders.placed", placedOrders.Count);
+        if (failures.Count > 0)
+        {
+            attempt.SetOutcome("partial");
+            throw new AggregateException("One or more placed orders could not be processed.", failures);
+        }
         attempt.Complete();
     }
 }
@@ -82,9 +121,11 @@ public sealed class DatabaseChangeNotifications(WebPubSubService publisher, ILog
 public sealed record SqlChangeEvent(string Entity, string ChangeType);
 
 /// <summary>
-/// Parses the CES CloudEvent envelope (type com.microsoft.SQL.CES.DML.V1). Only the table and
-/// operation are read; later segments of split messages are ignored because the first segment
-/// already identifies the change, and its truncated data falls back to a header scan.
+/// Parses the CES CloudEvent envelope (type com.microsoft.SQL.CES.DML.V1). <see cref="Parse"/> reads
+/// only the table and operation; <see cref="ParseOrderPlacement"/> also reads the order key and the
+/// fields post-checkout processing needs. The live service numbers the first segment as 1, while documented
+/// examples also use 0. Both are accepted; later segments are ignored. Truncated first
+/// segments fall back to a header scan.
 /// </summary>
 public static partial class SqlChangeEventParser
 {
@@ -105,7 +146,7 @@ public static partial class SqlChangeEventParser
         catch (JsonException)
         {
         }
-        if (segment > 0) return null;
+        if (segment > 1) return null;
         operation ??= ReadProperty(properties, "operation");
         if (operation is null && OperationPattern().Match(body) is { Success: true } op) operation = op.Groups[1].Value;
         if (schema is null || table is null)
@@ -123,6 +164,77 @@ public static partial class SqlChangeEventParser
         return changeType is null || string.IsNullOrEmpty(schema) || string.IsNullOrEmpty(table)
             ? null
             : new SqlChangeEvent($"{schema}.{table}", changeType);
+    }
+
+    /// <summary>
+    /// Reads a Sales.SalesOrderHeader insert. SalesOrderID comes from <c>eventsource.pkkey</c> (or a
+    /// header scan of a truncated segment); CustomerID and OnlineOrderFlag come from
+    /// <c>eventrow.current</c> when present and are otherwise left null for a SQL lookup.
+    /// </summary>
+    public static OrderPlacedChange? ParseOrderPlacement(string body)
+    {
+        int? salesOrderId = null, customerId = null;
+        bool? onlineOrderFlag = null;
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            if (document.RootElement.TryGetProperty("data", out var data))
+            {
+                using var nested = data.ValueKind == JsonValueKind.String ? JsonDocument.Parse(data.GetString()!) : null;
+                var payload = nested?.RootElement ?? data;
+                if (payload.ValueKind == JsonValueKind.Object)
+                {
+                    if (payload.TryGetProperty("eventsource", out var source) && source.ValueKind == JsonValueKind.Object &&
+                        source.TryGetProperty("pkkey", out var keys) && keys.ValueKind == JsonValueKind.Array)
+                        foreach (var key in keys.EnumerateArray())
+                            if (string.Equals(ReadString(key, "columnname"), "SalesOrderID", StringComparison.OrdinalIgnoreCase))
+                                salesOrderId = ReadInt(key, "value");
+                    if (payload.TryGetProperty("eventrow", out var row) && row.ValueKind == JsonValueKind.Object &&
+                        row.TryGetProperty("current", out var current))
+                    {
+                        using var currentDocument = current.ValueKind == JsonValueKind.String ? JsonDocument.Parse(current.GetString()!) : null;
+                        var values = currentDocument?.RootElement ?? current;
+                        salesOrderId ??= ReadInt(values, "SalesOrderID");
+                        customerId = ReadInt(values, "CustomerID");
+                        onlineOrderFlag = ReadBool(values, "OnlineOrderFlag");
+                    }
+                }
+            }
+        }
+        catch (JsonException)
+        {
+        }
+        if (salesOrderId is null && OrderKeyPattern().Match(body.Replace("\\\"", "\"")) is { Success: true } match)
+            salesOrderId = int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        return salesOrderId is > 0 ? new OrderPlacedChange(salesOrderId.Value, customerId, onlineOrderFlag) : null;
+    }
+
+    private static int? ReadInt(JsonElement element, string name)
+    {
+        if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty(name, out var value)) return null;
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number)) return number;
+        return value.ValueKind == JsonValueKind.String &&
+            int.TryParse(value.GetString(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var parsed)
+            ? parsed
+            : null;
+    }
+
+    private static bool? ReadBool(JsonElement element, string name)
+    {
+        if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty(name, out var value)) return null;
+        return value.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            JsonValueKind.Number => value.GetInt32() != 0,
+            JsonValueKind.String => value.GetString()?.Trim().ToLowerInvariant() switch
+            {
+                "1" or "true" => true,
+                "0" or "false" => false,
+                _ => null
+            },
+            _ => null
+        };
     }
 
     private static (string?, string?) ReadSource(JsonElement data)
@@ -157,6 +269,9 @@ public static partial class SqlChangeEventParser
 
     [GeneratedRegex("\"schema\"\\s*:\\s*\"([A-Za-z0-9_]+)\"\\s*,\\s*\"tbl\"\\s*:\\s*\"([A-Za-z0-9_]+)\"")]
     private static partial Regex SourcePattern();
+
+    [GeneratedRegex("\"columnname\"\\s*:\\s*\"SalesOrderID\"\\s*,\\s*\"value\"\\s*:\\s*\"?([0-9]+)")]
+    private static partial Regex OrderKeyPattern();
 
     [GeneratedRegex("\"operation\"\\s*:\\s*\"([A-Za-z]+)\"")]
     private static partial Regex OperationPattern();

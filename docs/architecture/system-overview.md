@@ -115,8 +115,8 @@ Key points:
   and Functions for business logic; both validate a token issued by api-mcp.
 - **api-mcp is both the identity provider and an API.** It signs user tokens for three
   audiences (MCP, DAB, Functions) and serves the MCP tools used by agents.
-- **Functions is the integration hub.** It owns queues, timers, the order SQL trigger and the
-  Change Event Streaming Event Hubs trigger, calls
+- **Functions is the integration hub.** It owns queues, timers and the Change Event Streaming
+  Event Hubs trigger (which also starts new-order processing), calls
   Foundry, sends email and publishes Web PubSub events.
 - **Agents act as the user.** Functions forwards the user's MCP-audience token so every
   tool call is authorized as the signed-in person.
@@ -195,7 +195,7 @@ Network details are in [networking](networking.md); every resource and its SKU i
 
 | Workload | Size | Replicas / instances | Port |
 | -------- | ---- | -------------------- | ---- |
-| Functions (Flex Consumption FC1, .NET 10 isolated) | 2048 MB instance memory | Up to 5 instances; 1 always-ready (`OrderPlacedSqlTrigger`) | HTTPS |
+| Functions (Flex Consumption FC1, .NET 10 isolated) | 2048 MB instance memory | Up to 5 instances; no always-ready instances (scales to zero) | HTTPS |
 | DAB (`api`) | 2 vCPU / 4 GiB | 0–3 | 80 |
 | api-mcp | 1 vCPU / 2 GiB | 0–1 | 8080 |
 | Admin portal | 0.25 vCPU / 0.5 GiB | 0–3 | 80 |
@@ -218,7 +218,7 @@ is an application user; app users are covered in [identity and authentication](i
 
 | Identity | Used by | Grants |
 | -------- | ------- | ------ |
-| Runtime UAMI (`av-identity-*`) | DAB, Functions, api-mcp, admin, manufacturing and inspector apps, Static Web App | SQL runtime user (reader, writer, execute, change tracking), Storage data roles, Event Hubs Data Sender and Receiver on `sql-changes` (also the SQL server's identity for Change Event Streaming), Web PubSub Service Owner, Communication Services, Foundry, Key Vault Secrets User, ACR pull |
+| Runtime UAMI (`av-identity-*`) | DAB, Functions, api-mcp, admin, manufacturing and inspector apps, Static Web App | SQL runtime user (reader, writer, execute), Storage data roles, Event Hubs Data Sender and Receiver on `sql-changes` (also the SQL server's identity for Change Event Streaming), Web PubSub Service Owner, Communication Services, Foundry, Key Vault Secrets User, ACR pull |
 | Seed UAMI (`av-seed-identity-*`) | Seed job | Microsoft Entra admin of the SQL server, ACR pull |
 
 The seed job connects as the SQL admin, creates the schema and grants the runtime

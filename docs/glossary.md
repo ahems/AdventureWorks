@@ -26,7 +26,7 @@ pages that cover each area in depth.
 | Term | Definition |
 | --- | --- |
 | **Flex Consumption** | The Azure Functions hosting plan used by `api-functions`: per-function scaling, VNet integration and optional always-ready instances. See [Azure Functions](services/functions.md). |
-| **Always-ready instance** | A Flex Consumption instance kept running for a specific function group. The demo keeps one, for the `OrderPlacedSqlTrigger` order listener. |
+| **Always-ready instance** | A Flex Consumption instance kept running for a specific function group. The demo configures none, so every function can scale to zero. |
 | **Durable Functions / `push-v1`** | Durable Functions run long utility workflows (for example language-file translation). `push-v1` is the orchestration version new instances start with; the worker uses `CurrentOrOlder` matching so older histories still replay. |
 | **Change Event Streaming (CES)** | An Azure SQL preview feature that reads committed inserts, updates and deletes from the transaction log and sends them as CloudEvents to Azure Event Hubs. The seed job streams 22 tables to the `sql-changes` hub, so changes made directly through DAB still produce real-time events. See [Real-time eventing](architecture/realtime-eventing.md#3-sql-changes-through-change-event-streaming). |
 | **DatabaseChanges** | The single Event Hubs-trigger function that reads Change Event Streaming events from the `sql-changes` hub, maps each changed table to Web PubSub groups and publishes a `database-changed` event. |

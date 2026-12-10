@@ -21,7 +21,7 @@ This page covers how the agent runs. For what it does from a user's point of vie
 ```mermaid
 sequenceDiagram
     participant SQL as "Azure SQL"
-    participant T as "OrderPlacedSqlTrigger"
+    participant T as "DatabaseChanges (order CES)"
     participant Q as "manufacturing-agent-queue"
     participant F as "ManufacturingAgentQueue_QueueTrigger"
     participant A as "Hosted Manufacturing agent"

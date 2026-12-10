@@ -101,7 +101,7 @@ To skip discovery, set every model value yourself before running `azd up`.
 3. In the background, runs `git lfs pull`, builds `seed-job:latest` with `az acr build`, and updates the job with `SEED_SKIP_EXISTING=true`.
 4. Checks Aspire Dashboard permissions. Problems produce a warning only.
 5. Opens a temporary Key Vault IP rule and grants Certificates Officer, then creates the `mcp-signing` certificate if it is missing.
-6. Runs a legacy-only SQL step. It applies only when the SQL server still has public access: it adds a client firewall rule, runs `assign-database-roles.sql` and enables Change Tracking. Private-only servers skip this step. On current deployments, runtime SQL grants are created by the seed job instead.
+6. Runs a legacy-only SQL step. It applies only when the SQL server still has public access: it adds a client firewall rule, and runs `assign-database-roles.sql`. Private-only servers skip this step. On current deployments, runtime SQL grants are created by the seed job instead.
 7. Starts the seed job asynchronously with `seed-job-execution.sh`.
 8. Grants Foundry project roles, then waits for propagation.
 9. Creates or updates the prompt agents with `create-foundry-agents.sh`, refreshes the environment and stores `FOUNDRY_AGENT_CONFIG_HASH`.

@@ -324,9 +324,9 @@ publisher with one exactly cleaned test fixture.
 
 ### Background work
 
-Queue, timer, SQL and Durable triggers are not public HTTP bearer-token endpoints,
+Queue, timer, Event Hubs and Durable triggers are not public HTTP bearer-token endpoints,
 but remain in the identity and dependency inventory. Verify identity-based host
-storage, SQL trigger permissions, callback authorization, management URLs and job
+storage, Event Hubs receiver permissions, callback authorization, management URLs and job
 identity. The absence of an HTTP route is not proof of authorization. The
 [ownership closure](#ownership-handler-two-owner-closure) requires queue workers
 never to resume a user conversation.

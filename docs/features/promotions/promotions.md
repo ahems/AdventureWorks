@@ -46,7 +46,7 @@ flowchart TD
   Fn -->|"Data + request (no tool calls)"| Agent["Promotion agent (Foundry)"]
   Agent -->|"Suggestion"| Admin
   Admin -->|"DAB create/update"| SQL[("Sales.SpecialOffer + SpecialOfferProduct")]
-  Order["New order (OrderPlacedSqlTrigger)"] --> Count{"Counter reached threshold?"}
+  Order["New order (DatabaseChanges via SQL CES)"] --> Count{"Counter reached threshold?"}
   Count -- "Yes" --> Q["Queue auto-promotion-queue"]
   Q --> Auto["AutoPromotionQueueTrigger"]
   Auto --> Agent2["Promotion agent"]
@@ -62,7 +62,7 @@ flowchart TD
 
 ### Auto-promotions
 
-1. `OrderPlacedSqlTrigger` counts consumer (online) and store orders.
+1. `OrderPlacedProcessor`, started by the `DatabaseChanges` trigger for each new order streamed by SQL Change Event Streaming, counts consumer (online) and store orders once per order.
 2. When a counter reaches its threshold, a job goes on `auto-promotion-queue`.
 3. `AutoPromotionQueueTrigger` asks the promotion agent for a promotion across all products:
    - Consumer orders alternate between **Promotional Discount** and **Clearance** (offer category Customer).

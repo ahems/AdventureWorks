@@ -1,6 +1,8 @@
 -- Azure SQL Change Event Streaming (preview): stream committed DML on the realtime-notification
 -- tables to Event Hubs, where the Functions DatabaseChanges trigger turns them into Web PubSub
--- cache-invalidation signals. Idempotent; must run outside an explicit transaction.
+-- cache-invalidation signals and runs post-checkout processing for Sales.SalesOrderHeader inserts.
+-- CES streams only changes made after a table is enabled, so seeded orders are never processed.
+-- Idempotent; must run outside an explicit transaction.
 -- Parameters: @destinationLocation = N'<namespace>.servicebus.windows.net:9093/<hub>'.
 SET NOCOUNT ON;
 
@@ -28,7 +30,7 @@ IF NOT EXISTS (SELECT 1 FROM sys.databases WHERE database_id = DB_ID() AND is_ev
 
 DECLARE @tables TABLE (name nvarchar(256) NOT NULL PRIMARY KEY);
 INSERT INTO @tables VALUES
-    ('Sales.ShoppingCartItem'), ('Sales.SalesOrderDetail'),
+    ('Sales.SalesOrderHeader'), ('Sales.ShoppingCartItem'), ('Sales.SalesOrderDetail'),
     ('Production.WorkOrder'), ('Production.WorkOrderRouting'), ('Production.ProductInventory'),
     ('Production.Location'), ('Production.BillOfMaterials'), ('Production.Product'),
     ('Production.ProductCostHistory'), ('Production.ProductListPriceHistory'), ('Production.ProductModel'),

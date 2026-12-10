@@ -16,7 +16,7 @@ This page lists every function in the `api-functions` Flex Consumption app: what
 
 **How this page was derived.** The rows were generated from the current source tree, not written by hand:
 
-- Function names, triggers, HTTP methods, routes, queue names, timer schedules, SQL tables and Event Hubs come from the `[Function]`, `[HttpTrigger]`, `[QueueTrigger]`, `[TimerTrigger]`, `[SqlTrigger]`, `[EventHubTrigger]`, `[OrchestrationTrigger]` and `[ActivityTrigger]` attributes in `api-functions/Functions/*.cs` (queue-name constants resolved to their values).
+- Function names, triggers, HTTP methods, routes, queue names, timer schedules, SQL tables and Event Hubs come from the `[Function]`, `[HttpTrigger]`, `[QueueTrigger]`, `[TimerTrigger]`, `[EventHubTrigger]`, `[OrchestrationTrigger]` and `[ActivityTrigger]` attributes in `api-functions/Functions/*.cs` (queue-name constants resolved to their values).
 - Tier, scope and ownership notes come from `api-functions/Auth/FunctionAuthorizationRegistry.cs`.
 - The **Web PubSub push** and **Notes** columns were checked by hand against the `WebPubSubService.SendToGroupAsync` / `SendCoalescedAsync` call sites and `NotifyingTableClient` users in `api-functions/Services/`.
 - The result was cross-checked against the per-route authorization matrix in [ROUTE_SCOPE_MATRIX.md](../features/functions-oauth/ROUTE_SCOPE_MATRIX.md).
@@ -32,9 +32,8 @@ If you add, rename or re-route a function, update this page and the route matrix
 | Queue | 16 |
 | Timer | 6 |
 | Durable orchestrator | 2 |
-| SQL trigger | 1 |
 | Event Hubs trigger | 1 |
-| **Total** | **239** |
+| **Total** | **238** |
 
 | HTTP authorization tier | Count | Meaning |
 |---|---|---|
@@ -89,11 +88,10 @@ Source files: `CheckoutFunctions.cs`, `OrderDetailFunctions.cs`, `StoreOrderFunc
 
 ### Order pipeline, status processing and delivery
 
-Source files: `OrderPlacedSqlTrigger.cs`, `ProcessSalesOrderStatus.cs`, `OrderStatusFunctions.cs`, `OrderPipelineControlFunction.cs`, `OrderDeliveryTimerFunction.cs`, `OrderCancelFunctions.cs`. 12 functions.
+Source files: `ProcessSalesOrderStatus.cs`, `OrderStatusFunctions.cs`, `OrderPipelineControlFunction.cs`, `OrderDeliveryTimerFunction.cs`, `OrderCancelFunctions.cs`. 11 functions. New orders are started by `DatabaseChanges` (below) through `OrderPlacedProcessor`.
 
 | Function | Trigger | Method and route / source | Tier | Scope | Web PubSub push | Notes |
 |---|---|---|---|---|---|---|
-| `OrderPlacedSqlTrigger` | SQL trigger | `[Sales].[SalesOrderHeader]` | — | — | orders:database-changed; orders:order-placed; manufacturing-agent:run-created*; manufacturing-agent:state-changed (run table)*; promotions:state-changed (counter) | — |
 | `ProcessSalesOrderStatus_QueueTrigger` | Queue | `sales-order-status` | — | — | orders:order-status-changed; finance:transaction (bank credit on ship) | — |
 | `BeginProcessingOrder` | HTTP | POST `/api/orders/begin-processing-order` | Internal | `orders.write` | — | — |
 | `ShipOrder` | HTTP | POST `/api/orders/{salesOrderId:int}/ship` | Internal | `orders.write` | — | — |
@@ -449,6 +447,6 @@ Source files: `HealthCheckFunction.cs`, `OpenApiFunction.cs`, `SitemapFunction.c
 | `GetSitemap` | HTTP | GET `/api/sitemap.xml` | Public | — | — | — |
 | `SeedJobStatus` | HTTP | GET `/api/seed/status` | Public | — | — | — |
 | `NegotiateWebPubSub` | HTTP | GET `/api/webpubsub/negotiate` | Authenticated | `realtime.connect` | — | — |
-| `DatabaseChanges` | Event Hubs | `%SQL_CHANGES_EVENT_HUB%` (`sql-changes`), consumer group `functions` | — | — | mapped groups:database-changed (coalesced per entity) | Azure SQL Change Event Streaming CloudEvents; reads table and operation only |
+| `DatabaseChanges` | Event Hubs | `%SQL_CHANGES_EVENT_HUB%` (`sql-changes`), consumer group `functions` | — | — | mapped groups:database-changed (coalesced per entity); for `SalesOrderHeader` inserts: orders:order-placed; manufacturing-agent:run-created*; manufacturing-agent:state-changed (run table)*; promotions:state-changed (counter) | Azure SQL Change Event Streaming CloudEvents; reads table and operation, plus order key columns for header inserts; idempotent order steps via `awOrderPlacements`; exponential-backoff retry (5) |
 | `RegisterUtilityLifecycle` | Durable activity | — | — | — | utilities:utility-status-changed | — |
 | `ObserveUtilityLifecycle` | Queue | `utility-status-queue` | — | — | utilities:utility-status-changed | — |

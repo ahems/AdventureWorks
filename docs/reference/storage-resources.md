@@ -38,21 +38,21 @@ Each queue also has a `<name>-poison` queue. Queue triggers use the `host.json` 
 
 | Queue | Purpose | Producers | Consumer function |
 |---|---|---|---|
-| `order-receipt-generation` | Generate PDF receipts for orders | `OrderPlacedSqlTrigger`, `GenerateOrderReceipts_HttpStart`, `GenerateMissingReceipts` | `GenerateOrderReceipts_QueueTrigger` |
+| `order-receipt-generation` | Generate PDF receipts for orders | `OrderPlacedProcessor` (new orders via `DatabaseChanges`), `GenerateOrderReceipts_HttpStart`, `GenerateMissingReceipts` | `GenerateOrderReceipts_QueueTrigger` |
 | `order-email-generation` | Send order confirmation emails with the receipt attached | Receipt generation | `SendOrderEmail_QueueTrigger` |
 | `ai-job-image-queue` | Serial queue for AI image generation | `GenerateProductImages` | `AIJobProcessor_Image_QueueTrigger` |
 | `ai-job-chat-queue` | Serial queue for chat-model jobs: translations, review and order generation | `GenerateProductReviewsUsingAI`, `TranslateProductDescriptions`, `GenerateOrdersBulk`, `GenerateReviewsWithReplies` | `AIJobProcessor_Chat_QueueTrigger` |
 | `ai-job-embeddings-queue` | Serial queue for product and review embeddings | `GenerateProductEmbeddings`, `GenerateProductReviewEmbeddings` | `AIJobProcessor_Embeddings_QueueTrigger` |
 | `product-thumbnail-generation` | Generate thumbnails from large product images | `GenerateProductImages` | `GenerateProductThumbnails_QueueTrigger` |
-| `sales-order-status` | Advance sales order status | `OrderPlacedSqlTrigger`, order pipeline and order status routes, `WarehouseService`, the consumer itself (re-queue) | `ProcessSalesOrderStatus_QueueTrigger` |
+| `sales-order-status` | Advance sales order status | `OrderPlacedProcessor` (new orders via `DatabaseChanges`), order pipeline and order status routes, `WarehouseService`, the consumer itself (re-queue) | `ProcessSalesOrderStatus_QueueTrigger` |
 | `production-wo-queue` | Drive the manufacturing simulation, one message per work-order routing phase | Manufacturing control and simulator routes, the consumer itself (re-queue) | `WorkOrderOperationProcessor` |
 | `supply-chain-orders-queue` | Drive purchase order state transitions and vendor restocks | `SupplyChainService`, supply-chain routes, the consumer itself | `PurchaseOrderProcessor` |
 | `simulation-order-queue` | Shopping simulator: one message per simulated customer order | `ShoppingSimulator_Timer` (through `ShoppingSimulatorService`), the consumer itself | `SimulationOrder_QueueTrigger` |
 | `warehouse-ops-queue` | Drive the warehouse simulation (store, retrieve, receive phases) | `WarehouseService` | `WarehouseOperationProcessor` |
 | `review-moderation-queue` | Background AI review moderation | `ReviewModeration_StartAnalyzeApproveAll` | `ReviewModeration_QueueTrigger` |
 | `verified-reviews-queue` | Verified-review generation, one message per product | `StartBatchVerifiedReviews` | `VerifiedReviews_QueueTrigger` |
-| `manufacturing-agent-queue` | Manufacturing AI agent runs triggered by new sales orders | `OrderPlacedSqlTrigger`, `ManufacturingAgentRunService`, the consumer itself (retry) | `ManufacturingAgentQueue_QueueTrigger` |
-| `auto-promotion-queue` | Automatic AI promotions triggered by order-volume thresholds | `OrderPlacedSqlTrigger` | `AutoPromotion_QueueTrigger` |
+| `manufacturing-agent-queue` | Manufacturing AI agent runs triggered by new sales orders | `OrderPlacedProcessor` (new orders via `DatabaseChanges`), `ManufacturingAgentRunService`, the consumer itself (retry) | `ManufacturingAgentQueue_QueueTrigger` |
+| `auto-promotion-queue` | Automatic AI promotions triggered by order-volume thresholds | `OrderPlacedProcessor` (new orders via `DatabaseChanges`) | `AutoPromotion_QueueTrigger` |
 | `utility-status-queue` | Observe Durable utility jobs until they finish | `RegisterUtilityLifecycle`, the consumer itself (3-second re-queue) | `ObserveUtilityLifecycle` |
 
 ## Tables
@@ -71,11 +71,12 @@ Each queue also has a `<name>-poison` queue. Queue triggers use the `host.json` 
 | `awManufacturingProposals` | `ManufacturingProposalService` | Agent proposals awaiting human approval | `manufacturing-agent` |
 | `verifiedReviewsJob` | `ReviewService` | Verified-review generation job state | — (explicit `reviews` events) |
 | `reviewModerationJob` | `ReviewService` | Review moderation job state | — (explicit `reviews` events) |
-| `awAutoPromotionConfig` | `AutoPromotionConfigService`; counter updated by `OrderPlacedSqlTrigger` | Auto-promotion settings and order counter | `promotions` |
+| `awAutoPromotionConfig` | `AutoPromotionConfigService`; counter updated by `OrderPlacedProcessor` (new orders via `DatabaseChanges`) | Auto-promotion settings and order counter | `promotions` |
+| `awOrderPlacements` | `TableOrderPlacementLedger` (`OrderPlacedProcessor`) | Per-order ledger of completed post-checkout steps, so redelivered Change Event Streaming events never repeat a step | — |
 | `aiRateLimits` | `AiRateLimitService` | Per-client (HMAC-hashed IP) window counters and global daily budgets for the anonymous storefront AI routes | — |
 | `awMcpTasks` | api-mcp `AzureTableMcpTaskStore` | MCP Tasks state for long-running tool calls | — |
 
-The first 14 tables are the Functions application tables checked at startup. `awMcpTasks` belongs to api-mcp and is checked by its `/ready` endpoint instead.
+The first 15 tables are the Functions application tables checked at startup. `awMcpTasks` belongs to api-mcp and is checked by its `/ready` endpoint instead.
 
 ## Blob containers
 

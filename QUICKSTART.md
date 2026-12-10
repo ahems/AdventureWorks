@@ -179,9 +179,9 @@ Next steps:
   user-run operation that permanently deletes the current environment and its data; the exact command
   is in [.github/copilot-instructions.md](.github/copilot-instructions.md#azure-environment-policy-demopoc-only).
   AI coding agents must not run it.
-- **Idle cost:** resources are not shut down automatically. One always-ready Functions instance runs
-  the `OrderPlacedSqlTrigger` order listener, which can also keep the serverless database (60-minute
-  auto-pause) from pausing, and the Event Hubs Standard namespace has a fixed hourly cost. Remove everything when finished:
+- **Idle cost:** resources are not shut down automatically. Functions scales to zero and the
+  serverless database auto-pauses after 60 idle minutes, but other resources, such as the Event
+  Hubs Standard namespace, have a fixed hourly cost. Remove everything when finished:
 
   ```bash
   azd down --no-prompt

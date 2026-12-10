@@ -516,6 +516,21 @@ public class OrderService
     }
 
     /// <summary>
+    /// Reads the order fields post-checkout processing needs when a Change Event Streaming event
+    /// did not carry them (for example a split or truncated message). Returns null when the order is gone.
+    /// </summary>
+    public async Task<(int CustomerId, bool OnlineOrderFlag)?> GetOrderPlacementInfoAsync(int salesOrderId)
+    {
+        using var connection = await GetConnectionAsync();
+        const string sql = @"
+            SELECT CustomerID AS CustomerId, OnlineOrderFlag
+            FROM Sales.SalesOrderHeader
+            WHERE SalesOrderID = @SalesOrderId";
+        var row = await connection.QueryFirstOrDefaultAsync<(int CustomerId, bool OnlineOrderFlag)>(sql, new { SalesOrderId = salesOrderId });
+        return row.CustomerId != 0 ? row : null;
+    }
+
+    /// <summary>
     /// Returns financial breakdown and currency details for a shipped sales order to use when
     /// recording the bank credit.  The bank should only receive net profit, so:
     /// <list type="bullet">

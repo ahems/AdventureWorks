@@ -414,7 +414,7 @@ const OrderConfirmationPage: React.FC = () => {
         localStorage.removeItem("checkout_email_id");
 
         // Post-order processing (receipt generation, status pipeline, and manufacturing agent)
-        // is now handled server-side by OrderPlacedSqlTrigger via SQL Change Tracking.
+        // is handled server-side by the Functions DatabaseChanges trigger via SQL Change Event Streaming.
       } catch (error) {
         trackError("Error fetching order", error, {
           page: "OrderConfirmationPage",

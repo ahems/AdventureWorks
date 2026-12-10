@@ -166,7 +166,9 @@ start_seed_job seed-job test-rg
         self.assertIn("resource seedAcrPull", seed_job)
         self.assertIn("module database 'modules/database.bicep'", main)
         self.assertIn("module containerAppSeedJob 'modules/aca-seed-job.bicep'", main)
-        self.assertIn('ALTER DATABASE [$sqlDatabaseName] SET CHANGE_TRACKING', seed)
+        # New orders reach the Functions app through CES; Change Tracking is no longer enabled.
+        self.assertNotIn('CHANGE_TRACKING', seed)
+        self.assertIn("('Sales.SalesOrderHeader')", (ROOT / "seed-job/sql/change-event-streaming.sql").read_text())
         self.assertLess(seed.index("Initialize-RuntimeDatabaseAccess"), seed.index("Dropping ALL user objects"))
 
     def test_email_addresses_are_unique_for_sign_in(self):

@@ -28,7 +28,7 @@ flowchart LR
   subgraph sql["Azure SQL database"]
     biz[("AdventureWorks schemas<br/>Person · Sales · Production<br/>Purchasing · HumanResources")]
     ai[("AI columns + views<br/>VECTOR(1536)")]
-    evt[("Eventing<br/>Change Event Streaming · az_func leases")]
+    evt[("Eventing<br/>Change Event Streaming")]
   end
 
   evh[["Event Hubs<br/>sql-changes"]]
@@ -95,7 +95,6 @@ erDiagram
 | `Purchasing` | Vendors and purchase orders | `Vendor`, `ProductVendor`, `PurchaseOrderHeader` |
 | `HumanResources` | Employees and departments (used for staff roles) | `Employee`, `EmployeeDepartmentHistory`, `vEmployee` |
 | `dbo` | Utility procedures | `uspFindDateHighWatermark`, `uspShiftDatesForward` |
-| `az_func` | Azure Functions SQL trigger leases | `GlobalState`, `Notifications_SalesOrderHeader` |
 
 Most tables are exposed through DAB as 69 entities (66 tables + 3 views); see the
 [DAB entity reference](../reference/dab-entities.md). `Person.Address` is not, because its
@@ -119,9 +118,7 @@ See [AI architecture](ai-architecture.md#embeddings-and-vector-search).
 
 | Object | Used by |
 | ------ | ------- |
-| Change Event Streaming group `RealtimeNotifications` (22 tables) and scoped credential `SqlChangesEventHubCredential` | Streams committed DML to the `sql-changes` Event Hub for the `DatabaseChanges` Event Hubs trigger |
-| Change Tracking on `Sales.SalesOrderHeader` (2-day retention) | `OrderPlacedSqlTrigger` |
-| `az_func.*` lease tables | Functions SQL trigger extension |
+| Change Event Streaming group `RealtimeNotifications` (23 tables, including `Sales.SalesOrderHeader`) and scoped credential `SqlChangesEventHubCredential` | Streams committed DML to the `sql-changes` Event Hub for the `DatabaseChanges` Event Hubs trigger, which also starts post-checkout processing for new orders |
 
 How these produce live updates is in [real-time eventing](realtime-eventing.md).
 
@@ -132,13 +129,14 @@ holds the `sql-changes` hub (2 partitions, 1-day retention) and the `functions` 
 group. Local (SAS) authentication is disabled; the runtime identity sends (as the SQL
 server's identity) and receives with Event Hubs data roles scoped to the hub. The namespace
 uses its public endpoint because Change Event Streaming requires it. Events carry change
-signals only; `DatabaseChanges` reads the table and operation and discards row values.
+signals only; `DatabaseChanges` reads the table and operation, plus the order ID, customer ID
+and online flag of new `SalesOrderHeader` rows, and discards other row values.
 
 ### Database access
 
 - The **seed managed identity** is the server's Entra admin. The seed job uses it to build
   the schema and grant the **runtime managed identity** its database permissions by SID:
-  `db_datareader`, `db_datawriter`, `EXECUTE`, `VIEW CHANGE TRACKING`, XML schema
+  `db_datareader`, `db_datawriter`, `EXECUTE`, XML schema
   collection access and `VIEW DEFINITION`.
 - DAB, Functions and api-mcp connect as the runtime identity with
   `Authentication=Active Directory Default`.

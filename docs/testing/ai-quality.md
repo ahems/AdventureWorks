@@ -37,6 +37,18 @@ python3 -m venv .venv-aiq && . .venv-aiq/bin/activate
 pip install -r tests/ai-quality/requirements.txt
 ```
 
+Cloud evaluation also needs the **Foundry project managed identity** to reach its
+connected storage account, not just permission for the local caller to invoke
+Foundry. In the private-storage deployment, `ProjectMIUnauthorized` with an
+underlying Storage `403 AuthorizationFailure` can indicate missing evaluation
+network connectivity even when Blob Data Owner is assigned. A successful agent
+response or AI Quality list request does not verify this dependency.
+See Microsoft's [evaluation networking requirements](https://learn.microsoft.com/en-us/azure/foundry/concepts/evaluation-regions-limits-virtual-network).
+If a small cloud run fails here, stop before red teaming or optimization; fix the
+source-controlled evaluation networking setup and have the user recreate the
+disposable environment if provisioning is required. Do not repair deployed
+firewalls or role assignments in place.
+
 ## Evaluations — `run_evals.py`
 
 ```bash

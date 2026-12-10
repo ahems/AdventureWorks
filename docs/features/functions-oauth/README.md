@@ -108,7 +108,7 @@ reachable; their Azure dependency identities still require separate assurance.
 | ------------ | ----- | ------------------- |
 | HTTP (`HttpTrigger`) | 205 | **Yes** — classified in the matrix |
 | Queue (`QueueTrigger`) | 16 | No — internal |
-| SQL (`SqlTrigger`) | 2 | No — internal |
+| Event Hubs (`EventHubTrigger`) | 1 | No — internal |
 | Timer (`TimerTrigger`) | 7 | No — internal |
 | Durable activity / orchestration | 6 / 2 | No — internal |
 

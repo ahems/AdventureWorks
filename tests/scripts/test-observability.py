@@ -134,7 +134,7 @@ def main():
                   "limitations": [
                       "Only the selected request/dependency metadata is inspected.",
                       "One parent link does not prove complete instrumentation or secret redaction.",
-                      "SQL change-tracking and other causal boundaries can use separate trace IDs.",
+                      "SQL Change Event Streaming and other causal boundaries can use separate trace IDs.",
                   ]}
         exit_code = 0 if report["status"] == "PASS" else 1
     args.output.write_text(json.dumps(report, indent=2) + "\n")

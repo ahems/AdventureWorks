@@ -46,14 +46,8 @@ Assert ($command.CommandText -notmatch 'DROP MEMBER|REVOKE|DENY|db_owner|db_ddla
 Assert ($command.CommandText -match 'IS_ROLEMEMBER') 'Idempotent additive role maintenance'
 Assert ($command.CommandText -match 'GRANT EXECUTE' -and $command.CommandText -notmatch 'GRANT VIEW CHANGE TRACKING') 'Initial grants do not reference not-yet-seeded tables'
 
-$tracking = [RuntimeTestConnection]::new()
-Grant-RuntimeChangeTrackingAccess $tracking 'runtime'
-Assert ($tracking.Command.CommandText.Contains('GRANT VIEW CHANGE TRACKING ON OBJECT::[Sales].[SalesOrderHeader] TO')) 'Change Tracking grant uses object-level SQL syntax'
-Assert ($tracking.Command.CommandText -match 'sys.change_tracking_tables' -and $tracking.Command.CommandText -match 'THROW 51023') 'Grant requires tracked table'
-Assert ($tracking.Command.Disposed -and $tracking.Command.Parameters.Count -eq 1) 'Tracking grant binds identity and disposes'
-Assert ($tracking.Command.ExecutedSql.Count -eq 1) 'Only binds order-trigger tracking grants and lease'
-Assert ($tracking.Command.CommandText -notmatch 'RealtimeNotificationOutbox|RealtimeNotify_') 'Legacy trigger outbox is not provisioned'
-Assert ($tracking.Command.CommandText -notmatch 'Production.WorkOrder') 'No per-source SQL binding leases are provisioned'
+# New orders arrive through SQL Change Event Streaming, so no Change Tracking grant or SQL-trigger lease is provisioned.
+Assert (-not (Get-Command Grant-RuntimeChangeTrackingAccess -ErrorAction SilentlyContinue)) 'Change Tracking grant helper is retired'
 
 $ces = [RuntimeTestConnection]::new()
 Initialize-ChangeEventStreaming $ces 'av-evh-abc' 'sql-changes'
@@ -75,7 +69,7 @@ $functions = Get-Content -Raw (Join-Path $PSScriptRoot '../../api-functions/Func
 foreach ($table in $outboxTables) {
     Assert ($functions.Contains('["' + $table + '"]')) "Functions maps streamed table $table to a Web PubSub group"
 }
-Assert ($outboxTables.Count -eq 22) 'All 22 realtime notification tables are streamed'
+Assert ($outboxTables.Count -eq 23) 'All 23 realtime tables, including order inserts, are streamed'
 $seed = Get-Content -Raw (Join-Path $PSScriptRoot '../seed-database.ps1')
 Assert ($seed -match 'if \(\$RealtimeNotificationsOnly\)' -and
     $seed.IndexOf('Realtime Change Event Streaming, order tracking') -lt $seed.IndexOf('Read-ManufacturingOverlays')) 'Migration-only mode exits before any seed artifacts are read/imported'

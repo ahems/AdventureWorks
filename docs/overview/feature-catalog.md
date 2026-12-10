@@ -30,7 +30,7 @@ route where you see it, the backend that implements it and the page that explain
 | Guest cart that merges into the account on sign-in | Store `/cart` | Fn `cart/session`, `cart/items`, `cart/merge` | [Cart and checkout](../features/commerce/cart-and-checkout.md) |
 | Checkout: address, shipping, tax, currency, discount code | Store `/checkout`, `/order-confirmation` | Fn `orders/checkout`, `orders/checkout/quote`, `addresses`; DAB rates | [Cart and checkout](../features/commerce/cart-and-checkout.md) |
 | Order history and tracking | Store `/account`, `/order-tracking/:orderId` | DAB orders; Fn `orders/details` | [Order lifecycle](../features/commerce/order-lifecycle.md) |
-| Simulated order pipeline (Pending → Approved → Shipped → Delivered) | Background | Fn SQL trigger, `sales-order-status` queue, hourly delivery timer | [Order lifecycle](../features/commerce/order-lifecycle.md) |
+| Simulated order pipeline (Pending → Approved → Shipped → Delivered) | Background | SQL Change Event Streaming → Fn Event Hubs trigger, `sales-order-status` queue, hourly delivery timer | [Order lifecycle](../features/commerce/order-lifecycle.md) |
 | Order list, detail, ship, begin processing, cancel | Admin `/orders`, `/orders/:orderId` | DAB; Fn `orders/{id}/ship`, `orders/{id}/cancel`, `orders/begin-processing-order` | [Order lifecycle](../features/commerce/order-lifecycle.md) |
 | Order pipeline timing and manual promotion | Admin `/order-pipeline` | Fn `orders/pipeline/*` | [Order lifecycle](../features/commerce/order-lifecycle.md) |
 | B2B store accounts and reseller orders | Admin `/stores` | Fn `stores`, `store-orders` | [Order lifecycle](../features/commerce/order-lifecycle.md) |

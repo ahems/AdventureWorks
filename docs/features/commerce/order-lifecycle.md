@@ -68,11 +68,11 @@ stateDiagram-v2
   Delivered --> [*]
 ```
 
-When a row is inserted into `Sales.SalesOrderHeader`, the `OrderPlacedSqlTrigger` SQL trigger fans out work:
+When a row is inserted into `Sales.SalesOrderHeader`, Azure SQL Change Event Streaming (preview) sends the insert to the `sql-changes` Event Hub, and the `DatabaseChanges` trigger fans out work through `OrderPlacedProcessor`:
 
 ```mermaid
 flowchart TD
-  Insert["INSERT Sales.SalesOrderHeader"] --> Trigger["OrderPlacedSqlTrigger"]
+  Insert["INSERT Sales.SalesOrderHeader"] --> Trigger["DatabaseChanges (CES via Event Hubs)"]
   Trigger --> Push["Web PubSub orders: database-changed"]
   Trigger --> Receipt["Queue order-receipt-generation (receipt + email)"]
   Trigger --> Status["Queue sales-order-status (Status 1, delayed)"]
@@ -87,7 +87,7 @@ flowchart TD
   Timer["OrderDelivery_Timer (hourly)"] -->|"5 to 7"| Deliv["Delivered email (if enabled)"]
 ```
 
-1. **`OrderPlacedSqlTrigger`** enqueues the receipt job, enqueues a Status 1 message on `sales-order-status` with a random visibility delay, creates a manufacturing-agent run unless the agent mode is Off, and updates the auto-promotion counter (see [Promotions](../promotions/promotions.md)).
+1. **`DatabaseChanges` / `OrderPlacedProcessor`** enqueues the receipt job, enqueues a Status 1 message on `sales-order-status` with a random visibility delay, creates a manufacturing-agent run unless the agent mode is Off, and updates the auto-promotion counter (see [Promotions](../promotions/promotions.md)). Event Hubs delivery is at-least-once, so the `awOrderPlacements` table records each completed step and a redelivered or retried event never repeats one. A failed step is retried with exponential backoff (5 retries).
 2. **`ProcessSalesOrderStatus`** (queue `sales-order-status`):
    - Status 1 becomes 4 (5%) or 2 (95%). Each status update is conditional on the status the message expects, so a message never overwrites an order that an admin has cancelled or that has already moved on.
    - An approved order is re-queued after the approved-to-shipped delay and handed to the warehouse, which creates pick operations and enqueues Status 5 when every item is picked. See [Warehouse operations](../warehouse/warehouse-operations.md).
@@ -140,8 +140,8 @@ All events go to the `orders` group:
 
 | Event | Sent by |
 |---|---|
-| `database-changed` | `OrderPlacedSqlTrigger` and `DatabaseChanges` (Change Event Streaming) |
-| `order-placed` | Order trigger (every inserted order, regardless of manufacturing agent mode) and `POST /api/store-orders` |
+| `database-changed` | `DatabaseChanges` (Change Event Streaming) |
+| `order-placed` | `OrderPlacedProcessor` (every inserted order, regardless of manufacturing agent mode) and `POST /api/store-orders` |
 | `order-status-changed` | `ProcessSalesOrderStatus` and `POST /api/orders/{id}/cancel` |
 | `orders-delivered` | `OrderDelivery_Timer` |
 | `state-changed` | Pipeline config saves |
@@ -165,9 +165,9 @@ Customers see only their own orders through DAB ownership policies. See [Functio
 |---|---|
 | `ORDER_NOTIFICATIONS_EMAIL_ENABLED` | Sends shipped/delivered emails when `true` (default off); see [email notifications](../email/email-notifications.md) |
 | `AI_AGENT_ORDER_ID` | Foundry agent for AI order generation |
-| `SQL_CONNECTION_STRING` | SQL trigger and order updates |
+| `SQL_CONNECTION_STRING` | Order lookups and updates |
 
-`OrderPlacedSqlTrigger` runs in its own always-ready Flex Consumption scale group, the only always-ready instance in the app.
+No always-ready instance is reserved for orders: the Event Hubs trigger scales from zero, so the first order after an idle period waits for a cold start. Only orders placed after Change Event Streaming is enabled are processed; the seeded order history is not.
 
 ## Limits
 
@@ -177,6 +177,6 @@ Customers see only their own orders through DAB ownership policies. See [Functio
 
 ## Related code & docs
 
-- `api-functions/Functions/OrderPlacedSqlTrigger.cs`, `ProcessSalesOrderStatus.cs`, `OrderDeliveryTimerFunction.cs`, `OrderPipelineControlFunction.cs`, `OrderStatusFunctions.cs`, `OrderCancelFunctions.cs`, `StoreOrderFunctions.cs`
+- `api-functions/Functions/DatabaseChangeNotifications.cs`, `api-functions/Services/OrderPlacementService.cs`, `ProcessSalesOrderStatus.cs`, `OrderDeliveryTimerFunction.cs`, `OrderPipelineControlFunction.cs`, `OrderStatusFunctions.cs`, `OrderCancelFunctions.cs`, `StoreOrderFunctions.cs`
 - `app-admin/src/pages/` order, order-pipeline and store pages; `app/src/pages/OrderTrackingPage.tsx`
 - [Receipts](receipts.md) · [Email notifications](../email/email-notifications.md) · [Shopping simulator](../simulators/shopping-simulator.md) · [Admin portal](../../apps/admin-portal.md)

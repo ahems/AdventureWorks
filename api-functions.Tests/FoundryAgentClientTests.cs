@@ -1445,7 +1445,15 @@ public class FoundryAgentClientTests
     [Fact]
     public async Task Product_content_handler_binds_initial_and_resumed_conversations_to_the_validated_subject()
     {
-        using var handler = new FoundryHandler { OwnershipSubject = "owner-A", OwnershipAgent = "product-agent" };
+        using var handler = new FoundryHandler
+        {
+            OwnershipSubject = "owner-A", OwnershipAgent = "product-agent",
+            CustomResponse = JsonSerializer.Serialize(new
+            {
+                id = "resp-product", status = "completed",
+                output = new[] { new { type = "message", content = new[] { new { type = "output_text", text = ValidProductDraft } } } }
+            })
+        };
         using var telemetry = new TelemetryConfiguration { DisableTelemetry = true };
         var telemetryClient = new TelemetryClient(telemetry);
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
@@ -1475,6 +1483,60 @@ public class FoundryAgentClientTests
             (await function.GenerateProductContent(new AgentRequest(owner, continuation))).StatusCode);
         Assert.Equal(2, handler.ResponseRequests.Count);
         Assert.Equal(2, handler.OwnershipRequests);
+    }
+
+    private const string ValidProductDraft = """
+        {"productName":"Trail Bike","productDescription":"A synthetic mountain bike.",
+         "estimatedWeightLb":24,"suggestedStandardCost":100,"suggestedListPrice":90,
+         "suggestedSizes":[],"suggestedColors":[],"suggestedStyles":[]}
+        """;
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("null")]
+    [InlineData("""{"category":"Bikes","subcategory":"Mountain Bikes"}""")]
+    [InlineData("""{"productName":"Bike","productDescription":"Draft","estimatedWeightLb":24,"suggestedStandardCost":-1,"suggestedListPrice":20}""")]
+    public async Task Product_content_rejects_invalid_model_output_instead_of_returning_an_empty_success(string output)
+    {
+        using var handler = new FoundryHandler { FirstResponseText = output };
+        using var telemetry = new TelemetryConfiguration { DisableTelemetry = true };
+        var client = new TelemetryClient(telemetry);
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["AI_AGENT_PRODUCT_CONTENT_ID"] = "product-agent"
+        }).Build();
+        var service = new ProductContentAgentService(NullLogger<ProductContentAgentService>.Instance,
+            config, CreateClient(handler, telemetry), client);
+        var function = new GenerateProductContentFunction(
+            NullLogger<GenerateProductContentFunction>.Instance, service, client);
+        using var caller = new AgentRequestContext("owner-A", true);
+
+        var response = await function.GenerateProductContent(
+            new AgentRequest(caller, """{"category":"Bikes","subcategory":"Mountain Bikes"}"""));
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        response.Body.Position = 0;
+        using var body = JsonDocument.Parse(response.Body);
+        Assert.Equal("An unexpected error occurred", body.RootElement.GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public async Task Product_content_accepts_fenced_json_and_preserves_the_price_floor()
+    {
+        using var handler = new FoundryHandler { FirstResponseText = "```json\n" + ValidProductDraft + "\n```" };
+        using var telemetry = new TelemetryConfiguration { DisableTelemetry = true };
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["AI_AGENT_PRODUCT_CONTENT_ID"] = "product-agent"
+        }).Build();
+        var service = new ProductContentAgentService(NullLogger<ProductContentAgentService>.Instance,
+            config, CreateClient(handler, telemetry), new TelemetryClient(telemetry));
+
+        var (result, _) = await service.GenerateProductContentAsync(
+            new GenerateProductContentRequest { Category = "Bikes", Subcategory = "Mountain Bikes" });
+
+        Assert.Equal("Trail Bike", result.ProductName);
+        Assert.Equal(120m, result.SuggestedListPrice);
     }
 
     [Fact]

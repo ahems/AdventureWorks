@@ -49,7 +49,7 @@ python3 scripts/utilities/azure-auth.py request --identity manufacturing \
 ```mermaid
 sequenceDiagram
     participant SQL as "Azure SQL"
-    participant T as "OrderPlacedSqlTrigger"
+    participant T as "DatabaseChanges (order CES)"
     participant Q as "manufacturing-agent-queue"
     participant W as "ManufacturingAgentQueueTrigger"
     participant A as "Hosted manufacturing-agent"
@@ -75,7 +75,7 @@ sequenceDiagram
     end
 ```
 
-1. `OrderPlacedSqlTrigger` runs on SQL change tracking for new orders. Besides receipt and order-status work, it creates a run record and queues a message when the mode is not Off. It has an always-ready instance, which keeps a SQL session open even when idle.
+1. New `Sales.SalesOrderHeader` rows reach the `DatabaseChanges` Event Hubs trigger through Azure SQL Change Event Streaming (preview). Besides receipt and order-status work, `OrderPlacedProcessor` creates a run record and queues a message when the mode is not Off. The run ID is stored in the `awOrderPlacements` ledger before queueing, so a redelivered event never starts a second run. The trigger scales from zero, so the first order after an idle period waits for a cold start.
 2. `ManufacturingAgentQueueTrigger` re-checks the mode (runs queued before the agent was switched off are discarded) and calls `MANUFACTURING_AGENT_ENDPOINT` with a token for `https://ai.azure.com`.
 3. The agent must return JSON with `findingsSummary`, `toolsUsed`, `recommendedActions` and `actionsExecuted`. Invalid output and transient failures are retried with a 10 s × 2ⁿ back-off up to 8 times, then the message goes to the poison queue. The host processes up to 16 messages at once (`maxDequeueCount` 5).
 4. In ProposePending and Guided modes, recommended actions become proposals.
@@ -156,7 +156,7 @@ Group `manufacturing-agent`: `run-created`, `run-started`, `step-updated`, `run-
 
 ## Related code & docs
 
-- `api-functions/Functions/OrderPlacedSqlTrigger.cs`, `ManufacturingAgentQueueTrigger.cs`, `ManufacturingAgentRunFunctions.cs`, `ManufacturingAgentConfigFunctions.cs`, `ManufacturingProposalFunctions.cs`
+- `api-functions/Functions/DatabaseChangeNotifications.cs`, `api-functions/Services/OrderPlacementService.cs`, `ManufacturingAgentQueueTrigger.cs`, `ManufacturingAgentRunFunctions.cs`, `ManufacturingAgentConfigFunctions.cs`, `ManufacturingProposalFunctions.cs`
 - `manufacturing-agent/mcp-tools/src/mcp-tools/Program.cs`
 - `api-mcp/AdventureWorks/Auth/ManufacturingAutonomyGuard.cs`
 - `tests/scripts/test_manufacturing_agent_tools.py`, `tests/scripts/test_hosted_agent_mcp_trust.py`

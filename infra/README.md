@@ -47,7 +47,7 @@ The visual overview is the [architecture diagram](../docs/AdventureWorks-Referen
 | `aca-api.bicep`, `aca-api-mcp.bicep` | DAB API and OAuth/MCP server Container Apps |
 | `aca-app-admin.bicep`, `aca-app-manufacturing.bicep`, `aca-mcp-inspector.bicep` | Internal frontends and the MCP Inspector Container Apps |
 | `aca-seed-job.bicep` | Seed Container Apps job |
-| `flex-api-functions.bicep` | Functions Flex Consumption app, VNet integration and one always-ready instance (`OrderPlacedSqlTrigger`) |
+| `flex-api-functions.bicep` | Functions Flex Consumption app, VNet integration; no always-ready instances |
 | `eventhubs.bicep` | Event Hubs Standard namespace `av-evh-*` and the `sql-changes` hub that receives Azure SQL Change Event Streaming events |
 | `healthmodel.bicep` | Azure Monitor health model (preview) for the three user journeys and their platform services; skipped when `ENABLE_HEALTH_MODEL=false` |
 | `swa-app.bicep` | Static Web App for the storefront |
@@ -104,9 +104,9 @@ grant commands, see [Deployer permissions](../docs/AZD_DEPLOYER_PERMISSIONS.md).
 ## Serverless SQL and idle cost
 
 `database.bicep` provisions a General Purpose serverless database with auto-pause after
-60 minutes. The Flex always-ready `OrderPlacedSqlTrigger` listener keeps observing SQL
-Change Tracking while the environment exists, so the database may not auto-pause even
-when the Container Apps are scaled to zero. The Event Hubs Standard namespace also has a
+60 minutes. New orders reach Functions through Azure SQL Change Event Streaming and
+Event Hubs, so no always-ready Functions instance keeps a SQL session open and the
+database can auto-pause when the apps are idle. The Event Hubs Standard namespace has a
 fixed hourly throughput-unit cost. For an
 intermittently used demo, the environment owner can delete it when finished and
 recreate it for the next session (see [deployment](../docs/operations/deployment.md)).

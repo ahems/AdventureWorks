@@ -25,8 +25,7 @@ flowchart LR
   subgraph producers["Producers (Azure Functions)"]
     explicit["Explicit sends<br/>SendToGroupAsync"]
     notify["NotifyingTableClient<br/>state-changed (11 tables)"]
-    ces["DatabaseChanges Event Hubs trigger<br/>database-changed (22 tables)"]
-    orderTrg["OrderPlacedSqlTrigger<br/>new orders"]
+    ces["DatabaseChanges Event Hubs trigger<br/>database-changed (23 tables)<br/>+ new-order processing"]
     util["Utility lifecycle observer<br/>utility-status-changed"]
   end
 
@@ -48,7 +47,6 @@ flowchart LR
   explicit --> wps
   notify --> wps
   ces --> wps
-  orderTrg --> wps
   util --> wps
   wps --> g1 & g2 & g3 & g4
   g1 --> sf
@@ -141,7 +139,7 @@ every successful write:
 
 DAB writes straight to SQL, so Functions code never sees those changes. To catch them,
 the seed job enables **Azure SQL Change Event Streaming** (CES, public preview) and adds
-22 tables to the `RealtimeNotifications` stream group
+23 tables to the `RealtimeNotifications` stream group
 ([`change-event-streaming.sql`](../../seed-job/sql/change-event-streaming.sql)). CES reads
 committed DML from the transaction log and sends one CloudEvent per row change to the
 `sql-changes` Event Hub, authenticating as the SQL server's managed identity (the runtime
@@ -151,8 +149,14 @@ and publishes a coalesced `database-changed` event (`{entity, changeTypes}`) to 
 mapped groups.
 
 `DatabaseChanges` reads only the table name and operation (`INS`/`UPD`/`DEL`) from each
-event; row values never leave the function. Continuation segments of split messages,
-malformed events and tables missing from the map are logged and skipped.
+event, except for `Sales.SalesOrderHeader` inserts, where it also reads the order ID,
+customer ID and online flag to start post-checkout processing (see below). Row values
+never leave the function. The parser accepts first-segment indices
+of both `0` (documentation examples) and `1` (observed live service). Segments above
+`1` and malformed events are skipped; unmapped tables are logged and skipped.
+The explicit `Azure.Messaging.EventHubs` dependency is pinned to 5.12.2 because
+earlier versions fail when the Functions binding supplies an AMQP enqueue timestamp
+as `DateTime` rather than `DateTimeOffset`.
 
 ```mermaid
 sequenceDiagram
@@ -174,7 +178,7 @@ sequenceDiagram
 
 | Entity | Groups |
 | ------ | ------ |
-| `ShoppingCartItem`, `SalesOrderDetail` | orders |
+| `SalesOrderHeader`, `ShoppingCartItem`, `SalesOrderDetail` | orders |
 | `WorkOrder`, `WorkOrderRouting`, `BillOfMaterials`, `ProductModel` | manufacturing-ops |
 | `ProductInventory`, `Product` | manufacturing-ops, warehouse, supply-chain |
 | `Location` | manufacturing-ops, warehouse |
@@ -188,14 +192,22 @@ sequenceDiagram
 | `SpecialOffer`, `SpecialOfferProduct` | promotions |
 | `CurrencyRate` | finance |
 
-`Sales.SalesOrderHeader` is **not** streamed. New and changed orders are handled by
-`OrderPlacedSqlTrigger`, which uses Change Tracking on the header table directly and
-drives the order pipeline (see [request flows](request-flows.md#3-checkout-and-the-order-pipeline)).
+`Sales.SalesOrderHeader` is also streamed to `orders`. For each **insert**, `DatabaseChanges`
+hands the order to `OrderPlacedProcessor`, which drives the order pipeline: receipt job,
+first status message, manufacturing-agent run, `order-placed` signal and auto-promotion
+counter (see [request flows](request-flows.md#3-checkout-and-the-order-pipeline)). Event Hubs
+delivery is at-least-once, so each step is recorded in the `awOrderPlacements` table and
+runs once per order, even if an event is redelivered or a batch is retried. A failed step
+makes the function throw after invalidations are sent; the `ExponentialBackoffRetry`
+policy (5 retries, 5 s to 2 min) reruns the batch and the ledger skips steps that are
+already done. After the retries are used up, the checkpoint advances and the failure
+stays in the logs. Orders that existed before CES was enabled (the seeded history) are
+never processed.
 
-`OrderPlacedSqlTrigger` runs on the only Flex Consumption always-ready instance so new
-orders are picked up without a cold start. `DatabaseChanges` has no always-ready instance:
-the Event Hubs trigger scales from zero with target-based scaling. CES, Change Tracking
-and the `az_func` lease tables are all provisioned by the seed job, not at runtime.
+No function uses a Flex Consumption always-ready instance: the Event Hubs trigger scales
+from zero with target-based scaling, so a new order after an idle period waits for a cold
+start. This lets Functions scale to zero and the serverless database auto-pause. CES
+is provisioned by the seed job, not at runtime.
 
 CES limitations to keep in mind:
 
@@ -205,7 +217,7 @@ CES limitations to keep in mind:
 - `TRUNCATE TABLE` is not allowed on streamed tables.
 - Existing rows are not snapshotted; only changes after enrolment are streamed.
 - Columns of unsupported types (for example `geography` or `xml`) are left out of the
-  payload. This does not matter here because only the table and operation are used.
+  payload. This does not matter here: only the table, operation and order key columns are used.
 - A stalled stream (for example an unreachable Event Hub) can block transaction log
   truncation.
 
@@ -288,7 +300,7 @@ simulations can still reach the daily limit.
 ## Related documentation
 
 - [Web PubSub event reference](../reference/webpubsub-events.md)
-- [Data stores](data-stores.md) — Change Event Streaming, Event Hubs, Change Tracking and lease tables
+- [Data stores](data-stores.md) — Change Event Streaming and Event Hubs
 - [Identity and authentication](identity-and-auth.md) — scopes behind group grants
 - [Storefront](../apps/storefront.md), [Admin portal](../apps/admin-portal.md),
   [Manufacturing portal](../apps/manufacturing-portal.md)

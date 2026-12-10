@@ -109,7 +109,7 @@ nonzero if any site is missing, misattributed or only partially accepted.
 6. Stop capture. Confirm further operations return to metadata-only collection.
    Stopping capture does not delete telemetry already ingested.
 7. For a controlled test order/job, follow enqueue, attempt, retry and terminal
-   state. SQL change tracking may start a new trace; use causal business IDs to
+   state. SQL Change Event Streaming starts a new trace; use causal business IDs to
    explain this boundary rather than claiming an unbroken trace.
 8. Show resource pressure and ingestion/cap usage. A free-tier limit is a known
    constraint, not proof that its remaining quota can be read in real time.

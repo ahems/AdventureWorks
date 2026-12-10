@@ -68,6 +68,10 @@ flowchart LR
 ```
 
 - **Short requests** call an agent directly through `FoundryAgentClient`. Most content agents use no MCP tools; the Functions code passes the needed data in the request. The customer and order agents call MCP tools with a narrowly scoped service token.
+- **Product drafts:** generated copy must include a name, description, positive
+  weight, cost and price, and non-null variation lists. Invalid JSON or incomplete
+  output fails the request explicitly instead of returning an empty successful
+  draft. A valid draft's list price is still raised above cost when necessary.
 - **Batches** go to three model-specific queues, one per model deployment, so image, embedding and chat work are processed independently. The shared `host.json` queue settings apply (up to 16 messages per batch, 5 dequeue attempts before the poison queue):
 
   | Queue | Job types |

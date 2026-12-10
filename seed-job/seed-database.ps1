@@ -541,9 +541,8 @@ try {
             throw 'RUNTIME_MANAGED_IDENTITY_NAME is required for the realtime migration.'
         }
         Import-Module (Join-Path $PSScriptRoot 'RuntimeDatabaseAccess.psm1') -Force -ErrorAction Stop
-        Grant-RuntimeChangeTrackingAccess -Connection $conn -IdentityName $env:RUNTIME_MANAGED_IDENTITY_NAME
         Initialize-ChangeEventStreaming -Connection $conn -EventHubNamespace $env:SQL_CHANGES_EVENT_HUB_NAMESPACE -EventHubName $env:SQL_CHANGES_EVENT_HUB
-        Write-Log 'Realtime Change Event Streaming, order tracking and runtime grants verified.'
+        Write-Log 'Realtime and order-processing Change Event Streaming verified.'
         $script:seedSuccess = $true
         return
     }
@@ -595,11 +594,10 @@ IF NOT EXISTS (SELECT 1 FROM Production.Product)
             $result = Import-ManufacturingOverlays -Connection $conn -SqlFolder (Join-Path $PSScriptRoot 'sql')
             Write-Log "Manufacturing overlays verified and committed: $($result | ConvertTo-Json -Compress -Depth 5)"
             if ($env:RUNTIME_MANAGED_IDENTITY_CLIENT_ID) {
-                Grant-RuntimeChangeTrackingAccess -Connection $conn -IdentityName $env:RUNTIME_MANAGED_IDENTITY_NAME
                 Initialize-ChangeEventStreaming -Connection $conn -EventHubNamespace $env:SQL_CHANGES_EVENT_HUB_NAMESPACE -EventHubName $env:SQL_CHANGES_EVENT_HUB
                 Grant-RuntimeXmlSchemaAccess -Connection $conn -IdentityName $env:RUNTIME_MANAGED_IDENTITY_NAME
                 Grant-RuntimeDefaultMetadataAccess -Connection $conn -IdentityName $env:RUNTIME_MANAGED_IDENTITY_NAME
-                Write-Log "Runtime Change Tracking, Change Event Streaming, manufacturing XML schema and default metadata access granted."
+                Write-Log "Change Event Streaming, manufacturing XML schema and default metadata access configured."
             }
             $script:seedSuccess = $true
             return
@@ -2702,47 +2700,12 @@ WHERE e.EmailAddress = 'demo.admin@adventureworks.com';
     # Note: ProductProductPhoto-ai.csv mappings are loaded earlier in the CSV data loading section
 
     # ==========================================
-    # Enable SQL Change Tracking (idempotent)
-    # Now safe to run because Sales.SalesOrderHeader exists after schema creation.
+    # Enable Change Event Streaming after the data load: CES streams only changes made after a table is
+    # enabled, so the bulk-loaded orders above never trigger post-checkout processing.
     # ==========================================
-    Write-Log "`n=========================================="
-    Write-Log "Enabling SQL Change Tracking..."
-    Write-Log "=========================================="
-    try {
-        # Database-level Change Tracking
-        $checkCT = $conn.CreateCommand()
-        $checkCT.CommandText = 'SELECT COUNT(*) FROM sys.change_tracking_databases WHERE database_id = DB_ID()'
-        $ctOn = [int]$checkCT.ExecuteScalar()
-        if ($ctOn -eq 0) {
-            $alterCT = $conn.CreateCommand()
-            $alterCT.CommandText = "ALTER DATABASE [$sqlDatabaseName] SET CHANGE_TRACKING = ON (CHANGE_RETENTION = 2 DAYS, AUTO_CLEANUP = ON)"
-            $null = $alterCT.ExecuteNonQuery()
-            Write-Log "  ✓ Database Change Tracking: ENABLED"
-        } else {
-            Write-Log "  ✓ Database Change Tracking: already enabled"
-        }
-
-        # Table-level Change Tracking on Sales.SalesOrderHeader
-        $checkTable = $conn.CreateCommand()
-        $checkTable.CommandText = 'SELECT COUNT(*) FROM sys.change_tracking_tables WHERE object_id = OBJECT_ID(''[Sales].[SalesOrderHeader]'')'
-        $tableOn = [int]$checkTable.ExecuteScalar()
-        if ($tableOn -eq 0) {
-            $alterTable = $conn.CreateCommand()
-            $alterTable.CommandText = 'ALTER TABLE [Sales].[SalesOrderHeader] ENABLE CHANGE_TRACKING WITH (TRACK_COLUMNS_UPDATED = OFF)'
-            $null = $alterTable.ExecuteNonQuery()
-            Write-Log "  ✓ Sales.SalesOrderHeader Change Tracking: ENABLED"
-        } else {
-            Write-Log "  ✓ Sales.SalesOrderHeader Change Tracking: already enabled"
-        }
-    } catch {
-        Write-Log "  WARNING: Change Tracking setup failed (non-fatal): $($_.Exception.Message)"
-    }
-
     if ($env:RUNTIME_MANAGED_IDENTITY_CLIENT_ID) {
-        Grant-RuntimeChangeTrackingAccess -Connection $conn -IdentityName $env:RUNTIME_MANAGED_IDENTITY_NAME
-        Write-Log "Runtime Change Tracking access granted on Sales.SalesOrderHeader."
         Initialize-ChangeEventStreaming -Connection $conn -EventHubNamespace $env:SQL_CHANGES_EVENT_HUB_NAMESPACE -EventHubName $env:SQL_CHANGES_EVENT_HUB
-        Write-Log "Change Event Streaming enabled for realtime notification tables."
+        Write-Log "Change Event Streaming enabled for realtime notification and order-processing tables."
         Grant-RuntimeXmlSchemaAccess -Connection $conn -IdentityName $env:RUNTIME_MANAGED_IDENTITY_NAME
         Write-Log "Runtime XML schema access granted on Production.ManuInstructionsSchemaCollection."
     }

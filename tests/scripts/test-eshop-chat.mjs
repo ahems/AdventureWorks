@@ -88,7 +88,8 @@ test("expired MCP tokens refresh and logout clears all resource tokens", async (
 });
 
 test("chat refuses absent or mismatched customer identity before contacting the agent", async () => {
-  for (const claims of [{}, { customer_id: "0", business_entity_id: "456" }, { customer_id: "123", business_entity_id: "999" }]) {
+  // customer_id "0" (a consumer before their first order) is allowed; see app/scripts/chat-customer-session.test.mjs.
+  for (const claims of [{}, { customer_id: "-1", business_entity_id: "456" }, { customer_id: "123", business_entity_id: "999" }]) {
     const { chat, calls, errors } = await loadChat({ claims });
     await assert.rejects(chat.chatWithAgent("Show my orders", [], 456), /customer session/);
     assert.equal(calls.length, 0);

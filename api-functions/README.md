@@ -1,6 +1,6 @@
 ---
 title: Azure Functions app (api-functions/) — .NET 10 isolated on Flex Consumption
-summary: Component README for the AdventureWorks serverless backend (237 functions, 205 HTTP) covering business workflows, AI, simulators and real-time push; folders, tests, configuration and deployment.
+summary: Component README for the AdventureWorks serverless backend (236 functions, 205 HTTP) covering business workflows, AI, simulators and real-time push; folders, tests, configuration and deployment.
 audience: [developer, operator, ai-agent]
 components: [api-functions]
 related: [docs/services/functions.md, docs/reference/functions-routes.md, docs/features/functions-oauth/ROUTE_SCOPE_MATRIX.md, docs/architecture/realtime-eventing.md]
@@ -11,8 +11,8 @@ related: [docs/services/functions.md, docs/reference/functions-routes.md, docs/f
 The serverless backend for everything that is not a good fit for Data API builder:
 orders and receipts, email, passwords and addresses, AI chat and content generation,
 semantic search, translations, manufacturing, supply chain, warehouse, bank and
-shopping simulators, reporting, SEO and health checks. The app contains **237
-functions, 205 of them HTTP**, plus queue, timer, Durable, SQL and Event Hubs triggers. HTTP routes
+shopping simulators, reporting, SEO and health checks. The app contains **236
+functions, 205 of them HTTP**, plus queue, timer, Durable and Event Hubs triggers. HTTP routes
 validate api-mcp OAuth bearer tokens (`FUNCTIONS_OAUTH_MODE=enforced`); explicit public
 routes stay anonymous. For the full service guide, see
 **[docs/services/functions.md](../docs/services/functions.md)**; every route is listed in
@@ -20,8 +20,8 @@ routes stay anonymous. For the full service guide, see
 
 **Tech and hosting:** .NET 10 isolated worker on **Azure Functions Flex Consumption**,
 published directly by azd (`host: function`, no container image; azd service
-`api-functions`). One always-ready instance serves the SQL listener
-`OrderPlacedSqlTrigger`; the `DatabaseChanges` Event Hubs trigger scales from zero.
+`api-functions`). No always-ready instances are configured: the `DatabaseChanges`
+Event Hubs trigger, which also processes new orders, scales from zero.
 
 ## Telemetry ownership
 
@@ -126,7 +126,7 @@ separately through approximate poison queue metadata, not inferred from an excep
 Queue wait excludes the producer's declared visibility delay; unreported runtime
 retry delays cannot be subtracted. Durable outcomes run in activities/status observers,
 never orchestrator replay; `push-v1` and replay-safe loggers remain unchanged.
-SQL Change Tracking begins a causal boundary, not a continued browser trace. Order/run
+SQL Change Event Streaming begins a causal boundary, not a continued browser trace. Order/run
 IDs join server-side timelines only; `orders` and `finance` broadcasts stay generic.
 Capture IDs are metadata, not permission: no content is enabled by trace headers or
 the queue helper. Manufacturing job capture looks up the canonical persisted
@@ -156,8 +156,10 @@ through Azure SQL Change Event Streaming, the `sql-changes` Event Hub and the
 `DatabaseChanges` trigger (`database-changed`). The
 three frontends turn those signals into batched cache invalidations and never poll.
 Signals must not contain private records, tokens or Durable management URLs. Change
-Event Streaming, Change Tracking and listener lease tables are created by the seed job,
-not at runtime. Durable utility workflows use the `push-v1` version. For the
+Event Streaming is enabled by the seed job, not at runtime. New `Sales.SalesOrderHeader`
+inserts also start post-checkout processing (receipt, status, manufacturing agent,
+auto-promotion counter) through `OrderPlacedProcessor`, idempotent via the
+`awOrderPlacements` ledger. Durable utility workflows use the `push-v1` version. For the
 design, groups, producers, batching rules and how to add a live query, see
 **[Real-time eventing](../docs/architecture/realtime-eventing.md)** and the
 [Web PubSub event reference](../docs/reference/webpubsub-events.md).

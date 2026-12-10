@@ -344,13 +344,14 @@ await _webPubSub.SendToGroupAsync("manufacturing-ops", new { @event = "wo-comple
 ```
 
 Table-backed services also publish `state-changed` after successful persistence.
-Azure SQL Change Event Streaming (CES, preview) streams committed DML on the 22
+Azure SQL Change Event Streaming (CES, preview) streams committed DML on the 23
 realtime tables to the `sql-changes` Event Hub; the single `DatabaseChanges` Event Hubs
 trigger publishes `database-changed`. Extend its entity/group map and the table list in
 `seed-job/sql/change-event-streaming.sql` rather than adding per-table listeners.
-Provision CES, Change Tracking (`Sales.SalesOrderHeader`) and lease tables/grants in the
-seed job, not at runtime. Only `OrderPlacedSqlTrigger` requires a Flex always-ready
-scale group (one instance); `DatabaseChanges` scales from zero.
+`DatabaseChanges` also runs post-checkout work for `Sales.SalesOrderHeader` inserts
+through `OrderPlacedProcessor`; delivery is at-least-once, so each step is recorded in the
+`awOrderPlacements` ledger and runs once. Provision CES in the seed job, not at runtime.
+No Flex always-ready instances are configured; every trigger scales from zero.
 Signals must not contain private records, tokens or Durable management URLs.
 For utility workflows, preserve replay safety and launch new instances with
 `push-v1`; set the Durable worker's `defaultVersion` to `push-v1` and use
@@ -480,7 +481,7 @@ Backend data-plane access uses passwordless auth:
    api-mcp reads Key Vault signing material using its configured managed identity
 2. **SQL Database** access for the runtime identity is granted by the seed job
    (`seed-job/RuntimeDatabaseAccess.psm1`, user created by SID): `db_datareader`,
-   `db_datawriter`, `EXECUTE` and object-scoped `VIEW CHANGE TRACKING`. The
+   `db_datawriter` and `EXECUTE`. The
    `postprovision.sh` path that runs `seed-job/sql/assign-database-roles.sql`
    (`db_owner`) applies only to a legacy public-enabled SQL server
 3. **Connection strings** use `Authentication=Active Directory Default`
@@ -602,7 +603,7 @@ and [monitoring](../docs/operations/monitoring.md).
 14. **Web PubSub Free tier limits**: 20 concurrent connections, 20K messages/day across all three apps. High-rate simulations can exhaust this; do not assume the Free tier is sufficient for sustained workloads. Failed negotiation reports live updates unavailable; it does not automatically install polling. Preserve the no-polling policy above.
 15. **No runtime infra creation**: Application code must not call `CreateIfNotExistsAsync` or `CreateIfNotExists` on storage resources (queues, tables, containers). All storage infrastructure is provisioned by `infra/modules/storage.bicep` via `azd up`. If you need a new queue or table, add it to the Bicep file. A startup health check in `Program.cs` logs App Insights warnings for any missing resources.
 16. **MCP tool count**: api-mcp exposes 63 MCP tools over Streamable HTTP at `/mcp`.
-17. **Always-ready Functions cost**: `OrderPlacedSqlTrigger` has the only always-ready Flex instance, which can keep serverless SQL from auto-pausing while the environment exists. The Event Hubs Standard namespace for CES also has a fixed hourly cost.
+17. **Idle cost**: Functions has no always-ready Flex instances, so it scales to zero and serverless SQL can auto-pause when idle. The Event Hubs Standard namespace for CES has a fixed hourly cost.
 18. **Functions routes**: every HTTP function must be classified in `api-functions/Auth/FunctionAuthorizationRegistry.cs` and `tests/auth/contracts.json`. HTTP `GET`s are pure reads (listed in `safeFunctionReadRoutes`); state changes use POST/PUT/DELETE or the `SimulationMaintenance_Timer`. Full list: [Functions routes](../docs/reference/functions-routes.md).
 19. **Server-side commerce**: storefront orders go through `POST /api/orders/checkout` (server prices, `Sales.DiscountCode` codes, tax and freight in one transaction; `/checkout/quote` previews). Never price or validate discount codes in the browser. Review helpful votes use `POST`/`DELETE /api/reviews/{id}/vote`, not DAB.
 20. **Consumers are `PersonType = 'IN'` only**: api-mcp maps `EM` to employee and `IN` to consumer; other person types cannot sign in. Email addresses are unique (`UQ_EmailAddress_EmailAddress`).

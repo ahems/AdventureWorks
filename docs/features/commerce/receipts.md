@@ -40,7 +40,7 @@ The PDF contains a header, order information, customer and shipping details, a l
 sequenceDiagram
   autonumber
   participant SQL as Azure SQL
-  participant T as OrderPlacedSqlTrigger
+  participant T as DatabaseChanges (order CES)
   participant Q1 as Queue order-receipt-generation
   participant G as Receipt worker
   participant B as Blob adventureworks-receipts
@@ -63,7 +63,7 @@ sequenceDiagram
   G-->>C: application/pdf
 ```
 
-1. `OrderPlacedSqlTrigger` enqueues a receipt job with the customer's email details on `order-receipt-generation`.
+1. `DatabaseChanges` receives the order insert through SQL Change Event Streaming and `OrderPlacedProcessor` enqueues a receipt job (once per order) with the customer's email details on `order-receipt-generation`.
 2. The receipt worker renders the PDF with QuestPDF and writes `CustomerReceipts/SO{n}.pdf` to the private `adventureworks-receipts` container.
 3. If email metadata is present, it enqueues an email job on `order-email-generation`.
 4. `SendOrderEmail_QueueTrigger` validates the recipient and sends the email with the PDF attached. See [email notifications](../email/email-notifications.md).
@@ -121,7 +121,7 @@ Receipt emails are sent regardless of `ORDER_NOTIFICATIONS_EMAIL_ENABLED`, which
 
 ## Related code & docs
 
-- `api-functions/Functions/GenerateOrderReceipts.cs`, `GenerateAndSendReceiptFunction.cs`, `ReceiptCheckFunction.cs`, `OrderPlacedSqlTrigger.cs`
+- `api-functions/Functions/GenerateOrderReceipts.cs`, `GenerateAndSendReceiptFunction.cs`, `ReceiptCheckFunction.cs`, `DatabaseChangeNotifications.cs`, `../Services/OrderPlacementService.cs`
 - `api-functions/Services/ReceiptService.cs`, `PdfReceiptGenerator.cs`, `EmailService.cs`
 - `infra/modules/storage.bicep`
 - [Email notifications](../email/email-notifications.md) · [Order lifecycle](order-lifecycle.md) · [Functions service](../../services/functions.md)

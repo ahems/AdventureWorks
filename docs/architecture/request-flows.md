@@ -74,8 +74,10 @@ records.
 ## 3. Checkout and the order pipeline
 
 Placing an order writes `Sales.SalesOrderHeader` and `Sales.SalesOrderDetail` rows
-through Functions. A SQL trigger then fans the new order out to queues that simulate the
-rest of the business.
+through Functions. Azure SQL Change Event Streaming sends the committed header insert to
+Event Hubs, and the `DatabaseChanges` trigger fans the new order out to queues that simulate
+the rest of the business. Each step is recorded in the `awOrderPlacements` ledger, so a
+redelivered event or retried batch never repeats a step.
 
 ```mermaid
 sequenceDiagram
@@ -83,7 +85,7 @@ sequenceDiagram
   participant SPA as Storefront
   participant FN as Functions HTTP
   participant SQL as Azure SQL
-  participant TRG as OrderPlacedSqlTrigger
+  participant TRG as DatabaseChanges (CES via Event Hubs)
   participant Q as Storage queues
   participant WPS as Web PubSub
   participant ST as ProcessSalesOrderStatus
@@ -92,7 +94,7 @@ sequenceDiagram
   SPA->>FN: POST /api/orders/checkout (Functions token, orders.write)
   Note over FN: Customer IDs from signed claims; prices, discount, tax, freight computed server-side
   FN->>SQL: One transaction: INSERT SalesOrderHeader (Status 1 Pending) + SalesOrderDetail rows
-  SQL-->>TRG: Change Tracking: new header row
+  SQL-->>TRG: Change Event Streaming: header INS event
   TRG->>WPS: orders: database-changed, order-placed
   TRG->>Q: order-receipt-generation
   TRG->>Q: sales-order-status {Status 1} (delayed)

@@ -37,7 +37,7 @@ Server-entry requests, client activities and provider/server Foundry traces have
 
 Provider token counters are recorded once per response ID, including intermediate rounds where supplied. Cached-input and reasoning-output tokens are subsets, not quantities to add again to input/output totals. Missing usage/rates remain unknown. Monitoring snapshots show **observed client span usage**, not complete account totals or invoices; never sum client/server duplicates.
 
-HTTP/queue W3C continuity is distinct from SQL change-tracking causal reconstruction. The latter does not preserve a browser parent unless the application explicitly persisted it. Missing third-party segments must be identified, not fabricated.
+HTTP/queue W3C continuity is distinct from SQL Change Event Streaming causal reconstruction. The latter does not preserve a browser parent unless the application explicitly persisted it. Missing third-party segments must be identified, not fabricated.
 
 ## Privacy and capture
 

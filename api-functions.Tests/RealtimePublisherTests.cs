@@ -9,7 +9,6 @@ using Azure.Core.Pipeline;
 using Azure.Data.Tables;
 using Azure.Identity;
 using Microsoft.Azure.Functions.Worker;
-using Microsoft.Azure.Functions.Worker.Extensions.Sql;
 using Microsoft.DurableTask.Client;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -270,10 +269,29 @@ public class RealtimePublisherTests
         await NewChangeTrigger(publisher).Run([
             ChangeEvent("Private", "Unknown", "INS"),
             ChangeEvent("Sales", "ShoppingCartItem", "TRUNCATE"),
-            ChangeEvent("Sales", "ShoppingCartItem", "INS", segmentIndex: 1),
+            ChangeEvent("Sales", "ShoppingCartItem", "INS", segmentIndex: 2),
             new Azure.Messaging.EventHubs.EventData(BinaryData.FromString("not json"))
         ]);
         Assert.Empty(publisher.Events);
+    }
+
+    [Fact]
+    public async Task Ces_events_with_amqp_datetime_enqueue_annotations_publish_invalidation()
+    {
+        var publisher = new Publisher();
+        var source = ChangeEvent("Production", "Location", "INS").GetRawAmqpMessage();
+        source.MessageAnnotations["x-opt-enqueued-time"] = DateTime.UtcNow;
+        var boundEvent = new Azure.Messaging.EventHubs.EventData(
+            Azure.Core.Amqp.AmqpAnnotatedMessage.FromBytes(source.ToBytes()));
+
+        await NewChangeTrigger(publisher).Run([boundEvent]);
+
+        Assert.Equal(new[] { "manufacturing-ops", "warehouse" }, publisher.Events.Select(e => e.Group));
+        Assert.All(publisher.Events, sent =>
+        {
+            Assert.Equal("database-changed", sent.Payload.GetProperty("event").GetString());
+            Assert.Equal("Production.Location", sent.Payload.GetProperty("entity").GetString());
+        });
     }
 
     [Fact]
@@ -292,8 +310,22 @@ public class RealtimePublisherTests
         Assert.Null(SqlChangeEventParser.Parse("""{"operation":"INS","data":{}}"""));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task Ces_first_segments_support_documented_and_live_numbering(int firstSegment)
+    {
+        var publisher = new Publisher();
+
+        await NewChangeTrigger(publisher).Run([ChangeEvent("Production", "Location", "INS", firstSegment)]);
+
+        Assert.Equal(new[] { "manufacturing-ops", "warehouse" }, publisher.Events.Select(e => e.Group));
+        Assert.All(publisher.Events, sent =>
+            Assert.Equal("Production.Location", sent.Payload.GetProperty("entity").GetString()));
+    }
+
     private static DatabaseChangeNotifications NewChangeTrigger(Publisher publisher) =>
-        new(publisher, NullLogger<DatabaseChangeNotifications>.Instance);
+        new(publisher, new RecordingOrderProcessor(publisher), NullLogger<DatabaseChangeNotifications>.Instance);
 
     private static Azure.Messaging.EventHubs.EventData ChangeEvent(string schema, string table, string operation, int segmentIndex = 0)
     {
@@ -327,16 +359,13 @@ public class RealtimePublisherTests
         Assert.Equal("push-v1", durable.GetProperty("defaultVersion").GetString());
         Assert.Equal("CurrentOrOlder", durable.GetProperty("versionMatchStrategy").GetString());
         var infrastructure = File.ReadAllText(Path.Combine(root, "infra/modules/flex-api-functions.bicep"));
-        var sqlFunctions = typeof(DatabaseChangeNotifications).Assembly.GetTypes()
-            .SelectMany(t => t.GetMethods())
-            .Where(m => m.GetParameters().Any(p => p.GetCustomAttributes(typeof(SqlTriggerAttribute), false).Length > 0));
-        var names = sqlFunctions.Select(m =>
-            ((FunctionAttribute)m.GetCustomAttributes(typeof(FunctionAttribute), false).Single()).Name).Order().ToArray();
-        Assert.Equal(new[] { "OrderPlacedSqlTrigger" }, names);
-        Assert.Contains("name: 'function:OrderPlacedSqlTrigger'", infrastructure);
-        Assert.DoesNotContain("name: 'function:DatabaseChanges'", infrastructure);
-        var trigger = typeof(DatabaseChangeNotifications).GetMethod(nameof(DatabaseChangeNotifications.Run))!
-            .GetParameters().Single().GetCustomAttributes(typeof(EventHubTriggerAttribute), false).Cast<EventHubTriggerAttribute>().Single();
+        // Orders arrive through CES, so nothing needs an always-ready Flex instance or the SQL trigger extension.
+        Assert.DoesNotContain("alwaysReady", infrastructure);
+        Assert.DoesNotContain("Extensions.Sql", File.ReadAllText(Path.Combine(root, "api-functions/api-functions.csproj")));
+        var run = typeof(DatabaseChangeNotifications).GetMethod(nameof(DatabaseChangeNotifications.Run))!;
+        Assert.Single(run.GetCustomAttributes(typeof(ExponentialBackoffRetryAttribute), false));
+        var trigger = run.GetParameters().Single()
+            .GetCustomAttributes(typeof(EventHubTriggerAttribute), false).Cast<EventHubTriggerAttribute>().Single();
         Assert.Equal("%SQL_CHANGES_EVENT_HUB%", trigger.EventHubName);
         Assert.Equal("EventHubConnection", trigger.Connection);
         foreach (var setting in new[] { "EventHubConnection__fullyQualifiedNamespace", "EventHubConnection__credential", "SQL_CHANGES_EVENT_HUB", "SQL_CHANGES_CONSUMER_GROUP" })

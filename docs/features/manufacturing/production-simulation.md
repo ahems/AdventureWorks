@@ -240,7 +240,7 @@ Queue processing uses the Functions host defaults in `api-functions/host.json` (
 
 ## Limits
 
-- The Flex Consumption plan scales queue processing up to 5 instances. `POST stop` clears the queue but does not scale the app to zero: one always-ready instance (`OrderPlacedSqlTrigger`) keeps running and keeps a SQL session open.
+- The Flex Consumption plan scales queue processing up to 5 instances. `POST stop` clears the queue; with no always-ready instances, the app then scales to zero once other triggers are idle.
 - `queueDepth` is approximate (Azure Storage reports an estimate).
 - A total failure leaves parent assemblies waiting for materials until the component is rebuilt or bought.
 

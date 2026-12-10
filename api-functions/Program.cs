@@ -670,6 +670,17 @@ builder.Services.AddScoped<ManufacturingAgentRunService>(sp =>
     return new ManufacturingAgentRunService(logger, tableServiceUri, queueServiceUri, sp.GetRequiredService<WebPubSubService>());
 });
 
+// Post-checkout order processing driven by SQL Change Event Streaming (DatabaseChanges trigger).
+builder.Services.AddSingleton<IOrderPlacementLedger>(sp =>
+{
+    var configuration   = sp.GetRequiredService<IConfiguration>();
+    var accountName     = configuration["AzureWebJobsStorage:accountName"] ?? string.Empty;
+    var tableServiceUri = configuration["AzureWebJobsStorage:tableServiceUri"]
+        ?? $"https://{accountName}.table.core.windows.net";
+    return new TableOrderPlacementLedger(tableServiceUri);
+});
+builder.Services.AddScoped<OrderPlacedProcessor>();
+
 // Register OrderGenerationAgentService: AI+Foundry orchestration for order generation wizard
 builder.Services.AddScoped<OrderGenerationAgentService>(sp =>
 {

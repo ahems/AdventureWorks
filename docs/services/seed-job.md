@@ -1,6 +1,6 @@
 ---
 title: Database seed job
-summary: How the PowerShell Container Apps job creates the AdventureWorks schema, loads sample, AI-generated and image data, provisions real-time and change-tracking objects, grants the runtime identity database access, and reports progress.
+summary: How the PowerShell Container Apps job creates the AdventureWorks schema, loads sample, AI-generated and image data, provisions Change Event Streaming, grants the runtime identity database access, and reports progress.
 audience: [developer, operator, ai-agent]
 components: [seed-job, infra, scripts, api-functions]
 related:
@@ -42,7 +42,6 @@ flowchart LR
 - It reaches SQL through the Container Apps private network; public SQL access is never needed.
 - [`RuntimeDatabaseAccess.psm1`](../../seed-job/RuntimeDatabaseAccess.psm1) creates the runtime identity's database user from its client ID (`CREATE USER ... WITH SID = ..., TYPE = E`, no Microsoft Graph lookup) and grants:
   - `db_datareader`, `db_datawriter` and `EXECUTE`;
-  - `VIEW CHANGE TRACKING` on `Sales.SalesOrderHeader`;
   - `REFERENCES` and `VIEW DEFINITION` on the manufacturing instructions XML schema collection;
   - object-level `VIEW DEFINITION` on tables with default or computed columns, so DAB sees server defaults.
 
@@ -56,10 +55,10 @@ On an empty database, the job:
 4. Imports the approved manufacturing instruction and illustration overlays ([`ManufacturingOverlays.psm1`](../../seed-job/ManufacturingOverlays.psm1)).
 5. Creates the demo sign-ins used by [authenticated scripts](../testing/AZURE_AUTHENTICATED_SCRIPTS.md) (Ken, `executive-admin`, and Peter, `manufacturing-engineer`).
 6. Shifts order and history dates forward so the data looks current.
-7. Enables Change Tracking on the database and `Sales.SalesOrderHeader`, and enables Azure SQL Change Event Streaming ([`change-event-streaming.sql`](../../seed-job/sql/change-event-streaming.sql)) so changes on 22 tables stream to the `sql-changes` Event Hub for real-time push.
+7. Enables Azure SQL Change Event Streaming ([`change-event-streaming.sql`](../../seed-job/sql/change-event-streaming.sql)) so changes on 23 tables, including new `Sales.SalesOrderHeader` rows for order processing, stream to the `sql-changes` Event Hub. It runs after the data load, so seeded rows are never streamed.
 8. Creates the guest-cart schema and applies the runtime identity grants.
 
-The job also pre-creates the `az_func` lease tables used by the `OrderPlacedSqlTrigger` listener, so the runtime identity needs no DDL rights. Change Event Streaming setup is idempotent: it creates a database master key and the `SqlChangesEventHubCredential` managed-identity credential if missing, then fails closed unless every table is enrolled in the `RealtimeNotifications` stream group. It reads `SQL_CHANGES_EVENT_HUB_NAMESPACE` and `SQL_CHANGES_EVENT_HUB`. See [Web PubSub events](../reference/webpubsub-events.md) for the streamed tables and [data stores](../architecture/data-stores.md) for the schema.
+Change Event Streaming setup is idempotent: it creates a database master key and the `SqlChangesEventHubCredential` managed-identity credential if missing, then fails closed unless every table is enrolled in the `RealtimeNotifications` stream group. It reads `SQL_CHANGES_EVENT_HUB_NAMESPACE` and `SQL_CHANGES_EVENT_HUB`. See [Web PubSub events](../reference/webpubsub-events.md) for the streamed tables and [data stores](../architecture/data-stores.md) for the schema.
 
 ### Existing databases
 
@@ -67,7 +66,7 @@ The job sets `SEED_SKIP_EXISTING=true`. If the core tables (`ProductModel`, `Pro
 
 ### Targeted modes
 
-`seed-database.ps1` also accepts `-ManufacturingOverlaysOnly` (optionally with `-VerifyOnly`), `-RealtimeNotificationsOnly` (re-applies Change Event Streaming and the order Change Tracking grants) and `-GuestCartsOnly`. They are used for tests and content publication. Schema or seed changes for the demo go into the full seed and reach Azure through a recreated environment; do not run targeted modes to repair a deployed environment.
+`seed-database.ps1` also accepts `-ManufacturingOverlaysOnly` (optionally with `-VerifyOnly`), `-RealtimeNotificationsOnly` (re-applies Change Event Streaming) and `-GuestCartsOnly`. They are used for tests and content publication. Schema or seed changes for the demo go into the full seed and reach Azure through a recreated environment; do not run targeted modes to repair a deployed environment.
 
 ## Hosting
 

@@ -99,7 +99,7 @@ try {
     Assert ($targeted.Extent.EndOffset -lt $seed.IndexOf('Initialize-RuntimeDatabaseAccess') -and
         $targeted.Extent.Text -match 'return' -and
         $targeted.Extent.Text -match '-VerifyOnly:\$VerifyOnly' -and
-        $targeted.Extent.Text -notmatch 'Initialize-RuntimeDatabaseAccess|Grant-RuntimeChangeTrackingAccess|Grant-RuntimeXmlSchemaAccess|Grant-RuntimeDefaultMetadataAccess') 'Targeted verify-only exits before any runtime bootstrap/grants'
+        $targeted.Extent.Text -notmatch 'Initialize-RuntimeDatabaseAccess|Initialize-ChangeEventStreaming|Grant-RuntimeXmlSchemaAccess|Grant-RuntimeDefaultMetadataAccess') 'Targeted verify-only exits before any runtime bootstrap/grants'
     Assert ($branch.Extent.Text -match 'return') 'Populated branch exits before full-seed mutations'
     $overlay = $seed.IndexOf('@{ ManufacturingOverlays=$true }')
     $previous = 0
@@ -115,8 +115,9 @@ try {
     }, $true)
     Assert ($loadBranch.Extent.Text -match 'Import-ManufacturingOverlays' -and
         $loadBranch.Extent.Text -notmatch 'catch|Test-Path|skipping') 'Fresh seed overlay is mandatory and cannot silently skip/fail'
-    Assert ($seed.LastIndexOf('Grant-RuntimeChangeTrackingAccess') -gt
-        $seed.IndexOf("ENABLE CHANGE_TRACKING WITH")) 'Fresh object-scoped Change Tracking grant follows table creation and tracking enablement'
+    Assert ($seed -notmatch 'CHANGE_TRACKING|Grant-RuntimeChangeTrackingAccess') 'Orders use Change Event Streaming, not Change Tracking'
+    Assert ($seed.LastIndexOf('Initialize-ChangeEventStreaming') -gt
+        $seed.LastIndexOf('Import-ManufacturingOverlays')) 'Fresh CES enablement follows the data load so seeded orders are not streamed'
     Write-Output 'PASS: fresh/existing/partial seed selection, conflict propagation, mandatory artifact validation and dependency placement.'
 } finally {
     $env:SEED_SKIP_EXISTING = $originalMode

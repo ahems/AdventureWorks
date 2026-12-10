@@ -116,7 +116,7 @@ Saved payment methods come from `GET /api/payment-methods`. Shoppers add a card 
 ## Events (Web PubSub)
 
 - Cart changes stream through Azure SQL Change Event Streaming to the `DatabaseChanges` Event Hubs trigger and are published as `database-changed` on the `orders` group. The storefront invalidates `["shoppingCart"]` when it receives an `orders` event.
-- Placing an order fires `OrderPlacedSqlTrigger`; see [Order lifecycle](order-lifecycle.md#events-web-pubsub).
+- Placing an order starts post-checkout processing through SQL Change Event Streaming and the `DatabaseChanges` trigger; see [Order lifecycle](order-lifecycle.md#events-web-pubsub).
 - `orders` payloads are generic invalidation signals with no record identifiers. See [Web PubSub events](../../reference/webpubsub-events.md).
 
 ## Security

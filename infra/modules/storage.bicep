@@ -189,6 +189,10 @@ module storageAccount 'br/public:avm/res/storage/storage-account:0.33.0' = {
           name: 'awAutoPromotionConfig'
         }
         {
+          // Per-order post-checkout progress for idempotent Change Event Streaming processing.
+          name: 'awOrderPlacements'
+        }
+        {
           name: 'aiRateLimits'
         }
         {

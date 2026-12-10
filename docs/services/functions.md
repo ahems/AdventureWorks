@@ -17,15 +17,14 @@ The `api-functions` service holds the business logic that does not fit plain tab
 
 ## What it contains
 
-The app defines **237 functions**:
+The app defines **236 functions**:
 
 | Trigger | Count | Examples |
 |---|---|---|
 | HTTP | 205 | `PlaceCheckoutOrder`, `SemanticSearch`, `ManufacturingBegin` |
 | Queue | 16 | `ProcessSalesOrderStatus_QueueTrigger`, `ManufacturingAgentQueue_QueueTrigger`, `WorkOrderOperationProcessor` |
 | Timer | 6 | see below |
-| SQL trigger | 1 | `OrderPlacedSqlTrigger` on `Sales.SalesOrderHeader` |
-| Event Hubs trigger | 1 | `DatabaseChanges` on the `sql-changes` hub (Azure SQL Change Event Streaming) |
+| Event Hubs trigger | 1 | `DatabaseChanges` on the `sql-changes` hub (Azure SQL Change Event Streaming); also starts new-order processing |
 | Durable orchestrator | 2 | `TranslateLanguageFile_Orchestrator`, `GenerateProductNameEmbeddings_Orchestrator` |
 | Durable activity | 6 | `TranslateSectionActivity`, `SaveNameEmbeddingsActivity` |
 
@@ -64,7 +63,7 @@ Queue triggers decode one Base64 layer. A sender whose `QueueClient` uses `Queue
 | Resource | Function App `av-func-*` ([`flex-api-functions.bicep`](../../infra/modules/flex-api-functions.bicep)) |
 | Plan | Flex Consumption (FC1), Linux, .NET 10 isolated |
 | Scale | Up to 5 instances, 2,048 MB each |
-| Always ready | One instance for `OrderPlacedSqlTrigger`, so the order listener keeps running; `DatabaseChanges` scales from zero with Event Hubs target-based scaling |
+| Always ready | None. `DatabaseChanges`, which also processes new orders, scales from zero with Event Hubs target-based scaling, so Functions and the serverless database can go idle |
 | Network | VNet integration to reach private SQL and storage |
 | Identity | Runtime user-assigned managed identity for SQL, storage, Event Hubs, Web PubSub, email and Foundry |
 | Deployment | `azd deploy api-functions --no-prompt` publishes the project directly (`host: function`); there is no container image |
