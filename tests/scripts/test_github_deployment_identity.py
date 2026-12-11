@@ -136,11 +136,11 @@ class GitHubDeploymentIdentityTests(unittest.TestCase):
             WORKFLOW,
         )
 
-    def test_deploy_uses_node_22_without_installing_containerapp_extension(self):
+    def test_deploy_uses_node_24_without_installing_containerapp_extension(self):
         node_step = WORKFLOW.split("      - name: Set up Node.js\n", 1)[1].split(
             "\n      - name:", 1
         )[0]
-        self.assertIn('node-version: "22"', node_step)
+        self.assertIn('node-version: "24"', node_step)
         self.assertNotIn("az extension add --name containerapp", WORKFLOW)
 
     def test_renewal_wrapper_is_enabled_before_environment_creation_and_cleaned_up(self):

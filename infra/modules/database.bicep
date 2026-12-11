@@ -39,6 +39,8 @@ module sqlServerModule 'br/public:avm/res/sql/server:0.14.0' = {
   // AVM expects primaryUserAssignedIdentityId (not *ResourceId*) when specifying a UAI as primary
   primaryUserAssignedIdentityId: azidentity.id
     publicNetworkAccess: 'Disabled'
+    // Every SQL client connects with Encrypt=Strict (TDS 8.0), which negotiates TLS 1.3.
+    minimalTlsVersion: '1.3'
     firewallRules: []
     // Single database definition replicating previous properties
     databases: [
@@ -67,6 +69,7 @@ module sqlServerModule 'br/public:avm/res/sql/server:0.14.0' = {
 
 // Connection string with Authentication=Active Directory Default
 // This uses DefaultAzureCredential (Azure CLI locally, Managed Identity in Azure)
-var connectionString = 'Server=tcp:${sqlServerFqdn};Database=${sqlDatabaseName};Authentication=Active Directory Default;'
+// Encrypt=Strict uses TDS 8.0: TLS (1.3) starts before login and the server certificate is always validated.
+var connectionString = 'Server=tcp:${sqlServerFqdn};Database=${sqlDatabaseName};Authentication=Active Directory Default;Encrypt=Strict;'
 
 output connectionString string = connectionString

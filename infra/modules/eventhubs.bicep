@@ -23,7 +23,7 @@ resource namespace 'Microsoft.EventHub/namespaces@2024-01-01' = {
   }
   properties: {
     disableLocalAuth: true
-    minimumTlsVersion: '1.2'
+    minimumTlsVersion: '1.3'
     publicNetworkAccess: 'Enabled'
     kafkaEnabled: true
     isAutoInflateEnabled: false

@@ -43,7 +43,8 @@ public sealed class ManagedIdentityAssertionValidatorTests : IDisposable
     }
 
     private string Token(string? issuer = null, string? audience = null, string? principal = Principal,
-        string lifetime = "valid", SecurityKey? key = null, bool unsigned = false)
+        string lifetime = "valid", SecurityKey? key = null, bool unsigned = false,
+        string algorithm = SecurityAlgorithms.RsaSha256)
     {
         var claims = new Dictionary<string, object>();
         if (principal is not null) claims["oid"] = principal;
@@ -58,7 +59,7 @@ public sealed class ManagedIdentityAssertionValidatorTests : IDisposable
             NotBefore = lifetime == "future" ? now.AddHours(1) : now.AddHours(-2),
             Expires = lifetime == "missing-expiry" ? null :
                 lifetime == "expired" ? now.AddHours(-1) : now.AddHours(2),
-            SigningCredentials = unsigned ? null : new(key ?? _key, SecurityAlgorithms.RsaSha256),
+            SigningCredentials = unsigned ? null : new(key ?? _key, algorithm),
         });
     }
 
@@ -80,6 +81,7 @@ public sealed class ManagedIdentityAssertionValidatorTests : IDisposable
     [InlineData("tenant")]
     [InlineData("audience")]
     [InlineData("signature")]
+    [InlineData("algorithm")]
     [InlineData("unsigned")]
     [InlineData("expired")]
     [InlineData("future")]
@@ -96,7 +98,8 @@ public sealed class ManagedIdentityAssertionValidatorTests : IDisposable
             audience: negative == "audience" ? "https://management.azure.com/" : null,
             principal: negative == "missing-oid" ? null : negative == "untrusted-oid" ? "untrusted" : Principal,
             lifetime: negative, key: negative == "signature" ? new RsaSecurityKey(other) { KeyId = "first" } : null,
-            unsigned: negative == "unsigned");
+            unsigned: negative == "unsigned",
+            algorithm: negative == "algorithm" ? SecurityAlgorithms.RsaSsaPssSha256 : SecurityAlgorithms.RsaSha256);
         Assert.Null(await _validator.ValidateAsync(token, default));
     }
 

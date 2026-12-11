@@ -15,7 +15,7 @@ behind a small Node.js OAuth gateway, so employees sign in once and call tools o
 MCP Streamable HTTP while the access tokens stay on the server. For the full guide,
 see **[docs/apps/mcp-inspector.md](../docs/apps/mcp-inspector.md)**.
 
-**Tech and hosting:** Node.js 22 gateway plus nginx in one container (remote ACR build),
+**Tech and hosting:** Node.js 24 gateway plus nginx in one container (remote ACR build),
 hosted on **Azure Container Apps** with 0–1 replicas (azd service `mcp-inspector`).
 
 ## Files
@@ -27,7 +27,7 @@ hosted on **Azure Container Apps** with 0–1 replicas (azd service `mcp-inspect
 | `gateway.test.mjs` | `node --test` suite for the gateway |
 | `nginx.conf` | Public listener on port 80 that forwards to the loopback gateway |
 | `entrypoint.sh` | Starts the gateway, waits for `/health`, then starts nginx |
-| `Dockerfile` | `node:22-bookworm-slim` image with nginx |
+| `Dockerfile` | `node:24-bookworm-slim` image with nginx |
 
 ## Test
 

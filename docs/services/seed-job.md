@@ -33,6 +33,7 @@ flowchart LR
 ```
 
 - The image is based on `mcr.microsoft.com/azure-powershell` and is built in ACR by `postprovision.sh` in the background while other setup continues.
+- The image adds the pinned `SqlServer` PowerShell module for Microsoft.Data.SqlClient, so the seed connects with `Encrypt=Strict` (TDS 8.0), which Azure SQL's TLS 1.3 minimum requires. See [Transport security and PQC readiness](../architecture/transport-and-crypto.md).
 - [`seed-job-execution.sh`](../../scripts/hooks/seed-job-execution.sh) starts an execution and returns. `azd up` does not wait for seeding to finish, so the site may be unavailable or incomplete until it does.
 - A failure to build, update or start the job fails the hook. Failures during seeding appear in the job logs and on the `/health` page, not in the `azd up` result.
 

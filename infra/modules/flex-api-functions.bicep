@@ -70,6 +70,15 @@ resource flexPlan 'Microsoft.Web/serverfarms@2023-12-01' = {
   }
 }
 
+// TLS 1.3 minimum for the app and SCM endpoints. TLS 1.3 clients also negotiate the App Service
+// front end's hybrid post-quantum key exchange (X25519MLKEM768) automatically.
+var transportSecurityConfig = {
+  minTlsVersion: '1.3'
+  scmMinTlsVersion: '1.3'
+  ftpsState: 'Disabled'
+  http20Enabled: true
+}
+
 resource functionApp 'Microsoft.Web/sites@2023-12-01' = {
   name: apiFunctionsName
   location: location
@@ -85,6 +94,7 @@ resource functionApp 'Microsoft.Web/sites@2023-12-01' = {
   }
   properties: {
     serverFarmId: flexPlan.id
+    httpsOnly: true
     virtualNetworkSubnetId: virtualNetworkSubnetId
     functionAppConfig: {
       deployment: {
@@ -109,6 +119,10 @@ resource functionApp 'Microsoft.Web/sites@2023-12-01' = {
       }
     }
     siteConfig: {
+      minTlsVersion: transportSecurityConfig.minTlsVersion
+      scmMinTlsVersion: transportSecurityConfig.scmMinTlsVersion
+      ftpsState: transportSecurityConfig.ftpsState
+      http20Enabled: transportSecurityConfig.http20Enabled
       appSettings: [
         {
           name: 'MONITORING_WORKSPACE_ID'
@@ -310,7 +324,12 @@ resource functionApp 'Microsoft.Web/sites@2023-12-01' = {
 resource functionAppCors 'Microsoft.Web/sites/config@2023-12-01' = {
   parent: functionApp
   name: 'web'
+  // Repeat the transport settings: this config/web PUT must not revert them to platform defaults.
   properties: {
+    minTlsVersion: transportSecurityConfig.minTlsVersion
+    scmMinTlsVersion: transportSecurityConfig.scmMinTlsVersion
+    ftpsState: transportSecurityConfig.ftpsState
+    http20Enabled: transportSecurityConfig.http20Enabled
     cors: {
       allowedOrigins: ['*']
     }

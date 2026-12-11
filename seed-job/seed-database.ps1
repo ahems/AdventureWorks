@@ -93,6 +93,9 @@ try {
     Write-Log "  ✓ Az.Accounts imported"
     Import-Module Az.Resources -ErrorAction Stop
     Write-Log "  ✓ Az.Resources imported"
+    # Provides Microsoft.Data.SqlClient, which supports Encrypt=Strict (TDS 8.0 / TLS 1.3).
+    Import-Module SqlServer -ErrorAction Stop
+    Write-Log "  ✓ SqlServer imported"
 } catch {
     if ($seedTelemetryEnabled) {
         $null = Send-SeedLifecycleEvent -Phase failed -Stage modules -Mode $seedMode -ScriptVersion $ScriptVersion
@@ -510,9 +513,9 @@ Write-Log "  Server: $serverFqdn"
 Write-Log "  Database: $sqlDatabaseName"
 
 try {
-    $connectionString = "Server=$serverFqdn;Database=$sqlDatabaseName;Encrypt=True;TrustServerCertificate=False;";
+    $connectionString = "Server=$serverFqdn;Database=$sqlDatabaseName;Encrypt=Strict;";
     $connType = [System.Type]::GetType('Microsoft.Data.SqlClient.SqlConnection, Microsoft.Data.SqlClient')
-    if (-not $connType) { $connType = [System.Data.SqlClient.SqlConnection] }
+    if (-not $connType) { throw 'Microsoft.Data.SqlClient is unavailable; Encrypt=Strict (TDS 8.0) requires the SqlServer module.' }
     $conn = [Activator]::CreateInstance($connType, $connectionString)
     $accessTokenProp = $connType.GetProperty('AccessToken')
     if (-not $accessTokenProp) { throw 'Current SQL client library does not expose AccessToken property; install Microsoft.Data.SqlClient package.' }
@@ -982,7 +985,7 @@ EXEC sp_executesql @sql;
             
             # Create connection for idempotency check
             $connType = [System.Type]::GetType('Microsoft.Data.SqlClient.SqlConnection, Microsoft.Data.SqlClient')
-            if (-not $connType) { $connType = [System.Data.SqlClient.SqlConnection] }
+            if (-not $connType) { throw 'Microsoft.Data.SqlClient is unavailable; Encrypt=Strict (TDS 8.0) requires the SqlServer module.' }
             
             $checkConn = [Activator]::CreateInstance($connType, $connString)
             $accessTokenProp = $connType.GetProperty('AccessToken')
@@ -1097,7 +1100,7 @@ EXEC sp_executesql @sql;
                     $token = $using:threadToken
                     
                     $connType = [System.Type]::GetType('Microsoft.Data.SqlClient.SqlConnection, Microsoft.Data.SqlClient')
-                    if (-not $connType) { $connType = [System.Data.SqlClient.SqlConnection] }
+                    if (-not $connType) { throw 'Microsoft.Data.SqlClient is unavailable; Encrypt=Strict (TDS 8.0) requires the SqlServer module.' }
                     
                     $threadConn = [Activator]::CreateInstance($connType, $connStr)
                     $accessTokenProp = $connType.GetProperty('AccessToken')
@@ -2244,7 +2247,7 @@ ORDER BY ORDINAL_POSITION
                 # Use SqlBulkCopy for fast insert (tables without special columns or identity columns)
                 Write-Log "    Bulk inserting $rowCount rows..."
                 
-                $bulkCopy = New-Object System.Data.SqlClient.SqlBulkCopy($conn)
+                $bulkCopy = New-Object Microsoft.Data.SqlClient.SqlBulkCopy($conn)
                 $bulkCopy.DestinationTableName = "[$schemaName].[$tableName]"
                 $bulkCopy.BatchSize = 5000
                 $bulkCopy.BulkCopyTimeout = 300

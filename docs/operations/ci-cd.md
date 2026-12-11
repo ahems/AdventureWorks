@@ -30,7 +30,7 @@ The repository has two GitHub Actions workflows in [`.github/workflows/`](../../
 | `offline-tests` | `npm run typecheck` for the three frontends, `app-admin` and `app-manufacturing` Vitest, storefront and `mcp-inspector` `node --test`, the offline frontend harnesses in `tests/scripts`, `pytest tests/scripts`, seed-job Python tests and `dotnet build` of `manufacturing-agent`. Each step runs even if an earlier one fails; the final step fails the job and names every failed step. |
 | `swa-build` | `swa build adventure-eshop` for the storefront |
 
-The workflow uses Node.js 20 and Python 3.12 and needs no Azure credentials. It does not run linters, the seed PowerShell tests or any deployed check; see [Testing strategy](../testing/testing-strategy.md#what-ci-covers).
+The workflow uses Node.js 24 and Python 3.12 and needs no Azure credentials. It does not run linters, the seed PowerShell tests or any deployed check; see [Testing strategy](../testing/testing-strategy.md#what-ci-covers).
 
 ## Deploy workflow
 

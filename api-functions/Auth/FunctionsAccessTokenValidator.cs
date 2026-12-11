@@ -99,6 +99,8 @@ public sealed class FunctionsAccessTokenValidator
             RequireSignedTokens = true,
             ValidateIssuerSigningKey = true,
             IssuerSigningKeys = configuration.SigningKeys,
+            // api-mcp signs with RS256; pinning the algorithm keeps a future key-type migration explicit.
+            ValidAlgorithms = [SecurityAlgorithms.RsaSha256],
             ClockSkew = _options.ClockSkew,
             NameClaimType = "name",
             RoleClaimType = "role",

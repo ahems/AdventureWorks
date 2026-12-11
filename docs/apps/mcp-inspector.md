@@ -27,7 +27,7 @@ It wraps the open-source [`@modelcontextprotocol/inspector`](https://github.com/
 | Who uses it | Internal employees: any admin role (`executive-admin`, `sales-admin`, `marketing-admin`, `inventory-admin`, `operations-admin`) or `manufacturing-engineer`. Customers cannot sign in. |
 | What it demonstrates | MCP Streamable HTTP, OAuth resource-bound tokens (one for api-mcp and one for DAB), and per-role tool authorization in the [tool scope matrix](../features/mcp-oauth/TOOL_SCOPE_MATRIX.md) and DAB entity permissions. |
 | How users get there | Two deep links on the admin portal's [Utilities page](admin-portal.md) (custom MCP and DAB MCP), or `MCP_INSPECTOR_URL` from `azd env get-value MCP_INSPECTOR_URL --no-prompt`. |
-| Hosting | Azure Container App (0.25 vCPU / 0.5 GiB, 0–1 replicas, external ingress on port 80), built remotely in Azure Container Registry from `mcp-inspector/Dockerfile` (`node:22-bookworm-slim`). |
+| Hosting | Azure Container App (0.25 vCPU / 0.5 GiB, 0–1 replicas, external ingress on port 80), built remotely in Azure Container Registry from `mcp-inspector/Dockerfile` (`node:24-bookworm-slim`). |
 
 ## Page and endpoint map
 

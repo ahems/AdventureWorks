@@ -138,12 +138,12 @@ sudo apt-get install -y powershell
 
 PowerShell is invoked on Linux with `pwsh`.
 
-## 10. Install Node.js 22 LTS
+## 10. Install Node.js 24 LTS
 
-The storefront (`app`) service runs `npm install` and a Vite build on the deploying machine before it is uploaded to Azure Static Web Apps, so Node.js and npm are required inside WSL. The dev container and the GitHub deployment workflow both use Node.js 22.
+The storefront (`app`) service runs `npm install` and a Vite build on the deploying machine before it is uploaded to Azure Static Web Apps, so Node.js and npm are required inside WSL. The dev container and the GitHub deployment workflow both use Node.js 24.
 
 ```bash
-curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
 sudo apt-get install -y nodejs
 node --version && npm --version
 ```

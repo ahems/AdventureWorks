@@ -83,7 +83,7 @@ flowchart LR
 | Refresh token | 12 hours absolute, not sliding (configurable 1–168) |
 | Login cookie | 30 minutes |
 
-Tokens are signed with RS256 using the `mcp-signing` certificate from Key Vault, which
+Tokens are signed with RS256 using the RSA 3072 `mcp-signing` certificate from Key Vault, which
 api-mcp reads with its managed identity. The `/token` credentials grant is limited to 20
 requests per minute per IP (code, refresh and managed-identity grants to 300), and `/login`
 to 10.

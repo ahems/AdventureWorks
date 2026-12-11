@@ -25,7 +25,7 @@ public interface ISigningKeyProvider
 }
 
 /// <summary>
-/// Development / test signing key: an ephemeral RSA-2048 key generated per process.
+/// Development / test signing key: an ephemeral RSA-3072 key generated per process.
 /// Never used when Key Vault signing is configured. Acceptable for local single-instance
 /// use because tokens are short-lived and there is a single replica.
 /// </summary>
@@ -33,7 +33,7 @@ public sealed class DevelopmentSigningKeyProvider : ISigningKeyProvider
 {
     private readonly Lazy<SigningMaterial> _material = new(() =>
     {
-        var rsa = RSA.Create(2048);
+        var rsa = RSA.Create(3072);
         var key = new RsaSecurityKey(rsa) { KeyId = "dev-" + Guid.NewGuid().ToString("N")[..8] };
         return new SigningMaterial
         {

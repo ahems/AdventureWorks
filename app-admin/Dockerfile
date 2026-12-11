@@ -1,5 +1,5 @@
-# Build stage
-FROM mcr.microsoft.com/mirror/docker/library/node:20-bookworm-slim AS builder
+# Build stage (Node 24 bundles OpenSSL 3.5: TLS 1.3 with hybrid X25519MLKEM768 key exchange)
+FROM node:24-bookworm-slim AS builder
 
 WORKDIR /app
 
@@ -16,7 +16,7 @@ COPY . .
 RUN npm run build
 
 # Production stage - serve with 'serve'
-FROM mcr.microsoft.com/mirror/docker/library/node:20-bookworm-slim
+FROM node:24-bookworm-slim
 
 WORKDIR /app
 

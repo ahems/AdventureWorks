@@ -18,7 +18,7 @@ The repository's dev container provides every CLI and SDK used to build, test an
 
 | Source | Contents |
 | --- | --- |
-| [`.devcontainer/Dockerfile`](../../.devcontainer/Dockerfile) | Ubuntu 24.04 devcontainers base image, curl/wget, Git LFS, Node.js 22 (NodeSource) and the Azure Static Web Apps CLI (`@azure/static-web-apps-cli`) |
+| [`.devcontainer/Dockerfile`](../../.devcontainer/Dockerfile) | Ubuntu 24.04 devcontainers base image, curl/wget, Git LFS, Node.js 24 (NodeSource) and the Azure Static Web Apps CLI (`@azure/static-web-apps-cli`) |
 | [`.devcontainer/devcontainer.json`](../../.devcontainer/devcontainer.json) features | Azure CLI, Git with LFS, Azure Developer CLI, PowerShell, .NET SDK 10.0 |
 | VS Code extensions | Bicep, PowerShell, ESLint, Prettier, Tailwind CSS |
 | Environment | `AZD_SKIP_FIRST_RUN=true`; the host must provide at least 8 GB of memory |

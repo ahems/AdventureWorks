@@ -703,7 +703,7 @@ the MCP Inspector. Keep these separate from the fast suite.
 1. Provisions an **RBAC-enabled Key Vault** and its private endpoint/DNS link
    (`infra/modules/keyvault.bicep`).
 2. Grants `api-mcp`'s managed identity **`Key Vault Secrets User`** (vault-scoped).
-3. Creates the **`mcp-signing`** RSA certificate only if absent (`postprovision`
+3. Creates the **`mcp-signing`** RSA 3072 certificate only if absent (`postprovision`
    hook, with bounded read-only propagation checks and no blind create retry).
 4. Configures the **issuer** and **canonical MCP resource URL** from the Container Apps
    environment default domain (no hard-coded hostnames).

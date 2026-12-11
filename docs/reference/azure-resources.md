@@ -42,7 +42,7 @@ See [networking](../architecture/networking.md).
 
 | Resource | Module | SKU / tier | Purpose | Identity and access |
 |---|---|---|---|---|
-| Azure SQL server `av-sql-*` and database | [`database.bicep`](../../infra/modules/database.bicep) | General Purpose serverless `GP_S_Gen5_4`, 0.5 minimum vCores, auto-pause after 60 minutes, 32 GB | AdventureWorks database | Entra-only authentication; administrator is the seed identity; public network access disabled after deployment; private endpoint |
+| Azure SQL server `av-sql-*` and database | [`database.bicep`](../../infra/modules/database.bicep) | General Purpose serverless `GP_S_Gen5_4`, 0.5 minimum vCores, auto-pause after 60 minutes, 32 GB | AdventureWorks database | Entra-only authentication; administrator is the seed identity; public network access disabled after deployment; private endpoint; TLS 1.3 minimum, clients use `Encrypt=Strict` |
 | Storage account | [`storage.bicep`](../../infra/modules/storage.bicep) | Standard_LRS, StorageV2, Cool access tier | Functions host and Durable Task hub, application queues, tables and blobs, seed-log file share | Shared key access off; public network access off; private endpoints; runtime identity has data roles |
 
 See [storage resources](storage-resources.md) for every queue, table and container, and [data stores](../architecture/data-stores.md).
@@ -58,7 +58,7 @@ See [storage resources](storage-resources.md) for every queue, table and contain
 | Container app `av-app-manufactur-*` | [`aca-app-manufacturing.bicep`](../../infra/modules/aca-app-manufacturing.bicep) | 0.25 CPU, 0.5 Gi, 0–3 replicas | Manufacturing portal | Runtime identity |
 | Container app `av-mcp-inspector-*` | [`aca-mcp-inspector.bicep`](../../infra/modules/aca-mcp-inspector.bicep) | 0.25 CPU, 0.5 Gi, 0–1 replicas | MCP Inspector | Runtime identity |
 | Container Apps job `av-seed-job-*` | [`aca-seed-job.bicep`](../../infra/modules/aca-seed-job.bicep) | 2 CPU, 4 Gi, manual trigger, 2,000-second timeout, no retries | Creates and loads the database | Seed identity |
-| Function App and plan `av-func-*` | [`flex-api-functions.bicep`](../../infra/modules/flex-api-functions.bicep) | Flex Consumption FC1, up to 5 instances, 2,048 MB, .NET 10 isolated, no always-ready instances | Business logic, queues, timers, Durable orchestrations | Runtime identity; VNet integration; OAuth enforced |
+| Function App and plan `av-func-*` | [`flex-api-functions.bicep`](../../infra/modules/flex-api-functions.bicep) | Flex Consumption FC1, up to 5 instances, 2,048 MB, .NET 10 isolated, no always-ready instances | Business logic, queues, timers, Durable orchestrations | Runtime identity; VNet integration; OAuth enforced; HTTPS only, TLS 1.3 minimum, FTPS off |
 | Static Web App `av-app-*` | [`swa-app.bicep`](../../infra/modules/swa-app.bicep) | Standard; the main location when Static Web Apps supports it (`westus2`, `centralus`, `eastus2`, `westeurope`, `eastasia`), otherwise East US 2 (`staticWebAppLocation`) | Storefront | Deployment token |
 | Container registry `avacr*` | [`acr.bicep`](../../infra/modules/acr.bicep) | Basic | Images built remotely by azd | Admin user off; both identities have `AcrPull` |
 
@@ -69,7 +69,7 @@ Container apps scale to zero, so the first request after an idle period is slow.
 | Resource | Module | SKU / tier | Purpose | Identity and access |
 |---|---|---|---|---|
 | Web PubSub `av-wps-*` | [`webpubsub.bicep`](../../infra/modules/webpubsub.bicep) | Free_F1 (20 concurrent connections, 20,000 messages per day) | Real-time push to the three frontends | Local auth off; runtime identity has Web PubSub Service Owner |
-| Event Hubs namespace `av-evh-*` with hub `sql-changes` | [`eventhubs.bicep`](../../infra/modules/eventhubs.bicep) | Standard, 1 throughput unit; hub with 2 partitions, 1-day retention and consumer group `functions` | Receives Azure SQL Change Event Streaming events for the `DatabaseChanges` trigger | Local (SAS) auth off, TLS 1.2, public endpoint (required by Change Event Streaming); runtime identity has Event Hubs Data Sender and Data Receiver on the hub |
+| Event Hubs namespace `av-evh-*` with hub `sql-changes` | [`eventhubs.bicep`](../../infra/modules/eventhubs.bicep) | Standard, 1 throughput unit; hub with 2 partitions, 1-day retention and consumer group `functions` | Receives Azure SQL Change Event Streaming events for the `DatabaseChanges` trigger | Local (SAS) auth off, TLS 1.3 minimum, public endpoint (required by Change Event Streaming); runtime identity has Event Hubs Data Sender and Data Receiver on the hub |
 | Communication Services, Email Communication Service and Azure-managed domain `av-comms-*` | [`communication.bicep`](../../infra/modules/communication.bicep) | Global resource, United States data location | Transactional email | Local auth off; runtime identity has Communication and Email Service Owner |
 
 ## AI

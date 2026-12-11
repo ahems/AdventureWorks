@@ -186,7 +186,7 @@ echo "Preparing the MCP OAuth signing certificate..."
 # identity already holds "Key Vault Secrets User" (granted in Bicep) to read the
 # certificate PFX. Here we (a) grant the deployer the narrow "Key Vault
 # Certificates Officer" role scoped to the vault, then (b) create a self-signed
-# exportable RSA 2048 certificate if one does not already exist. Both steps are
+# exportable RSA 3072 certificate if one does not already exist. Both steps are
 # idempotent so re-running azd up is safe.
 KEY_VAULT_NAME=$(azd env get-value 'MCP_SIGNING_KEY_VAULT_NAME' 2>/dev/null | head -n1 | tr -d '\n\r ')
 SIGNING_CERT_NAME=$(azd env get-value 'MCP_SIGNING_CERTIFICATE_NAME' 2>/dev/null | head -n1 | tr -d '\n\r ')
@@ -380,7 +380,7 @@ PY
     if [ "$CERT_PRESENT" = "true" ]; then
         echo "  Signing certificate '$SIGNING_CERT_NAME' already exists in $KEY_VAULT_NAME"
     else
-        # Self-signed, exportable RSA 2048 so api-mcp can read the PFX (private key)
+        # Self-signed, exportable RSA 3072 (128-bit security, NIST SP 800-57) so api-mcp can read the PFX (private key)
         # via the Secrets endpoint. contentType application/x-pkcs12 => PFX with key.
         CERT_POLICY_FILE=$(mktemp /tmp/mcp-signing-policy.XXXXXX.json)
         cat > "$CERT_POLICY_FILE" <<'POLICY'
@@ -389,7 +389,7 @@ PY
   "keyProperties": {
     "exportable": true,
     "keyType": "RSA",
-    "keySize": 2048,
+    "keySize": 3072,
     "reuseKey": false
   },
   "secretProperties": { "contentType": "application/x-pkcs12" },
@@ -558,8 +558,10 @@ if [ -n "$SQL_SERVER_NAME" ] && [ -n "$SQL_DATABASE_NAME" ] && [ -n "$USER_MANAG
         
         # Execute SQL with token
         try {
-            \$connString = 'Server=tcp:$SQL_SERVER_NAME.database.windows.net,1433;Initial Catalog=$SQL_DATABASE_NAME;Encrypt=True;TrustServerCertificate=False;'
-            \$conn = New-Object System.Data.SqlClient.SqlConnection(\$connString)
+            # SQL requires TLS 1.3, which needs Encrypt=Strict (TDS 8.0) from Microsoft.Data.SqlClient (SqlServer module).
+            Import-Module SqlServer -ErrorAction Stop
+            \$connString = 'Server=tcp:$SQL_SERVER_NAME.database.windows.net,1433;Initial Catalog=$SQL_DATABASE_NAME;Encrypt=Strict;'
+            \$conn = New-Object Microsoft.Data.SqlClient.SqlConnection(\$connString)
             \$conn.AccessToken = \$token
             \$conn.Open()
             \$cmd = \$conn.CreateCommand()

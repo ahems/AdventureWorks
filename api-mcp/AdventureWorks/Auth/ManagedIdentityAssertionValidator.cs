@@ -110,6 +110,8 @@ public sealed class EntraManagedIdentityAssertionValidator : IServiceAssertionVa
             ValidAudiences = new[] { ManagedIdentityGrant.TokenExchangeAudience, "api://AzureADTokenExchange" },
             IssuerSigningKeys = keys.GetSigningKeys(),
             ValidateIssuerSigningKey = true,
+            // Entra managed-identity assertions are RS256.
+            ValidAlgorithms = [SecurityAlgorithms.RsaSha256],
             RequireSignedTokens = true,
             RequireExpirationTime = true,
             ValidateLifetime = true,

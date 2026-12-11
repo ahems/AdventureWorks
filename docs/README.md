@@ -34,6 +34,7 @@ Unfamiliar terms are defined in the [glossary](glossary.md).
 - [Identity and authentication](architecture/identity-and-auth.md) — managed identities, OAuth tokens, scopes, roles and categories.
 - [AI architecture](architecture/ai-architecture.md) — Foundry models, prompt agents, hosted agent and MCP tools.
 - [Networking](architecture/networking.md) — virtual network, subnets, private endpoints and public ingress.
+- [Transport security and PQC readiness](architecture/transport-and-crypto.md) — TLS settings per service and the post-quantum cryptography roadmap.
 - [DAB naming conventions](architecture/dab-naming-conventions.md) — how database tables map to GraphQL and REST names.
 
 ![AdventureWorks ideal production reference architecture](AdventureWorks-Reference-Architecture.svg)
@@ -98,6 +99,7 @@ live in this folder.
 ## 6. Security and identity
 
 - [Identity and authentication](architecture/identity-and-auth.md) — overview of user OAuth and Azure workload identities.
+- [Transport security and PQC readiness](architecture/transport-and-crypto.md) — TLS 1.3 minimums, SQL strict encryption, token signing and the post-quantum roadmap.
 - [MCP OAuth](features/mcp-oauth/README.md) — api-mcp authorization server, clients, grants and resource tokens.
 - [MCP tool scope matrix](features/mcp-oauth/TOOL_SCOPE_MATRIX.md) — required scope and access rules for each MCP tool.
 - [Functions OAuth](features/functions-oauth/README.md) — how Functions validates tokens, scopes, categories and ownership.

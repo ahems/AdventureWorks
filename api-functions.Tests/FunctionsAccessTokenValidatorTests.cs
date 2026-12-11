@@ -70,6 +70,7 @@ public sealed class FunctionsAccessTokenValidatorTests : IDisposable
     [InlineData("unknown-category")]
     [InlineData("anonymous")]
     [InlineData("signature")]
+    [InlineData("algorithm")]
     [InlineData("malformed")]
     [InlineData("missing")]
     public async Task Invalid_tokens_never_produce_a_principal(string defect)
@@ -88,6 +89,7 @@ public sealed class FunctionsAccessTokenValidatorTests : IDisposable
             "anonymous" => Token(category: "anonymous"),
             "signature" => Token(signing: new SigningCredentials(new RsaSecurityKey(otherRsa),
                 SecurityAlgorithms.RsaSha256)),
+            "algorithm" => Token(signing: new SigningCredentials(_key, SecurityAlgorithms.RsaSsaPssSha256)),
             "malformed" => "not-a-jwt",
             "missing" => "",
             _ => throw new ArgumentOutOfRangeException(nameof(defect)),

@@ -24,7 +24,7 @@ try
     {
         DataSource = sql.GetProperty("host").GetString(),
         InitialCatalog = sql.GetProperty("database").GetString(),
-        Encrypt = true, TrustServerCertificate = false, ConnectTimeout = 30,
+        Encrypt = SqlConnectionEncryptOption.Strict, ConnectTimeout = 30,
     };
     await using var connection = new SqlConnection(builder.ConnectionString) { AccessToken = token.Token };
     await connection.OpenAsync();

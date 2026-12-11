@@ -26,6 +26,7 @@ Start with README.md and QUICKSTART.md. Use docs/glossary.md for terminology. Ag
 - [Identity and authentication](docs/architecture/identity-and-auth.md): Managed identities, OAuth resource tokens, scopes, roles and categories.
 - [AI architecture](docs/architecture/ai-architecture.md): Foundry models, prompt agents, hosted agent and MCP tools.
 - [Networking](docs/architecture/networking.md): Virtual network, subnets, private endpoints and public ingress.
+- [Transport security and PQC readiness](docs/architecture/transport-and-crypto.md): TLS 1.3 minimums, SQL strict encryption, token signing and the post-quantum roadmap.
 - [DAB naming conventions](docs/architecture/dab-naming-conventions.md): How database tables map to DAB GraphQL and REST names.
 - [Reference architecture diagram](docs/AdventureWorks-Reference-Architecture.svg): SVG diagram of the Azure services and how they connect.
 - [Demo recording (GIF)](docs/adventureworks-demo.gif) and [demo recording (WebM)](docs/adventureworks-demo.webm): Short screen recording of the storefront and portals.

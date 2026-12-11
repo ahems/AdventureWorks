@@ -36,6 +36,7 @@ $connection = $null
 $reader = $null
 try {
     Import-Module Az.Accounts -ErrorAction Stop | Out-Null
+    Import-Module SqlServer -ErrorAction Stop | Out-Null
     Disable-AzContextAutosave -Scope Process | Out-Null
     Connect-AzAccount -Identity -AccountId $seedProbeConfig.clientId `
         -TenantId $seedProbeConfig.tenantId -ErrorAction Stop | Out-Null
@@ -68,9 +69,9 @@ try {
     $result.status = 'BLOCKED'
 
     $result.phase = 'sql-connect'
-    $connectionString = "Server=$($seedProbeConfig.sqlHost);Database=$($seedProbeConfig.database);Encrypt=True;TrustServerCertificate=False;Connect Timeout=30"
+    $connectionString = "Server=$($seedProbeConfig.sqlHost);Database=$($seedProbeConfig.database);Encrypt=Strict;Connect Timeout=30"
     $type = [System.Type]::GetType('Microsoft.Data.SqlClient.SqlConnection, Microsoft.Data.SqlClient')
-    if (-not $type) { $type = [System.Data.SqlClient.SqlConnection] }
+    if (-not $type) { throw 'Microsoft.Data.SqlClient is unavailable' }
     $connection = [Activator]::CreateInstance($type, $connectionString)
     $accessTokenProperty = $type.GetProperty('AccessToken')
     if (-not $accessTokenProperty) { throw 'SQL access token support is unavailable' }
