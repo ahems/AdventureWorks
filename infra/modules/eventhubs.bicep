@@ -23,7 +23,8 @@ resource namespace 'Microsoft.EventHub/namespaces@2024-01-01' = {
   }
   properties: {
     disableLocalAuth: true
-    minimumTlsVersion: '1.3'
+    // Event Hubs rejects '1.3' at deployment (InvalidMinTLSValue); 1.2 is the highest supported minimum.
+    minimumTlsVersion: '1.2'
     publicNetworkAccess: 'Enabled'
     kafkaEnabled: true
     isAutoInflateEnabled: false

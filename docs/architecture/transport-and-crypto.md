@@ -20,7 +20,7 @@ computer can forge them.
 |---|---|---|---|
 | Browser or client → Function App | Platform (App Service front ends) | `minTlsVersion` and `scmMinTlsVersion` `1.3`, `httpsOnly`, FTPS disabled, HTTP/2 ([`flex-api-functions.bicep`](../../infra/modules/flex-api-functions.bicep)) | Yes, when the client offers it: App Service negotiates hybrid `X25519MLKEM768` on TLS 1.3 |
 | Services → Azure SQL (private endpoint) | Azure SQL gateway | `minimalTlsVersion: '1.3'` ([`database.bicep`](../../infra/modules/database.bicep)); clients use `Encrypt=Strict` (TDS 8.0) | Not documented by Azure SQL |
-| Azure SQL Change Event Streaming → Event Hubs | Event Hubs | `minimumTlsVersion: '1.3'` ([`eventhubs.bicep`](../../infra/modules/eventhubs.bicep)) | Not documented |
+| Azure SQL Change Event Streaming → Event Hubs | Event Hubs | `minimumTlsVersion: '1.2'` ([`eventhubs.bicep`](../../infra/modules/eventhubs.bicep)); Event Hubs rejects a `'1.3'` minimum | Not documented |
 | Services → Storage (private endpoints) | Storage | `minimumTlsVersion: 'TLS1_2'`; Storage has no `TLS1_3` minimum, but negotiates TLS 1.3 when the client offers it | Not documented |
 | Clients → Container Apps ingress (DAB, api-mcp, admin, manufacturing, MCP Inspector) | Container Apps environment | None available; ingress accepts TLS 1.2 and 1.3 | Not documented |
 | Storefront → Static Web Apps | Platform | None available | Not documented |
@@ -34,10 +34,14 @@ computer can forge them.
 
 ### TLS 1.3 minimums where the platform allows
 
-Functions, Azure SQL and Event Hubs reject clients older than TLS 1.3. All callers
+Functions and Azure SQL reject clients older than TLS 1.3. All callers
 are modern Azure SDKs, Microsoft.Data.SqlClient, browsers or Node 24, so none is
 locked out. TLS 1.3 is also the only version that carries the hybrid ML-KEM
 groups.
+
+Event Hubs stays at an explicit TLS 1.2 minimum. A deployment with
+`minimumTlsVersion: '1.3'` failed with `InvalidMinTLSValue: The specified
+minimumTLSVersion 1.3 is unsupported`, although the API schema accepts the value.
 
 The Function App applies the TLS settings in both `siteConfig` and the
 `config/web` CORS resource, because that later PUT would otherwise reset them to
@@ -95,15 +99,9 @@ therefore subject to Docker Hub pull limits.
 These changes affect provisioning, so they apply only when the environment is
 recreated. After recreation and a successful seed job, check the following:
 
-1. **Change Event Streaming with Event Hubs at TLS 1.3.** Change Event Streaming
-   is a preview feature, and Microsoft does not document whether its producer
-   supports TLS 1.3. Run a database mutation and confirm that a
-   `database-changed` Web PubSub event arrives. If events stop, set
-   `minimumTlsVersion` back to `'1.2'` in
-   [`eventhubs.bicep`](../../infra/modules/eventhubs.bicep) and record why here.
-2. **SQL access with `Encrypt=Strict`.** The seed job finishes, and DAB and
+1. **SQL access with `Encrypt=Strict`.** The seed job finishes, and DAB and
    Functions can read and write.
-3. **OAuth with RSA 3072.** Login succeeds, and the `jwks_uri` advertised in
+2. **OAuth with RSA 3072.** Login succeeds, and the `jwks_uri` advertised in
    api-mcp's authorization-server metadata returns a 3072-bit key.
 
 ## PQC roadmap
@@ -112,7 +110,7 @@ recreated. After recreation and a successful seed job, check the following:
 |---|---|---|
 | Done | — | TLS 1.3 minimums where supported; hybrid ML-KEM on Function App ingress and Node 24 outbound; RSA 3072 signing; RS256 allowlists |
 | Next | The .NET base images (Functions host, `mcr.microsoft.com/dotnet/aspnet`, DAB) ship OpenSSL 3.5 or later | Rebuild. .NET 10 then offers hybrid ML-KEM groups through the system OpenSSL with no code change; confirm with a TLS probe |
-| Next | Container Apps, Static Web Apps, Storage, Key Vault or Azure SQL announce PQC key exchange or TLS 1.3 minimums | Adopt the setting in Bicep and update the inventory |
+| Next | Container Apps, Static Web Apps, Storage, Event Hubs, Key Vault or Azure SQL announce PQC key exchange or TLS 1.3 minimums | Adopt the setting in Bicep and update the inventory |
 | Later | Key Vault ML-DSA keys reach general availability, and OpenIddict, Microsoft.IdentityModel and DAB can sign and validate ML-DSA or composite JWTs | Create an ML-DSA (or composite) signing key next to RSA, publish both in JWKS, add the new algorithm to each `ValidAlgorithms`, then remove RS256 |
 | Later | Public CAs issue ML-DSA certificates and browsers trust them | Platform-managed certificates follow; no application change expected |
 

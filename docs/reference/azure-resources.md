@@ -69,7 +69,7 @@ Container apps scale to zero, so the first request after an idle period is slow.
 | Resource | Module | SKU / tier | Purpose | Identity and access |
 |---|---|---|---|---|
 | Web PubSub `av-wps-*` | [`webpubsub.bicep`](../../infra/modules/webpubsub.bicep) | Free_F1 (20 concurrent connections, 20,000 messages per day) | Real-time push to the three frontends | Local auth off; runtime identity has Web PubSub Service Owner |
-| Event Hubs namespace `av-evh-*` with hub `sql-changes` | [`eventhubs.bicep`](../../infra/modules/eventhubs.bicep) | Standard, 1 throughput unit; hub with 2 partitions, 1-day retention and consumer group `functions` | Receives Azure SQL Change Event Streaming events for the `DatabaseChanges` trigger | Local (SAS) auth off, TLS 1.3 minimum, public endpoint (required by Change Event Streaming); runtime identity has Event Hubs Data Sender and Data Receiver on the hub |
+| Event Hubs namespace `av-evh-*` with hub `sql-changes` | [`eventhubs.bicep`](../../infra/modules/eventhubs.bicep) | Standard, 1 throughput unit; hub with 2 partitions, 1-day retention and consumer group `functions` | Receives Azure SQL Change Event Streaming events for the `DatabaseChanges` trigger | Local (SAS) auth off, TLS 1.2 minimum (Event Hubs rejects 1.3), public endpoint (required by Change Event Streaming); runtime identity has Event Hubs Data Sender and Data Receiver on the hub |
 | Communication Services, Email Communication Service and Azure-managed domain `av-comms-*` | [`communication.bicep`](../../infra/modules/communication.bicep) | Global resource, United States data location | Transactional email | Local auth off; runtime identity has Communication and Email Service Owner |
 
 ## AI
