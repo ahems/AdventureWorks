@@ -38,20 +38,22 @@ def settings(principals=SHARED, previous_hosted=None):
 
 
 class HostedAgentMcpTrustTests(unittest.TestCase):
-    def resolve(self, deployed=None, configured=None, runtime=SHARED, endpoint=ENDPOINT):
+    def resolve(self, deployed=None, configured=None, runtime=SHARED, endpoint=ENDPOINT,
+                project_endpoint=""):
         responses = [{"principalId": runtime}]
-        if endpoint:
+        if endpoint or project_endpoint:
             responses.append(agent() if deployed is None else deployed)
         responses.append(settings() if configured is None else configured)
         with patch.object(trust, "azure_json",
                           side_effect=responses) as reads:
             result = trust.resolve_trust(endpoint, "resource-group", "mcp-app",
-                                         "runtime-identity", SUBSCRIPTION)
+                                         "runtime-identity", SUBSCRIPTION, project_endpoint)
         return result, reads.call_args_list
 
     def test_discovers_instance_principal_preserves_shared_and_uses_read_only_calls(self):
         result, calls = self.resolve()
-        self.assertEqual(result, {"trusted": f"{SHARED},{HOSTED}", "functions": SHARED, "hosted": HOSTED})
+        self.assertEqual(result, {"trusted": f"{SHARED},{HOSTED}", "functions": SHARED,
+                                  "hosted": HOSTED, "endpoint": ENDPOINT})
         self.assertNotIn(BLUEPRINT, result["trusted"])
         self.assertNotIn(OTHER, result["trusted"])
         self.assertEqual(calls[0].args[0], [
@@ -72,23 +74,34 @@ class HostedAgentMcpTrustTests(unittest.TestCase):
 
     def test_identity_rotation_adds_new_principal_without_revoking_existing_trust(self):
         result, _ = self.resolve(deployed=agent(OTHER), configured=settings(f"{SHARED},{HOSTED}"))
-        self.assertEqual(result, {"trusted": f"{SHARED},{HOSTED},{OTHER}", "functions": SHARED, "hosted": OTHER})
+        self.assertEqual(result, {"trusted": f"{SHARED},{HOSTED},{OTHER}", "functions": SHARED,
+                                  "hosted": OTHER, "endpoint": ENDPOINT})
 
     def test_identity_rotation_removes_only_the_previously_configured_hosted_principal(self):
         result, _ = self.resolve(deployed=agent(OTHER),
                                  configured=settings(f"{SHARED},{HOSTED},{BLUEPRINT}", HOSTED))
         self.assertEqual(result, {
             "trusted": f"{SHARED},{BLUEPRINT},{OTHER}", "functions": SHARED, "hosted": OTHER,
+            "endpoint": ENDPOINT,
         })
 
-    def test_absent_hosted_endpoint_clears_its_profile_without_changing_trust(self):
-        result, calls = self.resolve(endpoint="", configured=settings(f"{SHARED},{HOSTED}"))
-        self.assertEqual(result, {"trusted": f"{SHARED},{HOSTED}", "functions": SHARED, "hosted": ""})
-        self.assertEqual(len(calls), 2)
+    def test_missing_azd_endpoint_discovers_live_agent_from_selected_project(self):
+        result, calls = self.resolve(endpoint="",
+                                     project_endpoint="https://account.services.ai.azure.com/api/projects/project",
+                                     configured=settings(f"{SHARED},{HOSTED}", HOSTED))
+        self.assertEqual(result, {"trusted": f"{SHARED},{HOSTED}", "functions": SHARED,
+                                  "hosted": HOSTED, "endpoint": ENDPOINT})
+        self.assertEqual(len(calls), 3)
+        self.assertIn(trust.agent_url(ENDPOINT), calls[1].args[0])
 
-    def test_absent_hosted_endpoint_removes_the_previous_hosted_principal(self):
-        result, _ = self.resolve(endpoint="", configured=settings(f"{SHARED},{HOSTED},{OTHER}", HOSTED))
-        self.assertEqual(result, {"trusted": f"{SHARED},{OTHER}", "functions": SHARED, "hosted": ""})
+    def test_missing_or_invalid_project_never_clears_existing_hosted_trust(self):
+        for project in ("", "https://attacker.test/api/projects/project",
+                        "https://account.services.ai.azure.com/api/projects/project?other=1",
+                        "https://account.services.ai.azure.com/api/projects/project/agents/other"):
+            with self.subTest(project=project), patch.object(trust, "azure_json") as read:
+                with self.assertRaises(ValueError):
+                    trust.resolve_trust("", "group", "app", "identity", SUBSCRIPTION, project)
+                read.assert_not_called()
 
     def test_runtime_identity_must_be_trusted_and_distinct_from_hosted(self):
         for runtime, configured, deployed in [

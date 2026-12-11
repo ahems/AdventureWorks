@@ -90,7 +90,7 @@ See [AI architecture](../architecture/ai-architecture.md) and [Foundry agents](.
 |---|---|---|---|
 | Log Analytics workspace | [`applicationinsights.bicep`](../../infra/modules/applicationinsights.bicep) | PerGB2018, 30-day retention, 1 GB daily cap | Logs for Container Apps and Application Insights |
 | Application Insights | `applicationinsights.bicep` | Workspace-based | Telemetry from every service |
-| Azure Monitor health model `aw-health-*` (preview) | [`healthmodel.bicep`](../../infra/modules/healthmodel.bicep) | `Microsoft.CloudHealth/healthmodels`; deployed when `ENABLE_HEALTH_MODEL` is not `false`; uses Sweden Central when the deployment region does not support health models | Rolls Resource Health, metric and log signals into storefront, admin and manufacturing journey health; system-assigned identity has Monitoring Reader on the resource group |
+| Azure Monitor health model `aw-health-*` (preview) | [`healthmodel.bicep`](../../infra/modules/healthmodel.bicep) | `Microsoft.CloudHealth/healthmodels`; deployed when `ENABLE_HEALTH_MODEL` is not `false`; uses Sweden Central when the deployment region does not support health models | Rolls Resource Health, metric and log signals (including Event Hubs and browser API failure rates) into storefront, admin and manufacturing journey health, with a Sev2 alert per unhealthy journey; system-assigned identity has Monitoring Reader on the resource group |
 
 See [monitoring](../operations/monitoring.md).
 

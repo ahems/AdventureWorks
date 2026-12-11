@@ -36,7 +36,7 @@ if [[ -z "$manufacturing_endpoint" ]]; then
   if [[ -n "$manufacturing_endpoint" ]]; then
     echo "Using the previously published hosted Manufacturing agent endpoint."
   else
-    echo "Warning: hosted Manufacturing agent endpoint was not published by azd."
+    echo "Hosted Manufacturing agent endpoint missing from azd state; verifying it in the selected Foundry project."
   fi
 else
   azd env set "MANUFACTURING_AGENT_ENDPOINT" "$manufacturing_endpoint" "${environment_args[@]}" --no-prompt >/dev/null
@@ -69,6 +69,7 @@ if [[ -z "$mcp_app_name" || -z "$resource_group" || -z "$subscription" || -z "$r
 fi
 principal_profiles=$(python3 scripts/utilities/hosted-agent-mcp-trust.py \
   --endpoint "$manufacturing_endpoint" \
+  --project-endpoint "$(get_azd_value "AI_FOUNDRY_PROJECT_ENDPOINT")" \
   --resource-group "$resource_group" \
   --app-name "$mcp_app_name" \
   --identity-name "$runtime_identity" \
@@ -76,6 +77,8 @@ principal_profiles=$(python3 scripts/utilities/hosted-agent-mcp-trust.py \
 hosted_trust=$(printf '%s' "$principal_profiles" | jq -er '.trusted')
 functions_principal=$(printf '%s' "$principal_profiles" | jq -er '.functions')
 hosted_principal=$(printf '%s' "$principal_profiles" | jq -r '.hosted')
+manufacturing_endpoint=$(printf '%s' "$principal_profiles" | jq -er '.endpoint')
+azd env set "MANUFACTURING_AGENT_ENDPOINT" "$manufacturing_endpoint" "${environment_args[@]}" --no-prompt >/dev/null
 
 if [[ -z "$mcp_app_name" || -z "$resource_group" ]]; then
   echo "Warning: api-mcp app name or resource group unavailable; skipping OAuth redirect URI wiring."

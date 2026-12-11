@@ -51,6 +51,7 @@ On each request the agent exchanges its managed-identity token at api-mcp `/toke
 - Grant type `urn:adventureworks:params:oauth:grant-type:managed-identity`, client `adventureworks-agents`, resource `<api-mcp origin>/mcp`.
 - It requests exactly the scopes for the current mode and rejects the response if api-mcp grants a different set.
 - api-mcp accepts the grant only from principals in `MCP_TRUSTED_SERVICE_PRINCIPAL_IDS`. After each deployment, `postdeploy.sh` uses [`hosted-agent-mcp-trust.py`](../../scripts/utilities/hosted-agent-mcp-trust.py) to find the agent's principal and sets `MCP_TRUSTED_SERVICE_PRINCIPAL_IDS` and `MCP_HOSTED_MANUFACTURING_PRINCIPAL_ID` on api-mcp.
+- If both hosted endpoint values are missing from azd state, the hook discovers and verifies the live `manufacturing-agent` in `AI_FOUNDRY_PROJECT_ENDPOINT`, then republishes its endpoint for Functions. Missing deployment metadata fails the hook rather than clearing hosted-agent trust. An untrusted agent fails its MCP token exchange and can surface as `server_error` retries in the activity feed.
 - `ServicePrincipalPolicy` in api-mcp limits the agent to its allowed tools, and `ManufacturingAutonomyGuard` checks the current mode before the two action tools run.
 
 The token is attached to a server-side MCP tool (`adventureworks_mcp`), so Foundry calls api-mcp on the agent's behalf without an approval step.

@@ -417,6 +417,8 @@ module healthModel 'modules/healthmodel.bicep' = if (enableHealthModel) {
     storageAccountName: storage.outputs.storageAccountName
     keyVaultName: keyVaultName
     foundryName: foundryname
+    eventHubNamespaceName: sqlChangesEventHub.outputs.namespaceName
+    actionGroupId: monitoringActionGroupId
   }
   dependsOn: [apiFunctions, containerAppApi, containerAppApiMcp, containerAppAdmin, containerAppManufacturing, staticWebAppFrontend, webpubsub, keyvault, database]
 }

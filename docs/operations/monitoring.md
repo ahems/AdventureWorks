@@ -119,10 +119,11 @@ is March 31, 2027. This design creates no paid Managed Grafana instance, new
 Prometheus workspace or collector. Portal dashboards add no dedicated compute
 charge; normal telemetry/query/alert costs remain.
 
-`infra/modules/monitoring.bicep` defines six aggregated rules: unexpected
-application/agent/background failure burst, rolling 24-hour ingestion warning at
-800 MB, actual `_LogOperation` OverQuota evidence, observed ACA OOM/crash/backoff
-Web PubSub connection quota pressure at 80%, and model throttling observed in
+`infra/modules/monitoring.bicep` defines six aggregated alert rules (five log search
+rules and one metric alert): unexpected application/agent/background failure burst,
+rolling 24-hour ingestion warning at 800 MB, actual `_LogOperation` OverQuota evidence,
+observed ACA OOM/crash/backoff, Web PubSub connection quota pressure at 80%, and model
+throttling observed in
 three separate five-minute windows rather than one recovered retry. The rolling warning is **not**
 the workspace-specific daily reset window or an invoice estimate. Empty
 `MONITORING_ACTION_GROUP_ID` means alerts visible in the portal without a personal
@@ -163,7 +164,7 @@ The connection string is **not a secret**. It only allows telemetry to be sent, 
 | `app-manufacturing` | `@microsoft/applicationinsights-web` ([`appInsights.ts`](../../app-manufacturing/src/lib/appInsights.ts)) | `app-manufacturing` |
 | `api` (DAB) | Built-in DAB telemetry (`runtime.telemetry.application-insights` in [`dab-config.json`](../../api/dab-config.json)) | `DataApiBuilder` |
 | `api-functions` | OpenTelemetry-mode Functions host + supported worker defaults and Application Insights 3.x worker provider | `av-func-<token>` / configured worker resource |
-| `api-mcp` | Compatible Application Insights 3.x/OpenTelemetry provider, one exporter owner | `api-mcp` |
+| `api-mcp` | Compatible Application Insights 3.x/OpenTelemetry provider, one exporter owner | `[av-env-<token>]/api-mcp` (the Container Apps resource prefixes the environment; match with `endswith "api-mcp"`) |
 | `manufacturing-agent` | Hosted-agent OpenTelemetry (`OTEL_SERVICE_NAME` in [`azure.yaml`](../../azure.yaml)) | `manufacturing-agent` |
 | `mcp-inspector` | [`telemetry.mjs`](../../mcp-inspector/telemetry.mjs): request telemetry with fixed route labels | `mcp-inspector` |
 | `seed-job` | [`SeedTelemetry.psm1`](../../seed-job/SeedTelemetry.psm1): custom events only | `seed-job` |
@@ -354,7 +355,7 @@ Liveness does not prove that dependencies work. Use the sanitized readiness cont
 
 DAB's own `/health` endpoint probes entities anonymously. Most entities require a role, so it reports `Unhealthy` even when authenticated traffic works. Do not use it as a readiness signal.
 
-No Azure Monitor alerts or availability tests are provisioned. Web PubSub runs on the Free tier, which allows 20 concurrent connections and 20,000 messages per day, and there is no alert on that quota either. Check usage in the Web PubSub metrics blade when live updates stop during heavy simulation.
+No availability (synthetic) tests are provisioned. The container apps scale to zero, so a probe would keep them awake and cost more than it reveals in a demo. The alert rules above and the health model below observe real traffic instead. Web PubSub runs on the Free tier, which allows 20 concurrent connections and 20,000 messages per day. The connection-quota alert and health signal cover connections but not the daily message quota, so check the Web PubSub metrics blade when live updates stop during heavy simulation.
 
 ## Azure Monitor health model
 
@@ -367,29 +368,87 @@ three user journeys:
 |---|---|
 | Root | `adventureworks` |
 | User journeys | Storefront shopping and checkout, admin operations, manufacturing operations |
-| Platform | `storefront-swa`, `admin-app`, `manufacturing-app`, `functions`, `dab-api`, `api-mcp`, `sql-database`, `storage`, `web-pubsub`, `key-vault` (impact Limited), `foundry` |
+| Platform | `storefront-swa`, `admin-app`, `manufacturing-app`, `functions`, `dab-api`, `api-mcp`, `sql-database`, `storage`, `web-pubsub`, `key-vault` (impact Limited), `foundry`, `event-hubs` (impact Limited) |
 
 Each journey depends on its front end plus Functions, DAB, api-mcp, Web PubSub and
-Foundry; Functions, DAB and api-mcp depend on SQL, and Functions on storage and api-mcp
-on Key Vault. Health rolls up worst-of. Every platform entity has a Resource Health
-signal plus a few metric or log signals (for example Functions, DAB and api-mcp 5xx
-ratios from Application Insights, readiness 503s, SQL CPU and deadlocks, storage
-availability, the Web PubSub connection quota and Foundry guardrail blocks). Log ratios
-report 0 without traffic, so scale-to-zero services are not marked unhealthy. The model
-has a system-assigned identity with Monitoring Reader on the resource group.
+Foundry. Functions, DAB and api-mcp depend on SQL; Functions also depends on storage and
+the SQL change-stream Event Hubs namespace, and api-mcp on Key Vault. Health rolls up
+worst-of. The model has a system-assigned identity with Monitoring Reader on the
+resource group.
+
+### Signals
+
+Every platform entity has a free Resource Health signal plus the signals below. Log
+signals query Application Insights in the shared workspace.
+
+| Entity | Metric signals | Log signals (15-minute refresh) |
+|---|---|---|
+| `storefront-swa` | `SiteErrors` total per 5 minutes (degraded 3, unhealthy 10) | Browser API call failures for `app-eshop` |
+| `admin-app` | Replica restarts | Browser API call failures for `app-admin` |
+| `manufacturing-app` | Replica restarts | Browser API call failures for `app-manufacturing` |
+| `functions` | — | HTTP 5xx ratio on `/api/` routes; readiness 503s |
+| `dab-api` | Replica restarts | HTTP 5xx ratio |
+| `api-mcp` | Replica restarts | HTTP 5xx ratio; signing key load failures |
+| `sql-database` | CPU percent; deadlocks | — |
+| `storage` | Availability | — |
+| `web-pubsub` | Connection quota utilization | — |
+| `foundry` | Server errors | Chat guardrail blocks |
+| `event-hubs` | Server errors; throttled requests | — |
+| `key-vault` | — | — |
+
+- **Browser API call failures** come from the browser apps' own telemetry. Each app
+  sends a `browser.http-outcome` event for network failures, 5xx responses and
+  timeouts. The signal divides these by the app's browser dependency calls. Aborted
+  queries, 401/403 responses and GraphQL errors don't count. Windows with fewer than
+  five calls report 0. These signals give the front ends a view of what users actually
+  experience, which Resource Health alone cannot show.
+- **Replica restarts** use the Container Apps `RestartCount` metric (maximum per
+  15 minutes; degraded at 1, unhealthy at 3). They catch crashes, OOM kills and failed
+  probes.
+- **Telemetry role names.** Functions HTTP requests are recorded under the site name
+  `av-func-<token>`, not `api-functions`. api-mcp reports as
+  `[av-env-<token>]/api-mcp`. The signals match these observed names.
+
+### Idle behaviour
+
+Traffic-based log signals report 0 when there is no traffic, so an idle demo shows
+healthy rather than failing. Restart metrics may show **Unknown** while an app is
+scaled to zero. Unknown does not make a parent unhealthy. Generate some traffic, such
+as browsing the storefront or running the shopping simulator, to see the signals move.
+
+### Alerts
+
+Each user journey raises a Sev2 Azure Monitor alert when it becomes **unhealthy**. The
+alert appears under **Azure Monitor → Alerts**. It notifies someone only when
+`MONITORING_ACTION_GROUP_ID` is set before provisioning. The same action group is used
+by the [alert rules](#workbooks-portal-grafana-and-actionable-alerts).
+
+### Cost
+
+Resource Health signals are free. Health models bill each other signal monthly:
+about $0.30 per metric signal, and $0.50 to $3.00 per log signal depending on refresh
+frequency. All log signals use the cheapest 15-minute refresh. The model has 12 metric
+signals and 9 log signals, which costs roughly $8 a month at retail prices before any
+charges for enabled features. Signal queries scan only the last 15–30 minutes of
+telemetry. No availability tests are provisioned, because they would keep the
+scale-to-zero container apps awake.
+
+### Use and limits
 
 - **View it** in the Azure portal under **Azure Monitor → Health models**, or open the
-  `aw-health-*` resource in the resource group. It is read-only observability and does
-  not page anyone.
+  `aw-health-*` resource in the resource group. The graph view shows each journey's
+  health, and selecting an entity shows its signals and history.
 - **Region.** Health models are offered in a limited region set. When the deployment
   region (for example East US 2 or Poland Central) is not supported, the model is
   created in Sweden Central; it still monitors the resources in the resource group.
-- **Opt out** by setting `ENABLE_HEALTH_MODEL=false` before provisioning. Changing it
-  for an existing demo requires the environment owner to recreate the environment (see
-  [deployment](deployment.md)).
+- **Opt out** by setting `ENABLE_HEALTH_MODEL=false` before provisioning. Changing it,
+  or any signal, for an existing demo requires the environment owner to recreate the
+  environment (see [deployment](deployment.md)).
 - **Complements readiness.** The model shows platform and journey trends; Functions
   `GET /api/health/readiness` and MCP `GET /ready` remain the dependency-readiness
   contracts.
+- **Guarded by** [`test_health_model.py`](../../tests/scripts/test_health_model.py),
+  which checks front-end signal coverage, telemetry role names and the log refresh tier.
 
 ## Diagnostic queries
 

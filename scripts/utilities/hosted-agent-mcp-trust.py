@@ -57,9 +57,15 @@ def agent_url(endpoint):
     return urlunsplit((url.scheme, url.netloc, match[1], "api-version=2025-11-15-preview", ""))
 
 
-def resolve_trust(endpoint, resource_group, app_name, identity_name, subscription):
+def resolve_trust(endpoint, resource_group, app_name, identity_name, subscription, project_endpoint=""):
     subscription = str(UUID(subscription))
-    url = agent_url(endpoint) if endpoint else None
+    if not endpoint:
+        project = urlsplit(project_endpoint)
+        if (not re.fullmatch(r"/api/projects/[A-Za-z0-9_-]+", project.path) or
+                project.query or project.fragment):
+            raise ValueError("A deployed hosted-agent endpoint or canonical Foundry project endpoint is required.")
+        endpoint = project_endpoint + "/agents/manufacturing-agent/endpoint/protocols/openai/responses?api-version=v1"
+    url = agent_url(endpoint)
     identity = azure_json(["identity", "show", "--resource-group", resource_group,
                            "--name", identity_name, "--subscription", subscription])
     if not isinstance(identity, dict):
@@ -111,12 +117,14 @@ def resolve_trust(endpoint, resource_group, app_name, identity_name, subscriptio
             trusted = [value for value in trusted if value != previous_hosted]
     if hosted_principal and hosted_principal not in trusted:
         trusted.append(hosted_principal)
-    return {"trusted": ",".join(trusted), "functions": functions_principal, "hosted": hosted_principal}
+    return {"trusted": ",".join(trusted), "functions": functions_principal,
+            "hosted": hosted_principal, "endpoint": endpoint}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--endpoint", default="")
+    parser.add_argument("--project-endpoint", default="")
     parser.add_argument("--resource-group", required=True)
     parser.add_argument("--app-name", required=True)
     parser.add_argument("--identity-name", required=True)
@@ -124,7 +132,7 @@ def main():
     args = parser.parse_args()
     try:
         print(json.dumps(resolve_trust(args.endpoint, args.resource_group, args.app_name,
-                                       args.identity_name, args.subscription)))
+                                       args.identity_name, args.subscription, args.project_endpoint)))
     except (ValueError, OSError) as error:
         print(f"Hosted agent MCP trust resolution failed: {error}", file=sys.stderr)
         return 1

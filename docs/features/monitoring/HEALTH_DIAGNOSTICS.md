@@ -189,11 +189,13 @@ Application Insights rather than keeping this browser page open.
 The deployment also provisions an Azure Monitor health model (preview,
 `aw-health-<token>`, azd output `HEALTH_MODEL_NAME`). It rolls Resource Health,
 metric and Application Insights log signals from the storefront, admin and
-manufacturing apps, Functions, DAB, api-mcp, SQL, storage, Web PubSub, Key Vault and
-Foundry up into three user-journey entities (storefront shopping and checkout, admin
-operations, manufacturing operations) using worst-of aggregation. Open it in the Azure
-portal under **Azure Monitor → Health models**. It is read-only and sends no
-notifications.
+manufacturing apps, Functions, DAB, api-mcp, SQL, storage, Web PubSub, Key Vault,
+Foundry and the SQL change-stream Event Hubs namespace up into three user-journey
+entities (storefront shopping and checkout, admin operations, manufacturing operations)
+using worst-of aggregation. The front ends are judged by their browsers' API call
+failure rate and, for the container apps, replica restarts. Open it in the Azure portal
+under **Azure Monitor → Health models**. A journey that becomes unhealthy raises a Sev2
+Azure Monitor alert, which notifies someone only when `MONITORING_ACTION_GROUP_ID` is set.
 
 The health model complements, and does not replace, the Functions
 `/api/health/readiness` and MCP `/ready` contracts described above. It is created in
