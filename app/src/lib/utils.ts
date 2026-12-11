@@ -13,7 +13,7 @@ export function cn(...inputs: ClassValue[]) {
  */
 export function getGraphQLApiUrl(): string {
   return (
-    (window as any).APP_CONFIG?.API_URL ||
+    window.APP_CONFIG?.API_URL ||
     import.meta.env.VITE_API_URL ||
     "http://localhost:5000/graphql"
   );
@@ -24,7 +24,7 @@ export function getGraphQLApiUrl(): string {
  */
 export function getFunctionsApiUrl(): string {
   return (
-    (window as any).APP_CONFIG?.API_FUNCTIONS_URL ||
+    window.APP_CONFIG?.API_FUNCTIONS_URL ||
     import.meta.env.VITE_API_FUNCTIONS_URL ||
     "http://localhost:7071"
   );
@@ -37,7 +37,7 @@ export function getFunctionsApiUrl(): string {
  */
 export function getApiMcpUrl(): string {
   return (
-    (window as any).APP_CONFIG?.API_MCP_URL ||
+    window.APP_CONFIG?.API_MCP_URL ||
     import.meta.env.VITE_API_MCP_URL ||
     ""
   );
