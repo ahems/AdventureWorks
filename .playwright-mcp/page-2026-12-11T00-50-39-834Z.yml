@@ -1,0 +1,41 @@
+- generic [ref=e2]:
+  - region "Notifications (F8)":
+    - list
+  - region "Notifications alt+T"
+  - generic [ref=e3]:
+    - banner [ref=e4]:
+      - link "AdventureWorks Admin Portal" [ref=e7] [cursor=pointer]:
+        - /url: /
+        - generic [ref=e14]:
+          - generic [ref=e15]: AdventureWorks
+          - generic [ref=e16]: Admin Portal
+    - main [ref=e17]:
+      - generic [ref=e19]:
+        - generic [ref=e20]:
+          - heading "Employee Login" [level=1] [ref=e24]
+          - paragraph [ref=e25]: Sign in with your corporate credentials
+        - generic [ref=e26]:
+          - generic [ref=e27]:
+            - generic [ref=e28]: Email Address
+            - textbox "Email Address" [ref=e29]:
+              - /placeholder: you@adventureworks.com
+              - text: ken0@adventure-works.com
+          - generic [ref=e30]:
+            - generic [ref=e31]: Password
+            - generic [ref=e32]:
+              - textbox "Password" [ref=e33]:
+                - /placeholder: ••••••••
+                - text: Admin1234!
+              - button [ref=e34] [cursor=pointer]
+          - button "Sign In" [ref=e38] [cursor=pointer]
+        - generic [ref=e39]:
+          - paragraph [ref=e40]: Demo Credentials
+          - generic [ref=e41]:
+            - 'button "Email: ken0@adventure-works.com Filled" [ref=e62] [cursor=pointer]':
+              - generic [ref=e43]: "Email: ken0@adventure-works.com"
+              - generic [ref=e44]: Filled
+            - 'button "Password: Admin1234! Filled" [active] [ref=e65] [cursor=pointer]':
+              - generic [ref=e52]: "Password: Admin1234!"
+              - generic [ref=e53]: Filled
+            - paragraph [ref=e60]: Ken Sánchez, Chief Executive Officer (executive-admin).
+        - paragraph [ref=e61]: Forgot your password? Contact IT support.

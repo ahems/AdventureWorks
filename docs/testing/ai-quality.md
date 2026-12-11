@@ -37,17 +37,19 @@ python3 -m venv .venv-aiq && . .venv-aiq/bin/activate
 pip install -r tests/ai-quality/requirements.txt
 ```
 
-Cloud evaluation also needs the **Foundry project managed identity** to reach its
-connected storage account, not just permission for the local caller to invoke
-Foundry. In the private-storage deployment, `ProjectMIUnauthorized` with an
-underlying Storage `403 AuthorizationFailure` can indicate missing evaluation
-network connectivity even when Blob Data Owner is assigned. A successful agent
-response or AI Quality list request does not verify this dependency.
-See Microsoft's [evaluation networking requirements](https://learn.microsoft.com/en-us/azure/foundry/concepts/evaluation-regions-limits-virtual-network).
-If a small cloud run fails here, stop before red teaming or optimization; fix the
-source-controlled evaluation networking setup and have the user recreate the
-disposable environment if provisioning is required. Do not repair deployed
-firewalls or role assignments in place.
+Cloud evaluation stores datasets and results through the Foundry project's storage.
+The project intentionally has **no** `AzureStorageAccount` connection, so Foundry
+uses Microsoft-managed storage. Connecting the private application storage account
+makes every run fail with `ProjectMIUnauthorized` and an underlying Storage
+`403 AuthorizationFailure`, even with Blob Data Owner assigned, because the
+evaluation service cannot reach it from outside the VNet. A private BYO evaluation
+store needs Microsoft's network-isolated evaluation setup; see the
+[evaluation networking requirements](https://learn.microsoft.com/en-us/azure/foundry/concepts/evaluation-regions-limits-virtual-network#bring-your-own-storage).
+`seed-job/tests/test_foundry_dependencies.py` guards against reintroducing the connection.
+A successful agent response or AI Quality list request does not verify this path; if a
+small cloud run fails, stop before red teaming or optimization, fix the
+source-controlled setup and have the user recreate the disposable environment.
+Do not repair deployed firewalls, connections or role assignments in place.
 
 ## Evaluations — `run_evals.py`
 

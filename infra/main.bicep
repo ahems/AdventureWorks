@@ -199,8 +199,6 @@ module aifoundry 'modules/aiservices.bicep' = {
     appInsightConnectionString: appinsights.outputs.connectionString
     appInsightConnectionName: 'AppInsights'
     aoaiConnectionName: 'av-aoai-connection-${resourceToken}'
-    storageAccountName: storage.outputs.storageAccountName
-    storageAccountConnectionName: 'av-storage-connection-${resourceToken}'
     skipLocalDevRoleAssignments: skipLocalDevRoleAssignments
   }
 }

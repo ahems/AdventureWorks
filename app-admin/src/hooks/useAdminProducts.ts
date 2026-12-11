@@ -1230,11 +1230,17 @@ export const useAdminProductCountsBySubcategory = (subcategoryIds: number[]) =>
 
 const GET_PRODUCT_INVENTORY = gql`
   query GetProductInventory($productId: Int!) {
-    productInventories(filter: { ProductID: { eq: $productId } }) {
+    productInventories(
+      filter: { ProductID: { eq: $productId } }
+      orderBy: { LocationID: ASC }
+    ) {
       items {
         ProductID
         LocationID
         Quantity
+        location {
+          Name
+        }
       }
     }
   }
@@ -1263,6 +1269,7 @@ export interface ProductInventoryRecord {
   ProductID: number;
   LocationID: number;
   Quantity: number;
+  location?: { Name: string } | null;
 }
 
 export const useProductInventory = (productId: number) =>

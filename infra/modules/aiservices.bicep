@@ -16,8 +16,6 @@ param appInsightsId string
 param appInsightConnectionString string
 param appInsightConnectionName string
 param aoaiConnectionName string
-param storageAccountName string
-param storageAccountConnectionName string
 
 @allowed([ 'Enabled', 'Disabled' ])
 param publicNetworkAccess string = 'Enabled'
@@ -165,10 +163,6 @@ resource azidentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31
   name: identityName
 }
 
-resource storageAccount 'Microsoft.Storage/storageAccounts@2022-09-01' existing = {
-  name: storageAccountName
-}
-
 // Microsoft Foundry resource (AIServices kind enables access to broader model catalog, agents, and Foundry Tools)
 // Uses latest 2025-06-01 API with allowProjectManagement for full Foundry capabilities
 // defaultProject enables the "New Foundry" portal experience by designating the default project
@@ -223,24 +217,11 @@ resource aiServiceConnection 'Microsoft.CognitiveServices/accounts/projects/conn
   }
 }
 
-// Creates the Azure Foundry connection to your Azure Storage resource, scoped to the project
-resource storageAccountConnection 'Microsoft.CognitiveServices/accounts/projects/connections@2025-06-01' = {
-  name: storageAccountConnectionName
-  parent: aiProject
-  dependsOn: [
-    aiServiceConnection
-  ]
-  properties: {
-    category: 'AzureStorageAccount'
-    target: storageAccount.properties.primaryEndpoints.blob
-    authType: 'AAD'
-    isSharedToAll: true    
-    metadata: {
-      ApiType: 'Azure'
-      ResourceId: storageAccount.id
-    }
-  }
-}
+// No project AzureStorageAccount connection: Foundry cloud evaluations would write datasets and
+// results there from outside the VNet, and the application storage account denies public access.
+// Without one, Foundry uses Microsoft-managed storage. A private BYO evaluation store requires the
+// network-isolated evaluation setup:
+// https://learn.microsoft.com/azure/foundry/concepts/evaluation-regions-limits-virtual-network#bring-your-own-storage
 
 // Connects the Foundry resource to Application Insights for the portal Tracing experience.
 // Must be at the ACCOUNT level (not project) per Microsoft docs: "Associate a resource once per Foundry resource"
@@ -412,7 +393,7 @@ resource deployment 'Microsoft.CognitiveServices/accounts/deployments@2025-12-01
     routing: deployment.?routing
   }
   sku: deployment.sku
-  dependsOn: [storageAccountConnection]
+  dependsOn: [aiServiceConnection]
 }]
 
 output endpoint string = account.properties.endpoint
@@ -425,8 +406,6 @@ output projectEndpoint string = aiProject.properties.endpoints['AI Foundry API']
 output PrincipalId string = azidentity.properties.principalId
 output accountPrincipalId string = azidentity.properties.principalId
 output projectPrincipalId string = azidentity.properties.principalId
-output storageConnectionId string = storageAccountConnection.id
-output storageConnectionName string = storageAccountConnection.name
 // Empty when preup found no image model quota, so callers can treat image generation as unavailable.
 output imageDeploymentName string = empty(imageDeployment) ? '' : imageModel.deploymentName
 // Empty when the optional deployment was skipped; callers fall back to the chat deployment / no gate.

@@ -26,13 +26,11 @@ class FoundryDependencyTests(unittest.TestCase):
         insights = find("Microsoft.CognitiveServices/accounts/connections")
         connections = [r for r in resources if r["type"] == "Microsoft.CognitiveServices/accounts/projects/connections"]
         aoai = next(r for r in connections if "aoaiConnectionName" in r["name"])
-        storage = next(r for r in connections if "storageAccountConnectionName" in r["name"])
         models = find("Microsoft.CognitiveServices/accounts/deployments")
         self.assertTrue(any("appInsightConnectionName" in dep for dep in project["dependsOn"]))
         self.assertTrue(any("eshop-chat-guardrails" in dep for dep in insights["dependsOn"]))
         self.assertTrue(any("projectName" in dep for dep in aoai["dependsOn"]))
-        self.assertTrue(any("aoaiConnectionName" in dep for dep in storage["dependsOn"]))
-        self.assertTrue(any("storageAccountConnectionName" in dep for dep in models["dependsOn"]))
+        self.assertTrue(any("aoaiConnectionName" in dep for dep in models["dependsOn"]))
         self.assertEqual(models["copy"]["mode"], "serial")
         self.assertEqual(models["copy"]["batchSize"], 1)
 
@@ -44,6 +42,19 @@ class FoundryDependencyTests(unittest.TestCase):
         item = next(r for r in guardrails["resources"] if r["type"].endswith("/raiBlocklistItems"))
         self.assertTrue(any("code-syntax" in dep for dep in policy["dependsOn"]))
         self.assertTrue(any("AdventureWorks-Chat-CodeOutput" in dep for dep in item["dependsOn"]))
+
+    def test_project_has_no_storage_connection_for_cloud_evaluations(self):
+        # Foundry cloud evaluations write to a connected storage account from outside the VNet;
+        # the private application storage account rejects them (ProjectMIUnauthorized).
+        result = subprocess.run(
+            [str(BICEP), "build", str(ROOT / "infra/modules/aiservices.bicep"), "--no-restore", "--stdout"],
+            check=True, capture_output=True, text=True,
+        )
+        categories = [
+            r["properties"]["category"] for r in json.loads(result.stdout)["resources"]
+            if r["type"].endswith("/connections")
+        ]
+        self.assertNotIn("AzureStorageAccount", categories)
 
 
 if __name__ == "__main__":

@@ -49,6 +49,7 @@ import { useReviews } from "@/hooks/useReviews";
 import { toast } from "@/hooks/use-toast";
 import { getOfferStatus } from "@/types/promotion";
 import { getAppUrl } from "@/lib/utils";
+import { changedStock } from "@/lib/inventory";
 import {
   translateProductContent,
   generateProductContent,
@@ -254,12 +255,15 @@ const ProductPage: React.FC = () => {
 
   const { data: inventoryRecords = [] } = useProductInventory(prodIdNum);
   const updateInventory = useUpdateProductInventory();
-  // Total stock across all locations
+  // Editable quantity per LocationID; saved rows are only those that changed.
+  const [stockEdits, setStockEdits] = useState<Record<number, string>>({});
+  const inventoryKey = inventoryRecords
+    .map((r) => `${r.LocationID}:${r.Quantity}`)
+    .join(",");
   const totalStock = inventoryRecords.reduce(
-    (sum, r) => sum + (r.Quantity ?? 0),
+    (sum, r) => sum + (Number(stockEdits[r.LocationID] ?? r.Quantity) || 0),
     0,
   );
-  const [stockQuantity, setStockQuantity] = useState<string>("0");
 
   const { data: englishDesc } = useAdminProductEnglishDescription(
     product?.ProductModelID ?? null,
@@ -325,10 +329,16 @@ const ProductPage: React.FC = () => {
     if (catIdNum) setEditCategoryId(catIdNum);
   }, [catIdNum]);
 
-  // Sync stock quantity when inventory loads
+  // Sync per-location stock when inventory loads or changes
   useEffect(() => {
-    setStockQuantity(totalStock.toString());
-  }, [totalStock]);
+    setStockEdits(
+      Object.fromEntries(
+        inventoryRecords.map((r) => [r.LocationID, String(r.Quantity)]),
+      ),
+    );
+    // inventoryKey captures the records' identity and quantities.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inventoryKey]);
 
   // Sync description from the dedicated description query
   useEffect(() => {
@@ -508,13 +518,11 @@ const ProductPage: React.FC = () => {
         ProductModelID: resolvedProductModelId,
       });
 
-      // 1b. Update stock quantity at primary location (LocationID=1)
-      const primaryRecord = inventoryRecords.find((r) => r.LocationID === 1);
-      if (primaryRecord) {
+      // 1b. Update stock at each location whose quantity changed
+      for (const change of changedStock(inventoryRecords, stockEdits)) {
         await updateInventory.mutateAsync({
           productId: product.ProductID,
-          locationId: 1,
-          quantity: parseInt(stockQuantity) || 0,
+          ...change,
         });
       }
 
@@ -879,7 +887,7 @@ const ProductPage: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Weight + Stock (side-by-side, matching dialog) */}
+                  {/* Weight (stock is edited per location below) */}
                   <div className="grid grid-cols-2 gap-4">
                     <div>
                       <label className="font-doodle text-sm text-doodle-text block mb-1">
@@ -914,32 +922,61 @@ const ProductPage: React.FC = () => {
                         </select>
                       </div>
                     </div>
-                    <div>
-                      <label className="font-doodle text-sm text-doodle-text block mb-1">
-                        Stock Quantity
-                        <span className="ml-1 text-xs text-doodle-text/50 font-normal">
-                          (primary warehouse)
-                        </span>
+                  </div>
+
+                  <div>
+                    <div className="flex items-baseline justify-between mb-1">
+                      <label className="font-doodle text-sm text-doodle-text">
+                        Stock by Location
                       </label>
-                      <input
-                        type="number"
-                        value={stockQuantity}
-                        onChange={(e) => {
-                          const v = Math.max(
-                            0,
-                            Math.min(
-                              32767,
-                              Math.floor(Number(e.target.value) || 0),
-                            ),
-                          );
-                          setStockQuantity(String(v));
-                        }}
-                        min="0"
-                        max="32767"
-                        step="1"
-                        className="doodle-input w-full"
-                      />
+                      <span className="font-doodle text-xs text-doodle-text/60">
+                        Total: {totalStock.toLocaleString()}
+                      </span>
                     </div>
+                    {inventoryRecords.length === 0 ? (
+                      <p className="font-doodle text-sm text-doodle-text/50 italic">
+                        No stock recorded at any location.
+                      </p>
+                    ) : (
+                      <div className="doodle-border-light divide-y divide-doodle-text/10">
+                        {inventoryRecords.map((record) => (
+                          <div
+                            key={record.LocationID}
+                            className="flex items-center justify-between gap-4 px-3 py-2"
+                          >
+                            <label
+                              htmlFor={`stock-${record.LocationID}`}
+                              className="font-doodle text-sm text-doodle-text"
+                            >
+                              {record.location?.Name ??
+                                `Location ${record.LocationID}`}
+                            </label>
+                            <input
+                              id={`stock-${record.LocationID}`}
+                              type="number"
+                              value={stockEdits[record.LocationID] ?? ""}
+                              onChange={(e) => {
+                                const v = Math.max(
+                                  0,
+                                  Math.min(
+                                    32767,
+                                    Math.floor(Number(e.target.value) || 0),
+                                  ),
+                                );
+                                setStockEdits((s) => ({
+                                  ...s,
+                                  [record.LocationID]: String(v),
+                                }));
+                              }}
+                              min="0"
+                              max="32767"
+                              step="1"
+                              className="doodle-input w-32 text-right"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-3 gap-4">
