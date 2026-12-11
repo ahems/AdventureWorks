@@ -219,8 +219,7 @@ function component(sites = {}) {
     },
     "react-router-dom": { useLocation: () => ({ pathname }) },
     "react-i18next": { useTranslation: () => ({ t: key => key }) },
-    "lucide-react": Object.fromEntries(
-      ["Bike", "Check", "ExternalLink", "Factory", "LayoutDashboard", "Leaf", "LoaderCircle", "Mountain", "ShieldCheck", "Wind", "Wrench"].map(key => [key, "svg"])),
+    "lucide-react": new Proxy({}, { get: () => "svg" }),
     "@/components/ui/button": { Button: "button" },
     "@/lib/healthChecks": health,
     "@/lib/utils": {
@@ -230,6 +229,7 @@ function component(sites = {}) {
     "@/lib/appInsights": { reportHandledFailure: error => failures.push(error) },
     "@/lib/storefrontWarmup": {
       demoSiteUrl: load("../src/lib/storefrontWarmup.ts", { URL }, { "./healthChecks": health }).demoSiteUrl,
+      shuffle: items => [...items].reverse(),
       warmUpStorefront: (config, signal, onChecks) => new Promise((resolve, reject) => {
         runs.push({ config, signal, onChecks, resolve, reject });
       }),
@@ -258,7 +258,8 @@ test("the exclusive warmup screen has no shop controls and releases only after r
   const env = component();
   const tree = env.render("/auth");
   assert.equal(elements(tree, item => item.type === "storefront").length, 0);
-  assert.equal(elements(tree, item => ["button", "a", "input"].includes(item.type)).length, 0);
+  assert.equal(elements(tree, item => ["button", "a", "input"].includes(item.type)
+    && !item.props["aria-label"]?.startsWith("warmup.tips.")).length, 0);
   assert.equal(elements(tree, item => item.props.role === "status").length, 1);
   assert(elements(tree, item => item.props.className?.includes("motion-safe:animate")).length > 0);
   env.commit();
@@ -307,7 +308,8 @@ test("diagnostics bypasses startup but navigating from diagnostics to the shop s
 
 test("gate links only to configured https demo sites in a new tab", () => {
   const env = component({ admin: "https://admin.example.test", manufacturing: "javascript:alert(1)" });
-  const links = elements(env.render(), item => item.type === "a");
+  const nav = elements(env.render(), item => item.type === "nav")[0];
+  const links = elements(nav, item => item.type === "a");
   assert.deepEqual(links.map(link => [link.props.href, link.props.target, link.props.rel]),
     [["https://admin.example.test/", "_blank", "noopener noreferrer"]]);
   env.unmount();
@@ -315,4 +317,39 @@ test("gate links only to configured https demo sites in a new tab", () => {
   const unconfigured = component();
   assert.equal(elements(unconfigured.render(), item => item.type === "nav").length, 0);
   unconfigured.unmount();
+});
+
+test("shuffle returns a new permutation without changing the source order", () => {
+  const { shuffle } = load("../src/lib/storefrontWarmup.ts", {}, { "./healthChecks": {} });
+  const source = Object.freeze([1, 2, 3, 4, 5]);
+  const values = [0.1, 0.9, 0.5, 0.3];
+  const result = shuffle(source, () => values.shift());
+  assert.deepEqual([...result].sort(), [1, 2, 3, 4, 5]);
+  assert.notDeepEqual(result, source);
+  assert.deepEqual(source, [1, 2, 3, 4, 5]);
+});
+
+test("feature tips include admin and manufacturing ideas only for linked apps", () => {
+  const title = tree => elements(tree, item => item.type === "h3")[0].props.children;
+  // The mocked shuffle reverses the list, so manufacturing tips lead unless their app is unlinked.
+  const shopOnly = component();
+  assert.equal(title(shopOnly.render()), "warmup.tips.items.health.title");
+  shopOnly.unmount();
+
+  const linked = component({ manufacturing: "https://mfg.example.test" });
+  const tree = linked.render();
+  assert.equal(title(tree), "warmup.tips.items.approvals.title");
+  const tipLinks = elements(elements(tree, item => item.type === "aside")[0], item => item.type === "a");
+  assert.deepEqual(tipLinks.map(link => [link.props.href, link.props.target, link.props.rel]),
+    [["https://mfg.example.test/", "_blank", "noopener noreferrer"]]);
+  linked.unmount();
+});
+
+test("every feature tip has English title, body and location copy", () => {
+  const source = readFileSync(new URL("../src/components/StorefrontWarmup.tsx", import.meta.url), "utf8");
+  const keys = [...source.matchAll(/\{ key: "(\w+)", app: "(?:shop|admin|manufacturing)"/g)].map(match => match[1]);
+  const items = JSON.parse(readFileSync(new URL("../src/locales/en/common.json", import.meta.url), "utf8")).warmup.tips.items;
+  assert.ok(keys.length >= 30);
+  assert.deepEqual([...keys].sort(), Object.keys(items).sort());
+  for (const key of keys) for (const field of ["title", "body", "where"]) assert.ok(items[key][field], `${key}.${field}`);
 });

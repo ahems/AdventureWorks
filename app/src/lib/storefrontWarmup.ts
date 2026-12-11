@@ -1,5 +1,15 @@
 import { initialHealthChecks, runHealthChecks, type HealthCheck, type HealthConfig } from "./healthChecks";
 
+/** Fisher-Yates shuffle into a new array, so each visit shows feature tips in a different order. */
+export function shuffle<T>(items: readonly T[], random: () => number = Math.random): T[] {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
+}
+
 /** Returns a configured demo-site URL only when it is an absolute https URL. */
 export function demoSiteUrl(value: string | undefined): string | null {
   try {

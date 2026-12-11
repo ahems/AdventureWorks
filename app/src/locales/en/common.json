@@ -30,6 +30,231 @@
       "helmets": "Buckling up the helmets...",
       "bikes": "Wheeling the bikes out of the shed...",
       "footprint": "A lighter footprint between adventures..."
+    },
+    "tips": {
+      "badge": "Things to try",
+      "title": "Explore the demo",
+      "subtitle": "A random pick from {{count}} features across the shop, Admin portal and Manufacturing ops.",
+      "shop": "AdventureWorks shop",
+      "where": "Where:",
+      "open": "Open {{app}}",
+      "previous": "Previous tip",
+      "next": "Next tip",
+      "pause": "Pause tips",
+      "play": "Resume tips",
+      "position": "{{current}} of {{total}}",
+      "items": {
+        "randomUser": {
+          "title": "Sign in as any demo customer",
+          "body": "Skip registration: borrow a real seeded customer, complete with addresses, saved payment methods and order history.",
+          "where": "Sign In (top right) → Sign in as a random user."
+        },
+        "localShopper": {
+          "title": "Meet a local customer",
+          "body": "Pick a language first, then sign in as a random user. The demo chooses a customer from a country that matches your language.",
+          "where": "Language selector (globe), then Sign In → Sign in as a random user."
+        },
+        "languages": {
+          "title": "Shop in 23 languages",
+          "body": "The interface, product names and descriptions are translated. Prices switch to the matching currency, and sizes and weights switch between metric and imperial.",
+          "where": "Language selector (globe) in the header."
+        },
+        "aiSearch": {
+          "title": "Search the way you talk",
+          "body": "AI semantic search understands meaning, not just keywords. Try “a light bike for steep mountain trails” or “something to keep my hands warm”.",
+          "where": "Search box in the header. AI suggestions appear after two letters."
+        },
+        "helpMeChoose": {
+          "title": "Let AI pick your bike",
+          "body": "Answer a few questions about how and where you ride and your budget, and an AI agent recommends products that fit.",
+          "where": "Help Me Choose button on the home page."
+        },
+        "chat": {
+          "title": "Chat with the shopping assistant",
+          "body": "Ask about products or your own orders, for example “What did I order last time?”. The assistant uses MCP tools that can only see your own data.",
+          "where": "Chat bubble (bottom right), after signing in."
+        },
+        "safety": {
+          "title": "Try to trick the AI",
+          "body": "The chat includes safety demo prompts that try jailbreaks and peeking at other customers' orders. Watch Foundry guardrails and ownership checks block them.",
+          "where": "Chat bubble (bottom right) → safety demo prompts."
+        },
+        "checkout": {
+          "title": "Buy something (it won't ship!)",
+          "body": "Place a real order in the demo database. The server calculates prices, tax, shipping and currency conversion and applies discount codes. Nothing is ever charged or shipped.",
+          "where": "Add to cart → Cart → Checkout (sign in first)."
+        },
+        "tracking": {
+          "title": "Follow your order's journey",
+          "body": "Watch your order move from confirmed to processing, shipped and delivered as the simulated order pipeline promotes it.",
+          "where": "Account → Order History, or the link on your order confirmation."
+        },
+        "receipt": {
+          "title": "Get a PDF receipt",
+          "body": "Every order gets a PDF receipt generated in the background. You can resend it whenever you like.",
+          "where": "Account → Order History → Resend receipt."
+        },
+        "compare": {
+          "title": "Compare up to three products",
+          "body": "Put bikes or gear side by side to compare specs, prices and ratings.",
+          "where": "Add to compare on any product page, then the compare bar."
+        },
+        "sale": {
+          "title": "Hunt for deals",
+          "body": "See every product with an active special offer, including promotions that AI generated in the Admin portal.",
+          "where": "Sale in the header."
+        },
+        "reviews": {
+          "title": "Write a product review",
+          "body": "Share your opinion and mark other reviews as helpful. New reviews go through AI-assisted moderation in the Admin portal before they appear.",
+          "where": "Any product page → Reviews (sign in first)."
+        },
+        "browse": {
+          "title": "Filter, sort and quick view",
+          "body": "Narrow categories by subcategory, price, colour and size, and preview products without leaving the list.",
+          "where": "Category menu in the header."
+        },
+        "signUp": {
+          "title": "Create your own account",
+          "body": "Register as a brand-new customer. Your data is stored only in this demo's database.",
+          "where": "Sign In → Create Account."
+        },
+        "health": {
+          "title": "Peek under the hood",
+          "body": "See live health of every backend service, including the database, storage, sign-in and AI capabilities.",
+          "where": "Health link in the footer."
+        },
+        "adminChat": {
+          "title": "Ask the operations AI agent",
+          "body": "Ask business questions such as “How many orders are pending?” or “Which products sell best?”. The agent answers using MCP tools.",
+          "where": "Admin portal → Dashboard (sign in with the click-to-fill demo credentials)."
+        },
+        "liveOrders": {
+          "title": "Watch orders arrive live",
+          "body": "Keep Admin → Orders open in another tab while you check out in the shop. Your order appears instantly through Web PubSub, without any refresh or polling.",
+          "where": "Admin portal → Orders."
+        },
+        "shipOrder": {
+          "title": "Ship your own order",
+          "body": "Find the order you just placed, begin processing and ship it, then watch its status change in the shop.",
+          "where": "Admin portal → Orders → your order."
+        },
+        "shoppingSimulator": {
+          "title": "Unleash AI shoppers",
+          "body": "Start the shopping simulator and watch AI-generated consumer and B2B store orders flow in. It always stops automatically to keep costs down.",
+          "where": "Admin portal → Utilities → Shopping Simulator."
+        },
+        "generateProducts": {
+          "title": "Invent new products with AI",
+          "body": "Use the Generate products wizard to create new bikes and gear, complete with descriptions, translations and images.",
+          "where": "Admin portal → Products → Generate products."
+        },
+        "productMakeover": {
+          "title": "Give a product a makeover",
+          "body": "Regenerate a product's marketing copy, translate it into every language, generate new product images or add verified reviews.",
+          "where": "Admin portal → Products → any product."
+        },
+        "reviewModeration": {
+          "title": "Moderate reviews with AI",
+          "body": "Let AI analyze pending reviews and approve the safe ones in one go. See which reviews were held or rejected, and why.",
+          "where": "Admin portal → Reviews."
+        },
+        "promotions": {
+          "title": "Generate a promotion",
+          "body": "Describe a campaign and let AI design the special offer, refine it over several turns and translate it. It then appears on the shop's Sale page.",
+          "where": "Admin portal → Promotions → Generate promotion."
+        },
+        "reports": {
+          "title": "Explore sales reports",
+          "body": "Revenue by category and territory, monthly trends and top products, split between e-shop and B2B channels.",
+          "where": "Admin portal → Reports."
+        },
+        "lossMakers": {
+          "title": "Fix the loss makers",
+          "body": "Find the lowest-margin and slowest-selling products, then reprice, discontinue or put them on clearance in one click.",
+          "where": "Admin portal → Loss Makers or Slow Movers."
+        },
+        "staleCarts": {
+          "title": "Win back abandoned carts",
+          "body": "See carts customers walked away from, get an AI recovery analysis and simulate a recovery campaign.",
+          "where": "Admin portal → Utilities → Stale carts."
+        },
+        "customerEmails": {
+          "title": "Write customer emails with AI",
+          "body": "Generate a realistic new customer with AI, or draft personalized emails to one or many customers.",
+          "where": "Admin portal → Customers."
+        },
+        "aiQuality": {
+          "title": "Check the AI's report card",
+          "body": "See Foundry evaluation pass rates and red-team defence scores for each AI feature in the demo.",
+          "where": "Admin portal → Utilities → AI Quality."
+        },
+        "mcpInspector": {
+          "title": "Explore the MCP tools",
+          "body": "Open MCP Inspector to browse and call the AdventureWorks MCP tools and the Data API builder MCP endpoint yourself.",
+          "where": "Admin portal → Utilities → MCP Inspector."
+        },
+        "productionHub": {
+          "title": "Tour the Production Hub",
+          "body": "A live factory dashboard with work-order queues, active workers, purchase orders, material shortages and station utilization.",
+          "where": "Manufacturing ops → home page (sign in with the click-to-fill demo credentials)."
+        },
+        "manufacturingAgent": {
+          "title": "Put an AI agent in charge",
+          "body": "Switch the manufacturing agent between Read-Only, Propose + Approve and Fully Autonomous, and watch its runs, tools and findings.",
+          "where": "Manufacturing ops → Admin → AI Agent."
+        },
+        "approvals": {
+          "title": "Approve the AI's proposals",
+          "body": "In Propose + Approve mode, the agent suggests work orders and purchases. Approve or reject them before they expire.",
+          "where": "Manufacturing ops → Admin → AI Agent → Pending approvals."
+        },
+        "shopFloor": {
+          "title": "Watch the shop floor",
+          "body": "See what every work center is building right now, updated live as operations start and finish.",
+          "where": "Manufacturing ops → Operations → Shop Floor."
+        },
+        "build": {
+          "title": "Build some bikes",
+          "body": "Start a manufacturing run. The demo creates nested sub-assembly work orders, as many as current inventory allows.",
+          "where": "Manufacturing ops → Receive → Build."
+        },
+        "instructions": {
+          "title": "Read the assembly instructions",
+          "body": "Step-by-step illustrated build instructions for each bike model, with revision history.",
+          "where": "Manufacturing ops → Define → any model → Instructions."
+        },
+        "bom": {
+          "title": "Explode a bill of materials",
+          "body": "Drill into the component tree of any bike and see the routing of operations, hours and costs.",
+          "where": "Manufacturing ops → Engineer."
+        },
+        "suppliers": {
+          "title": "Order from suppliers",
+          "body": "Get vendor quotes and place purchase orders. Reorder automatically splits a purchase across the cheapest in-stock vendors.",
+          "where": "Manufacturing ops → Supply or Receive → Reorder."
+        },
+        "planning": {
+          "title": "Forecast shortages",
+          "body": "See a 90-day shortage forecast, reorder recommendations, overstock and open customer demand.",
+          "where": "Manufacturing ops → Intelligence → Planning or Demand."
+        },
+        "finance": {
+          "title": "Follow the money",
+          "body": "Watch the simulated bank balance and transactions alongside procurement and manufacturing spend.",
+          "where": "Manufacturing ops → Intelligence → Finance."
+        },
+        "warehouse": {
+          "title": "Run the warehouse",
+          "body": "Live store, retrieve and receive operations, three-shift workers and damage events, with handling times you can tune.",
+          "where": "Manufacturing ops → Warehouse."
+        },
+        "tracker": {
+          "title": "Track finished bikes",
+          "body": "Follow finished-goods runs and their sub-assemblies, and get a toast when a bike rolls off the line.",
+          "where": "Manufacturing ops → Operations → Product Tracker."
+        }
+      }
     }
   },
   "liveUpdates": {

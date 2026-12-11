@@ -66,6 +66,12 @@ The gate also links to the other demo apps (new tab) using `APP_ADMIN_URL` and
 these optional azd outputs into `.env.production`. A link is hidden when its value is
 unset or not an absolute `https:` URL.
 
+Beside the gate, a shuffled **Things to try** carousel showcases features across the
+shop, Admin and Manufacturing apps. Admin and Manufacturing tips appear only when that
+app's link is configured. Add a tip as a `tips` entry in `StorefrontWarmup.tsx` plus
+`warmup.tips.items.<key>.{title,body,where}` in `src/locales/en/common.json`;
+`scripts/storefront-warmup.test.mjs` checks the two stay in sync.
+
 Run `node --test scripts/storefront-warmup.test.mjs scripts/health-checks.test.mjs`
 for offline startup/readiness regressions. After deployment, open a fresh tab after
 the backend has gone idle: navigation/sign-in must be absent during warm-up, then

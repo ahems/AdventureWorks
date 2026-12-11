@@ -201,6 +201,9 @@ app-admin/.env.production
 app-admin/public/config.js
 app-manufacturing/public/config.js
 
+# Leftover azd deployment packages, written with a literal ".\" prefix, e.g. ".\<guid>-app.zip"
+.\\*.zip
+
 # AI Agent configuration (auto-generated during deployment)
 AI_AGENT_CONFIG.json
 

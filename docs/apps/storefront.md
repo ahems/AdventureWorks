@@ -78,6 +78,13 @@ the runtime `config.js`. A link is hidden when its value is missing or is not an
 absolute `https:` URL. This is the only storefront page that links to the internal
 apps; both still require employee sign-in.
 
+A **Things to try** panel shows one feature tip at a time: what to try and where to
+find it. There are tips for the shop, plus tips for the Admin and Manufacturing apps
+when those apps are linked. Each visit shuffles the tips into a new random order. They
+advance every nine seconds (scheduled with `setTimeout`, with no network calls) and
+have previous, next and pause controls. Tip copy lives under `warmup.tips.items` in
+the English `common` namespace.
+
 ## Sign-in and session
 
 The storefront does **not** redirect to a login page. It sends the shopper's email and password directly to the api-mcp token endpoint using a custom **e-shop credentials grant**, then uses the refresh token to get the other tokens it needs.
