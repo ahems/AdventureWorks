@@ -29,6 +29,9 @@ API_URL=$(get_azd_value API_URL)
 API_FUNC_URL=$(get_azd_value API_FUNCTIONS_URL)
 API_MCP_URL=$(get_azd_value API_MCP_URL)
 APPINSIGHTS_CONN_STR=$(get_azd_value APPINSIGHTS_CONNECTIONSTRING)
+# Optional: the warm-up gate links to the other demo apps only when they are known.
+APP_ADMIN_URL=$(get_azd_value APP_ADMIN_URL 2>/dev/null || true)
+APP_MANUFACTURING_URL=$(get_azd_value APP_MANUFACTURING_URL 2>/dev/null || true)
 
 echo "Preparing the storefront build configuration..."
 
@@ -44,6 +47,8 @@ VITE_API_URL=$API_URL
 VITE_API_FUNCTIONS_URL=$API_FUNC_URL
 VITE_API_MCP_URL=$API_MCP_URL
 VITE_APPINSIGHTS_CONNECTIONSTRING=$APPINSIGHTS_CONN_STR
+VITE_APP_ADMIN_URL=$APP_ADMIN_URL
+VITE_APP_MANUFACTURING_URL=$APP_MANUFACTURING_URL
 EOF
 
 # Clean dist to force fresh build

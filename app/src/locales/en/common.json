@@ -15,6 +15,14 @@
     "retry": "Try warming up again",
     "diagnostics": "Open diagnostics",
     "footnote": "No always-on warmers. Just a little patience and a smaller demo bill.",
+    "demoSites": {
+      "title": "While you wait, explore the other demo apps",
+      "admin": "Admin portal",
+      "adminDescription": "Orders, customers, reporting and simulators",
+      "manufacturing": "Manufacturing ops",
+      "manufacturingDescription": "Work orders, shop floor and supply chain",
+      "newTab": "(opens in a new tab)"
+    },
     "pitStops": {
       "tires": "Inflating the bike tires...",
       "gears": "Tuning the gears for a smooth ride...",

@@ -121,6 +121,8 @@ case "$3" in
   API_MCP_URL) echo https://mcp.example.test/mcp ;;
   APPINSIGHTS_CONNECTIONSTRING) echo local-test-connection ;;
   APP_URL) echo https://shop.example.test/ ;;
+  APP_ADMIN_URL) echo https://admin.example.test ;;
+  APP_MANUFACTURING_URL) echo https://manufacturing.example.test ;;
   *) exit 1 ;;
 esac
 """)
@@ -134,6 +136,8 @@ esac
             self.assertIn("VITE_API_FUNCTIONS_URL=https://functions.example.test", generated)
             self.assertIn("VITE_API_MCP_URL=https://mcp.example.test/mcp", generated)
             self.assertIn("VITE_APPINSIGHTS_CONNECTIONSTRING=local-test-connection", generated)
+            self.assertIn("VITE_APP_ADMIN_URL=https://admin.example.test", generated)
+            self.assertIn("VITE_APP_MANUFACTURING_URL=https://manufacturing.example.test", generated)
             self.assertIn("Sitemap: https://shop.example.test/sitemap.xml",
                           (root / "app/public/robots.txt").read_text())
             self.assertEqual((root / "app/staticwebapp.config.json").read_text(),
@@ -144,6 +148,13 @@ esac
             self.assertNotEqual(failed.returncode, 0)
             self.assertIn("Unable to read API_MCP_URL", failed.stderr)
             self.assertEqual((root / "app/.env.production").read_text(), generated)
+            environment["MISSING_KEY"] = "APP_MANUFACTURING_URL"
+            optional = subprocess.run(["bash", str(ROOT / "scripts/hooks/predeploy.sh")],
+                                      cwd=root, env=environment, capture_output=True, text=True, check=False)
+            self.assertEqual(optional.returncode, 0, optional.stderr)
+            regenerated = (root / "app/.env.production").read_text()
+            self.assertIn("VITE_APP_ADMIN_URL=https://admin.example.test", regenerated)
+            self.assertIn("VITE_APP_MANUFACTURING_URL=\n", regenerated)
 
     def provisioner_environment(self, root):
         binaries = root / "bin"

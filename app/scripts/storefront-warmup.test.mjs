@@ -187,7 +187,7 @@ function elements(tree, predicate) {
   ];
 }
 
-function component() {
+function component(sites = {}) {
   const states = [];
   const effects = [];
   let cursor;
@@ -220,12 +220,16 @@ function component() {
     "react-router-dom": { useLocation: () => ({ pathname }) },
     "react-i18next": { useTranslation: () => ({ t: key => key }) },
     "lucide-react": Object.fromEntries(
-      ["Bike", "Check", "Leaf", "LoaderCircle", "Mountain", "ShieldCheck", "Wind", "Wrench"].map(key => [key, "svg"])),
+      ["Bike", "Check", "ExternalLink", "Factory", "LayoutDashboard", "Leaf", "LoaderCircle", "Mountain", "ShieldCheck", "Wind", "Wrench"].map(key => [key, "svg"])),
     "@/components/ui/button": { Button: "button" },
     "@/lib/healthChecks": health,
-    "@/lib/utils": { getFunctionsApiUrl: () => config.functionsUrl, getGraphQLApiUrl: () => config.graphqlUrl },
+    "@/lib/utils": {
+      getFunctionsApiUrl: () => config.functionsUrl, getGraphQLApiUrl: () => config.graphqlUrl,
+      getAdminAppUrl: () => sites.admin ?? "", getManufacturingAppUrl: () => sites.manufacturing ?? "",
+    },
     "@/lib/appInsights": { reportHandledFailure: error => failures.push(error) },
     "@/lib/storefrontWarmup": {
+      demoSiteUrl: load("../src/lib/storefrontWarmup.ts", { URL }, { "./healthChecks": health }).demoSiteUrl,
       warmUpStorefront: (config, signal, onChecks) => new Promise((resolve, reject) => {
         runs.push({ config, signal, onChecks, resolve, reject });
       }),
@@ -299,4 +303,16 @@ test("diagnostics bypasses startup but navigating from diagnostics to the shop s
   env.commit();
   assert.equal(env.runs.length, 1);
   env.unmount();
+});
+
+test("gate links only to configured https demo sites in a new tab", () => {
+  const env = component({ admin: "https://admin.example.test", manufacturing: "javascript:alert(1)" });
+  const links = elements(env.render(), item => item.type === "a");
+  assert.deepEqual(links.map(link => [link.props.href, link.props.target, link.props.rel]),
+    [["https://admin.example.test/", "_blank", "noopener noreferrer"]]);
+  env.unmount();
+
+  const unconfigured = component();
+  assert.equal(elements(unconfigured.render(), item => item.type === "nav").length, 0);
+  unconfigured.unmount();
 });

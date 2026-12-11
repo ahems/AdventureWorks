@@ -61,6 +61,11 @@ Optional AI/email capabilities do not block opening and are not invoked by start
 The rotating local icons/text respect reduced-motion preferences; startup copy uses
 the common translation namespace (English fallback for untranslated locales).
 
+The gate also links to the other demo apps (new tab) using `APP_ADMIN_URL` and
+`APP_MANUFACTURING_URL` from runtime `config.js`. `scripts/hooks/predeploy.sh` copies
+these optional azd outputs into `.env.production`. A link is hidden when its value is
+unset or not an absolute `https:` URL.
+
 Run `node --test scripts/storefront-warmup.test.mjs scripts/health-checks.test.mjs`
 for offline startup/readiness regressions. After deployment, open a fresh tab after
 the backend has gone idle: navigation/sign-in must be absent during warm-up, then

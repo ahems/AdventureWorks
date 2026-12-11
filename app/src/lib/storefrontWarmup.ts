@@ -1,5 +1,15 @@
 import { initialHealthChecks, runHealthChecks, type HealthCheck, type HealthConfig } from "./healthChecks";
 
+/** Returns a configured demo-site URL only when it is an absolute https URL. */
+export function demoSiteUrl(value: string | undefined): string | null {
+  try {
+    const url = new URL(value?.trim() ?? "");
+    return url.protocol === "https:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function warmUpStorefront(
   config: HealthConfig,
   signal: AbortSignal,

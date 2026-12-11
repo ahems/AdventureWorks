@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { Bike, Check, Leaf, LoaderCircle, Mountain, ShieldCheck, Wind, Wrench } from "lucide-react";
+import {
+  Bike, Check, ExternalLink, Factory, LayoutDashboard, Leaf, LoaderCircle, Mountain, ShieldCheck, Wind, Wrench,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { initialHealthChecks, type HealthCheck } from "@/lib/healthChecks";
-import { getFunctionsApiUrl, getGraphQLApiUrl } from "@/lib/utils";
+import { getAdminAppUrl, getFunctionsApiUrl, getGraphQLApiUrl, getManufacturingAppUrl } from "@/lib/utils";
 import { reportHandledFailure } from "@/lib/appInsights";
-import { warmUpStorefront } from "@/lib/storefrontWarmup";
+import { demoSiteUrl, warmUpStorefront } from "@/lib/storefrontWarmup";
 
 const pitStops = [
   { key: "tires", Icon: Wind },
@@ -60,6 +62,10 @@ export default function StorefrontWarmup({ children }: { children: ReactNode }) 
 
   const failed = state === "failed";
   const { Icon, key } = pitStops[pitStop];
+  const demoSites = [
+    { key: "admin", href: demoSiteUrl(getAdminAppUrl()), SiteIcon: LayoutDashboard },
+    { key: "manufacturing", href: demoSiteUrl(getManufacturingAppUrl()), SiteIcon: Factory },
+  ].filter((site): site is typeof site & { href: string } => site.href !== null);
 
   return (
     <main ref={screen} tabIndex={-1} aria-labelledby="warmup-title"
@@ -115,6 +121,28 @@ export default function StorefrontWarmup({ children }: { children: ReactNode }) 
             }}>{t("warmup.retry")}</Button>
             <a href="/health" className="text-sm underline underline-offset-4">{t("warmup.diagnostics")}</a>
           </div>
+        )}
+
+        {demoSites.length > 0 && (
+          <nav aria-labelledby="warmup-demo-sites" className="mt-10 border-t pt-8">
+            <h2 id="warmup-demo-sites" className="mb-4 text-sm font-bold">{t("warmup.demoSites.title")}</h2>
+            <ul className="grid gap-3 text-left text-sm sm:grid-cols-2">
+              {demoSites.map(({ key: site, href, SiteIcon }) => (
+                <li key={site}>
+                  <a href={href} target="_blank" rel="noopener noreferrer"
+                    className="flex h-full items-center gap-3 rounded border bg-card p-4 transition-colors hover:border-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+                    <SiteIcon aria-hidden="true" className="h-6 w-6 shrink-0 text-accent" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-bold">{t(`warmup.demoSites.${site}`)}</span>
+                      <span className="block text-muted-foreground">{t(`warmup.demoSites.${site}Description`)}</span>
+                      <span className="sr-only">{t("warmup.demoSites.newTab")}</span>
+                    </span>
+                    <ExternalLink aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
         )}
         <p className="mt-8 flex items-center justify-center gap-2 text-xs leading-relaxed text-muted-foreground">
           <Leaf aria-hidden="true" className="h-4 w-4 shrink-0" />

@@ -43,6 +43,16 @@ export function getApiMcpUrl(): string {
   );
 }
 
+/** Raw admin demo app URL from runtime config or environment; empty when unset. */
+export function getAdminAppUrl(): string {
+  return window.APP_CONFIG?.APP_ADMIN_URL || import.meta.env.VITE_APP_ADMIN_URL || "";
+}
+
+/** Raw manufacturing demo app URL from runtime config or environment; empty when unset. */
+export function getManufacturingAppUrl(): string {
+  return window.APP_CONFIG?.APP_MANUFACTURING_URL || import.meta.env.VITE_APP_MANUFACTURING_URL || "";
+}
+
 /**
  * Convert GraphQL API URL to REST API URL
  * Handles both /graphql and /graphql/ patterns

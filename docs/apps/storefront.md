@@ -71,6 +71,13 @@ blocked, with retry and diagnostics actions. `/health` remains directly accessib
 even when startup fails. See the [storefront README](../../app/README.md#demo-cold-starts)
 for offline tests and the deployment validation checklist.
 
+While warming, and after a failure, the gate also links to the Admin and
+Manufacturing demo apps (each opens in a new tab and wakes that app). The predeploy
+hook copies the optional azd outputs `APP_ADMIN_URL` and `APP_MANUFACTURING_URL` into
+the runtime `config.js`. A link is hidden when its value is missing or is not an
+absolute `https:` URL. This is the only storefront page that links to the internal
+apps; both still require employee sign-in.
+
 ## Sign-in and session
 
 The storefront does **not** redirect to a login page. It sends the shopper's email and password directly to the api-mcp token endpoint using a custom **e-shop credentials grant**, then uses the refresh token to get the other tokens it needs.
