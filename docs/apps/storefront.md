@@ -52,6 +52,25 @@ flowchart LR
 
 Every page includes the header search box, category menu, language, currency and unit selectors, the compare bar and the AI chat button.
 
+### Demo startup gate
+
+On a new document load, the storefront first displays a full-screen **Demo pit
+stop**, with rotating bike-themed messages explaining that the demo infrastructure
+sleeps to save Azure costs. Navigation, sign-in, page data providers and realtime
+connections do not mount until core readiness succeeds. Warm services open the shop
+immediately after the checks; cold services keep the screen visible without a fake
+percentage or countdown. Client-side navigation does not repeat startup checks.
+
+The gate reuses the health page's quick checks: DAB GraphQL with a real SQL catalog
+read, Functions liveness and dependency readiness (including SQL, storage and
+MCP/OAuth). It does not invoke AI, send email or prove every business workflow.
+Optional capability failures do not block entry. Attempts are sequential with
+five-second pauses, stop after three minutes total, and are cancelled on unmount.
+No ongoing polling or keep-warm process is installed. On failure the shop remains
+blocked, with retry and diagnostics actions. `/health` remains directly accessible
+even when startup fails. See the [storefront README](../../app/README.md#demo-cold-starts)
+for offline tests and the deployment validation checklist.
+
 ## Sign-in and session
 
 The storefront does **not** redirect to a login page. It sends the shopper's email and password directly to the api-mcp token endpoint using a custom **e-shop credentials grant**, then uses the refresh token to get the other tokens it needs.

@@ -807,27 +807,6 @@ export const getSaleProducts = async (
   }
 };
 
-// Export arrays for backwards compatibility (these will be loaded asynchronously)
-export let categories: ProductCategory[] = [];
-export let subcategories: ProductSubcategory[] = [];
-export let products: Product[] = [];
-
-// Initialize data on module load (default culture "en" for categories/subcategories)
-(async () => {
-  try {
-    [categories, subcategories, products] = await Promise.all([
-      getCategories("en"),
-      getSubcategories("en"),
-      getProducts(),
-    ]);
-  } catch (error) {
-    trackError("Error initializing data", error, {
-      service: "apiService",
-      context: "moduleInitialization",
-    });
-  }
-})();
-
 export {
   getShoppingCartItems,
   createCartItem,

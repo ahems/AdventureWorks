@@ -1,0 +1,44 @@
+import { initialHealthChecks, runHealthChecks, type HealthCheck, type HealthConfig } from "./healthChecks";
+
+export async function warmUpStorefront(
+  config: HealthConfig,
+  signal: AbortSignal,
+  onChecks: (checks: HealthCheck[]) => void,
+): Promise<void> {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal.addEventListener("abort", abort, { once: true });
+  if (signal.aborted) abort();
+  const deadline = setTimeout(abort, 180_000);
+
+  try {
+    while (!controller.signal.aborted) {
+      const checks = initialHealthChecks().filter(check => check.required);
+      onChecks(checks);
+      await runHealthChecks(config, "quick", controller.signal, check => {
+        const index = checks.findIndex(item => item.id === check.id);
+        if (index < 0) return; // Optional capabilities do not gate startup.
+        checks[index] = check;
+        onChecks([...checks]);
+      });
+      if (controller.signal.aborted) break;
+      if (checks.every(check => check.status === "healthy")) return;
+
+      await new Promise<void>(resolve => {
+        const finish = () => {
+          clearTimeout(timer);
+          controller.signal.removeEventListener("abort", finish);
+          resolve();
+        };
+        const timer = setTimeout(finish, 5_000);
+        controller.signal.addEventListener("abort", finish, { once: true });
+        if (controller.signal.aborted) finish();
+      });
+    }
+    if (signal.aborted) throw new DOMException("Storefront startup cancelled.", "AbortError");
+    throw new Error("Storefront warm-up did not complete within 3 minutes.");
+  } finally {
+    clearTimeout(deadline);
+    signal.removeEventListener("abort", abort);
+  }
+}

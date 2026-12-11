@@ -45,6 +45,28 @@ The storefront has no `npm test` script; run the `node --test` files directly. T
 cross-frontend live-updates regression is
 `node --experimental-vm-modules --test tests/scripts/test-live-updates.mjs` (from the repo root).
 
+## Demo cold starts
+
+Every new document load shows a full-screen, bike-themed **Demo pit stop** until
+the existing quick health checks pass: a real DAB GraphQL/SQL catalog read,
+Functions liveness, and required dependencies including SQL, storage and MCP/OAuth
+readiness. Shop routes, sign-in, data providers and realtime connections mount only
+afterward; navigating within the ready SPA does not repeat the gate.
+
+Startup checks retry serially with a five-second pause, have a three-minute total
+deadline, and stop on success, failure or unmount. There is no background keep-warm
+traffic or change to push-based data freshness. A timeout keeps the shop blocked
+and offers a deliberate retry or `/health` diagnostics, which bypasses the gate.
+Optional AI/email capabilities do not block opening and are not invoked by startup.
+The rotating local icons/text respect reduced-motion preferences; startup copy uses
+the common translation namespace (English fallback for untranslated locales).
+
+Run `node --test scripts/storefront-warmup.test.mjs scripts/health-checks.test.mjs`
+for offline startup/readiness regressions. After deployment, open a fresh tab after
+the backend has gone idle: navigation/sign-in must be absent during warm-up, then
+appear automatically after readiness passes. Check a direct `/auth` visit too.
+Verify failure/retry and that no startup requests continue after the shop opens.
+
 ## Browser observability
 
 The existing Application Insights browser SDK sends W3C correlation only to configured

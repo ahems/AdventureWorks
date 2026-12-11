@@ -1,4 +1,29 @@
 {
+  "warmup": {
+    "badge": "Demo pit stop",
+    "title": "Getting your next adventure ready",
+    "description": "This demo takes a little rest between rides to save Azure running costs. We're waking up the catalog, database and sign-in services before opening the shop.",
+    "wait": "Usually about a minute, sometimes a little longer. The shop will open automatically when core services are ready.",
+    "failedTitle": "A longer pit stop than expected",
+    "failedDescription": "Core services aren't ready yet. Automatic checks have stopped. Try again, or open diagnostics to see which services need attention.",
+    "catalog": "Catalog & database",
+    "signIn": "Secure sign-in",
+    "services": "Shop services",
+    "ready": "Ready",
+    "starting": "Warming up",
+    "unavailable": "Not ready",
+    "retry": "Try warming up again",
+    "diagnostics": "Open diagnostics",
+    "footnote": "No always-on warmers. Just a little patience and a smaller demo bill.",
+    "pitStops": {
+      "tires": "Inflating the bike tires...",
+      "gears": "Tuning the gears for a smooth ride...",
+      "trail": "Unfolding the trail maps...",
+      "helmets": "Buckling up the helmets...",
+      "bikes": "Wheeling the bikes out of the shed...",
+      "footprint": "A lighter footprint between adventures..."
+    }
+  },
   "liveUpdates": {
     "unavailable": "Live updates unavailable. Data may be stale; returning to this tab refreshes active views."
   },

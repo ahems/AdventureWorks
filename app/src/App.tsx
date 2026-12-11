@@ -37,6 +37,7 @@ import HelpMeChoosePage from "./pages/HelpMeChoosePage";
 import { useRealTimeUpdates } from "./hooks/useRealTimeUpdates";
 import { LiveUpdatesNotice } from "./components/LiveUpdatesNotice";
 import RequireAuth from "./components/RequireAuth";
+import StorefrontWarmup from "./components/StorefrontWarmup";
 
 const queryClient = new QueryClient({
   queryCache: new QueryCache({ onError: error => reportHandledFailure(error, "query") }),
@@ -54,99 +55,96 @@ const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
-    <AppShell>
-      <AppInsightsContext.Provider value={reactPlugin}>
-        <TooltipProvider>
-          <LanguageProvider>
-            <CurrencyProvider>
-              <UnitMeasureProvider>
-                <ProductNamesProvider>
-                  <AuthProvider>
-                    <RecentlyViewedProvider>
-                      <CompareProvider>
-                        <CartProvider>
-                          <Toaster />
-                          <Sonner />
-                          <BrowserRouter
-                            future={{
-                              v7_startTransition: true,
-                              v7_relativeSplatPath: true,
-                            }}
-                          >
-                            <CompareBar />
-                            <AIChatOverlay />
-                            <Routes>
-                              <Route path="/" element={<Index />} />
-                              <Route
-                                path="/category/:categoryId"
-                                element={<CategoryPage />}
-                              />
-                              <Route
-                                path="/product/:productId"
-                                element={<ProductPage />}
-                              />
-                              <Route path="/cart" element={<CartPage />} />
-                              <Route path="/auth" element={<AuthPage />} />
-                              <Route
-                                path="/reset-password"
-                                element={<ResetPasswordPage />}
-                              />
-                              <Route path="/sale" element={<SalePage />} />
-                              <Route
-                                path="/search"
-                                element={<SearchPage />}
-                              />
-                              <Route element={<RequireAuth />}>
+    <LanguageProvider>
+      <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <StorefrontWarmup>
+          <AppShell>
+            <AppInsightsContext.Provider value={reactPlugin}>
+              <TooltipProvider>
+                <CurrencyProvider>
+                  <UnitMeasureProvider>
+                    <ProductNamesProvider>
+                      <AuthProvider>
+                        <RecentlyViewedProvider>
+                          <CompareProvider>
+                            <CartProvider>
+                              <Toaster />
+                              <Sonner />
+                              <CompareBar />
+                              <AIChatOverlay />
+                              <Routes>
+                                <Route path="/" element={<Index />} />
                                 <Route
-                                  path="/checkout"
-                                  element={<CheckoutPage />}
+                                  path="/category/:categoryId"
+                                  element={<CategoryPage />}
                                 />
                                 <Route
-                                  path="/order-confirmation"
-                                  element={<OrderConfirmationPage />}
+                                  path="/product/:productId"
+                                  element={<ProductPage />}
                                 />
-                                <Route path="/account" element={<AccountPage />} />
+                                <Route path="/cart" element={<CartPage />} />
+                                <Route path="/auth" element={<AuthPage />} />
                                 <Route
-                                  path="/order-tracking"
-                                  element={<OrderTrackingPage />}
+                                  path="/reset-password"
+                                  element={<ResetPasswordPage />}
+                                />
+                                <Route path="/sale" element={<SalePage />} />
+                                <Route
+                                  path="/search"
+                                  element={<SearchPage />}
+                                />
+                                <Route element={<RequireAuth />}>
+                                  <Route
+                                    path="/checkout"
+                                    element={<CheckoutPage />}
+                                  />
+                                  <Route
+                                    path="/order-confirmation"
+                                    element={<OrderConfirmationPage />}
+                                  />
+                                  <Route path="/account" element={<AccountPage />} />
+                                  <Route
+                                    path="/order-tracking"
+                                    element={<OrderTrackingPage />}
+                                  />
+                                  <Route
+                                    path="/order-tracking/:orderId"
+                                    element={<OrderTrackingPage />}
+                                  />
+                                </Route>
+                                <Route
+                                  path="/returns"
+                                  element={<ReturnsPage />}
+                                />
+                                <Route path="/faq" element={<FAQPage />} />
+                                <Route
+                                  path="/compare"
+                                  element={<ComparePage />}
                                 />
                                 <Route
-                                  path="/order-tracking/:orderId"
-                                  element={<OrderTrackingPage />}
+                                  path="/health"
+                                  element={<HealthCheckPage />}
                                 />
-                              </Route>
-                              <Route
-                                path="/returns"
-                                element={<ReturnsPage />}
-                              />
-                              <Route path="/faq" element={<FAQPage />} />
-                              <Route
-                                path="/compare"
-                                element={<ComparePage />}
-                              />
-                              <Route
-                                path="/health"
-                                element={<HealthCheckPage />}
-                              />
-                              <Route
-                                path="/help-me-choose"
-                                element={<HelpMeChoosePage />}
-                              />
-                              {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
-                              <Route path="*" element={<NotFound />} />
-                            </Routes>
-                          </BrowserRouter>
-                        </CartProvider>
-                      </CompareProvider>
-                    </RecentlyViewedProvider>
-                  </AuthProvider>
-                </ProductNamesProvider>
-              </UnitMeasureProvider>
-            </CurrencyProvider>
-          </LanguageProvider>
-        </TooltipProvider>
-      </AppInsightsContext.Provider>
-    </AppShell>
+                                <Route
+                                  path="/help-me-choose"
+                                  element={<HelpMeChoosePage />}
+                                />
+                                {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
+                                <Route path="*" element={<NotFound />} />
+                              </Routes>
+                            </CartProvider>
+                          </CompareProvider>
+                        </RecentlyViewedProvider>
+                      </AuthProvider>
+                    </ProductNamesProvider>
+                  </UnitMeasureProvider>
+                </CurrencyProvider>
+              </TooltipProvider>
+            </AppInsightsContext.Provider>
+          </AppShell>
+        </StorefrontWarmup>
+      </BrowserRouter>
+    </LanguageProvider>
   </QueryClientProvider>
 );
 
