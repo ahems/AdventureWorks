@@ -954,6 +954,9 @@ export const clearShoppingSimulatorQueue =
   };
 
 export interface SimulationOrderResult {
+  activityId?: string;
+  hasDetails?: boolean;
+  durationMs?: number | null;
   success: boolean;
   salesOrderId: number;
   customerId: number;
@@ -984,6 +987,47 @@ export const getShoppingSimulatorResults = async (
 };
 
 // ── Order Pipeline Configuration ───────────────────────────────────────────
+export interface ActivityHistoryItem {
+  id: string;
+  at: string;
+  status: string;
+  title: string;
+  summary: string | null;
+  durationMs: number | null;
+  hasDetails: boolean;
+  category: string | null;
+}
+
+export interface ActivityHistoryPage {
+  items: ActivityHistoryItem[];
+  nextCursor: string | null;
+}
+
+const activityUrl = (feature: "shopping" | "promotions") =>
+  `${getFunctionsApiUrl()}/api/${feature === "shopping" ? "shopping-simulator/results" : "auto-promotion/config"}`;
+
+export async function getActivityHistory(feature: "shopping" | "promotions", options: {
+  cursor?: string; status?: string; from?: string; to?: string; limit?: number;
+} = {}): Promise<ActivityHistoryPage> {
+  const query = new URLSearchParams({ history: "true", limit: String(options.limit ?? 20) });
+  if (options.cursor) query.set("cursor", options.cursor);
+  if (options.status) query.set("status", options.status);
+  if (options.from) query.set("from", new Date(`${options.from}T00:00:00`).toISOString());
+  if (options.to) {
+    const end = new Date(`${options.to}T00:00:00`);
+    end.setDate(end.getDate() + 1);
+    query.set("to", end.toISOString());
+  }
+  const response = await fetch(`${activityUrl(feature)}?${query}`);
+  if (!response.ok) throw new Error(`Activity history HTTP ${response.status}`);
+  return response.json();
+}
+
+export async function getActivityDetails(feature: "shopping" | "promotions", id: string): Promise<unknown> {
+  const response = await fetch(`${activityUrl(feature)}?${new URLSearchParams({ history: "true", detail: id })}`);
+  if (!response.ok) throw new Error(`Activity details HTTP ${response.status}`);
+  return response.json();
+}
 
 export interface OrderPipelineConfig {
   processingToApprovedMinMinutes: number;

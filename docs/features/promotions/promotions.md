@@ -60,6 +60,8 @@ flowchart TD
 
 `POST /api/GeneratePromotion` with `{ promotionType, offerCategory?, categoryId?, categoryName?, subcategoryId?, subcategoryName?, previousThreadId? }` loads live price, cost, inventory and recent-sales data for the target products (the same query as the MCP `get_products_for_promotion` tool) and sends it to the promotion agent, which returns a suggested promotion without calling tools. Pass the returned conversation ID back as `previousThreadId` to refine it ("make it 20%"). The admin then saves it with DAB. `POST /api/TranslatePromotion` translates the description.
 
+The server validates the suggested campaign dates before they are returned or saved: the start must be within 14 days of today and the end 1–56 days after the start. A date that is off by exactly one year (for example, a campaign crossing New Year that uses the current year for its end date) is corrected; any other invalid date falls back to starting today or a 14-day campaign. Corrections are explained in the suggestion's `scheduleCorrection` field and in auto-promotion Activity History, and tracked as the `PromotionAgent.ScheduleCorrected` event.
+
 ### Auto-promotions
 
 1. `OrderPlacedProcessor`, started by the `DatabaseChanges` trigger for each new order streamed by SQL Change Event Streaming, counts consumer (online) and store orders once per order.
@@ -68,6 +70,7 @@ flowchart TD
    - Consumer orders alternate between **Promotional Discount** and **Clearance** (offer category Customer).
    - Store orders create a **Volume Discount** (offer category Reseller).
 4. It creates the special offer, assigns the suggested products, expires any offers whose products are out of stock and sends `auto-promotion-created`.
+5. If the model is rate limited (Foundry still returns 429, for example when the shared `chat` deployment's token quota is exhausted), the trigger opens a shared pause in `awAutoPromotionConfig` (`model-backoff` row): 60 s doubling to 15 min, or a longer `Retry-After` up to 1 h. Every queued job defers until the pause ends rather than calling the model, keeps its consumer promotion type, and is dropped after 12 rate-limited attempts (the next threshold enqueues a new job). This is the same `ModelCapacityBackoff` used by the [manufacturing agent](../../services/manufacturing-agent.md). Other failures still rely on the queue's retry and poison handling.
 
 | Route | Purpose |
 |---|---|
@@ -75,6 +78,34 @@ flowchart TD
 | `POST /api/auto-promotion/reset-counters` | Reset the order counters |
 
 Auto-promotions are disabled by default; both thresholds default to 50 orders.
+
+#### Activity History
+
+The Auto-Promotions page shows **five recent activities** and an **Activity History**
+dialog. History includes successful and failed attempts, status/date filtering,
+newer/older pagination and search within the current page. Expand an entry for
+the full campaign suggestion and AI explanation, product selection reasons,
+live price/cost/inventory/sales data supplied to the model, reported model/token
+usage, measured durations, SQL creation/product-assignment timeline and expired
+promotion IDs. A failed attempt can include already-completed SQL steps; a queue
+retry is a separate activity, not a claim that the earlier attempt was rolled back.
+
+The promotion model does **not** call tools in this workflow: the server retrieves
+`GetProductsForPromotion` data first and supplies it with tools disabled. History
+labels this distinction instead of inventing model tool calls or hidden reasoning.
+
+The existing `admin.read` endpoint supports
+`GET auto-promotion/config?history=true&limit=20`, returning `{ items, nextCursor }`.
+Optional `cursor`, `status=completed|failed`, `from` (inclusive ISO timestamp) and
+`to` (exclusive ISO timestamp) filter the archive. `detail=<activity ID>` returns
+the full evidence. The ordinary config response is unchanged.
+
+History is stored in the existing `awAutoPromotionConfig` table using `activities`,
+`activity-details` and `activity-manifests` partitions. Detail strings are split
+into separate rows to preserve long responses. Records survive counter resets
+for the demo environment's lifetime; no new provisioning is required. Activities
+before this feature was installed cannot be reconstructed. Updates are pushed
+through the existing `promotions` Web PubSub group, without polling.
 
 ### MCP tools
 

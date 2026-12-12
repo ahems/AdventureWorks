@@ -42,7 +42,7 @@ public class ManufacturingAgentConfigService
             GetTableServiceUri(), TableName, new DefaultAzureCredential(), _publisher, "manufacturing-agent"));
 
     /// <summary>Shared model-capacity pause, stored beside the mode row. Run updates already notify the UI.</summary>
-    public ManufacturingAgentBackoff GetModelBackoff() =>
+    public ModelCapacityBackoff GetModelBackoff() =>
         new(new TableClient(GetTableServiceUri(), TableName, new DefaultAzureCredential()), TimeProvider.System);
 
     /// <summary>Returns the effective agent mode. Defaults to Off if not yet configured, and

@@ -59,6 +59,28 @@ export interface AgentRun {
   retryAfterUtc?: string | null;
   lastError?: string | null;
   waitingForModelCapacity?: boolean;
+  toolEvidence?: {
+    type: string;
+    name?: string | null;
+    callId?: string | null;
+    status?: string | null;
+    inputs?: unknown;
+    result?: unknown;
+  }[] | null;
+  metrics?: Record<string, number | string> | null;
+}
+
+export interface AgentHistoryFilters {
+  search?: string;
+  status?: string;
+  from?: string;
+  to?: string;
+  cursor?: string;
+}
+
+export interface AgentHistoryPage {
+  items: AgentRun[];
+  nextCursor: string | null;
 }
 
 export interface AgentQueueStatus {
@@ -114,9 +136,17 @@ export async function saveAgentMode(
   return res.json();
 }
 
-export async function fetchAgentRuns(limit = 30): Promise<AgentRun[]> {
+export async function fetchAgentRuns(limit = 5): Promise<AgentRun[]> {
   const res = await fetch(`${BASE}/manufacturing/agent-runs?limit=${limit}`);
   if (!res.ok) throw new Error(`Failed to fetch agent runs: ${res.status}`);
+  return res.json();
+}
+
+export async function fetchAgentHistory(filters: AgentHistoryFilters): Promise<AgentHistoryPage> {
+  const params = new URLSearchParams({ history: "true", limit: "20" });
+  for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
+  const res = await fetch(`${BASE}/manufacturing/agent-runs?${params}`);
+  if (!res.ok) throw new Error(`Failed to fetch agent history: ${res.status}`);
   return res.json();
 }
 

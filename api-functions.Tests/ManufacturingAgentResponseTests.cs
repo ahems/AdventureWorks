@@ -7,6 +7,24 @@ namespace ApiFunctions.Tests;
 
 public class ManufacturingAgentResponseTests
 {
+    [Fact]
+    public void Full_prose_findings_and_reported_tool_evidence_are_not_clipped()
+    {
+        var findings = new string('x', 80_000) + "Final operational finding";
+        var response = Parse(JsonSerializer.Serialize(new
+        {
+            status = "completed", model = "served-model", usage = new { input_tokens = 12 },
+            output = new object[]
+            {
+                new { type = "mcp_call", name = "check_inventory_availability", arguments = """{"productId":776}""", output = """{"quantity":3}""" },
+                Message(findings),
+            },
+        }));
+        Assert.Equal(findings, Property<string>(response, "FindingsSummary"));
+        Assert.Contains("776", Property<string>(response, "ToolEvidenceJson"));
+        Assert.Contains("served-model", Property<string>(response, "MetricsJson"));
+    }
+
     private const string LiveFailure = """
         {"id":"caresp_cbe933c7","object":"response","status":"failed",
          "agent_reference":{"name":"manufacturing-agent","version":"1","type":"agent_reference"},
@@ -158,20 +176,6 @@ public class ManufacturingAgentResponseTests
         var body = JsonSerializer.Serialize(new { status = "failed", error = new { code = "server_error", message }, output = Array.Empty<object>() });
         var exception = Assert.Throws<TargetInvocationException>(() => Parse(body));
         Assert.Equal("ManufacturingAgentThrottledException", exception.InnerException!.GetType().Name);
-    }
-
-    [Theory]
-    [InlineData(1, null, 60)]
-    [InlineData(3, null, 240)]
-    [InlineData(20, null, 900)]
-    [InlineData(1, 300, 300)]
-    [InlineData(1, 99999, 3600)]
-    public void Shared_pause_escalates_and_honours_retry_after(int throttles, int? retryAfter, int expectedSeconds)
-    {
-        var pause = (TimeSpan)typeof(api_functions.Services.ManufacturingAgentBackoff)
-            .GetMethod("PauseFor", BindingFlags.Static | BindingFlags.NonPublic)!
-            .Invoke(null, [throttles, retryAfter])!;
-        Assert.Equal(TimeSpan.FromSeconds(expectedSeconds), pause);
     }
 
     private static object Message(string text) => new

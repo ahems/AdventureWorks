@@ -23,17 +23,20 @@ public class ShoppingSimulatorControlFunction
     private readonly ShoppingSimulatorService _simulator;
     private readonly TelemetryClient _telemetry;
     private readonly WebPubSubService _webPubSub;
+    private readonly ActivityHistoryService _history;
 
     public ShoppingSimulatorControlFunction(
         ILogger<ShoppingSimulatorControlFunction> logger,
         ShoppingSimulatorService simulator,
         TelemetryClient telemetry,
-        WebPubSubService webPubSub)
+        WebPubSubService webPubSub,
+        ActivityHistoryService history)
     {
         _logger    = logger;
         _simulator = simulator;
         _telemetry = telemetry;
         _webPubSub = webPubSub;
+        _history = history;
     }
 
     // ── GET status ───────────────────────────────────────────────────────────
@@ -228,6 +231,8 @@ public class ShoppingSimulatorControlFunction
         [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "shopping-simulator/results")]
         HttpRequestData req)
     {
+        if (req.Query["history"] == "true")
+            return await _history.ReadAsync(req, "shopping");
         var limitStr = req.Url.Query?.Contains("limit=") == true
             ? System.Web.HttpUtility.ParseQueryString(req.Url.Query)["limit"]
             : null;
@@ -240,6 +245,7 @@ public class ShoppingSimulatorControlFunction
         {
             r.Success,
             r.SalesOrderId,
+            r.CustomerId,
             r.CustomerName,
             r.NewCustomerCreated,
             r.TotalDue,
@@ -248,6 +254,9 @@ public class ShoppingSimulatorControlFunction
             r.PersonaType,
             r.AiReasoning,
             r.ItemCount,
+            r.DurationMs,
+            r.HasDetails,
+            activityId = r.RowKey,
             r.OrderType,
             completedAt = r.CompletedAt.ToString("o"),
         }));

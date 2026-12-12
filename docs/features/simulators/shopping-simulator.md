@@ -86,6 +86,33 @@ flowchart LR
 
 ### Results and failure codes
 
+The page shows only the **five latest orders**. **Activity History** opens a paginated
+archive with status/date filters and search within the current page. Expand an
+activity to read the full AI decision summary, planned products and reasons,
+server validation/checkout/receipt timeline, catalog tool inputs and results,
+model/response ID, reported input/output tokens and measured duration.
+AI-suggested prices are labeled as part of the plan, not the final checkout price.
+
+Records and detail chunks share the existing `shoppingSimulator` table, in
+`results`, `activity-details` and `activity-manifests` partitions. They survive
+Stop, Start and global simulator resets for the lifetime of the demo environment.
+No new infrastructure or runtime resource creation is needed. Large evidence is
+split into separate rows rather than clipped by Table Storage property limits.
+Legacy results remain visible but cannot gain evidence that was never recorded.
+
+The existing `admin.read` endpoint also supports:
+
+- `GET shopping-simulator/results?history=true&limit=20`: `{ items, nextCursor }`.
+- Add `cursor=<nextCursor>`, `status=completed|failed`, `from=<ISO timestamp>` or
+  `to=<exclusive ISO timestamp>` for older pages or filters.
+- Add `detail=<activity ID>` to retrieve a full recorded activity.
+
+Customer-generation/profile tool payloads, credentials, payment and address fields
+are excluded from detailed evidence. Catalog/inventory tool payloads retain only
+allowlisted fields and redacted human-readable catalog results. Missing metrics and tool results are not fabricated; summaries
+are model-provided explanations, not hidden chain-of-thought. History reads are
+pure reads, refreshed by Web PubSub rather than polling.
+
 `GET shopping-simulator/results?limit=` (1–100, default 50) returns the latest results. A failed plan is saved with a failure code:
 
 `empty_response`, `invalid_json`, `missing_customer_mode`, `invalid_customer_mode`, `unexpected_customer_mode`, `missing_customer_identity`, `both_customer_modes_present`, `seed_customer_mismatch`, `existing_customer_not_found`, `invalid_new_customer_payload`, `invalid_store_customer_payload`, `no_planned_items`, `no_valid_ai_planned_items`, `duplicate_customer_email` (a generated new customer's email already belongs to another person), `checkout_rejected` (server-side checkout refused the order, for example a customer without a person record), `model_capacity` (Foundry returned 429; simulator work uses shared backoff, while the separate admin `GenerateOrderWithAI` route retains bounded retries and returns 503 with `Retry-After` if exhausted), `unhandled_error`, and `processing-exception` for errors in the queue trigger.

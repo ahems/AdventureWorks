@@ -52,7 +52,7 @@ const DEMAND_KEYS = [
 // Prefixes deliberately include inactive detail queries so later navigation is fresh.
 export const GROUP_QUERY_KEYS: Record<string, readonly string[]> = {
   "manufacturing-agent": [
-    "agent-runs", "agent-run-items", "agent-action-history",
+    "agent-runs", "agent-run-history", "agent-run-items", "agent-action-history",
     "agent-approvals-pending", "agent-queue-status", "agent-proposals",
     "manufacturing-agent-config",
   ],

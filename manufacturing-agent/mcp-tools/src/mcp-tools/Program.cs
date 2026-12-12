@@ -131,6 +131,9 @@ const string instructions = """
     actionsExecuted is non-empty only in FullyAutonomous mode.
 
     ## Guidelines
+    - Output only public operational findings and tool evidence. Never include customer
+      names, email, phone, addresses, payment details, credentials, tokens, connection
+      strings, or private reasoning / chain of thought in summaries or action descriptions.
     - Always use live tool data — never invent IDs, names, stock levels, or vendor quotes.
     - Every WO # and PO # in actionsExecuted MUST be the actual ID from the tool response.
     - toolsUsed must list only the tools you actually called during this invocation.

@@ -296,7 +296,7 @@ public class OrderPlacedProcessor
     public static Task EnqueueAutoPromotionAsync(QueueClient queue, string orderType) =>
         queue.SendObservedMessageAsync(AutoPromotionQueueTrigger.SerializeMessage(orderType));
 
-    private static QueueClient GetQueue(string name)
+    internal static QueueClient GetQueue(string name)
     {
         var queueServiceUri = Environment.GetEnvironmentVariable("AzureWebJobsStorage__queueServiceUri");
         if (string.IsNullOrEmpty(queueServiceUri))

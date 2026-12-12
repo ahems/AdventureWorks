@@ -40,6 +40,7 @@ import {
   fetchAgentConfig,
   saveAgentMode,
   fetchAgentRuns,
+  fetchAgentHistory,
   fetchAgentQueueStatus,
   fetchAgentProposals,
   approveProposal,
@@ -642,12 +643,45 @@ const RunEntry: React.FC<{ run: AgentRun }> = ({ run }) => {
             </ol>
           )}
 
-          {/* Findings (completed) — clean prose text only */}
+          {/* Findings (completed) — full prose, never clamped */}
           {run.status === "completed" && summary && (
-            <p className="text-xs text-foreground/80 mt-1 line-clamp-2 leading-relaxed">
+            <p className="text-xs text-foreground/80 mt-1 whitespace-pre-wrap break-words leading-relaxed">
               {summary}
             </p>
           )}
+
+          <details className="mt-2 text-xs">
+            <summary className="cursor-pointer font-medium">Full activity details</summary>
+            <div className="mt-2 space-y-3">
+              <p className="text-muted-foreground break-all">Run {run.runId}</p>
+              <p>Enqueued: {new Date(run.enqueuedAt).toLocaleString()}</p>
+              {run.startedAt && <p>Started: {new Date(run.startedAt).toLocaleString()}</p>}
+              {run.completedAt && <p>Finished: {new Date(run.completedAt).toLocaleString()}</p>}
+              {run.startedAt && run.completedAt && <p>Duration: {Math.max(0, (new Date(run.completedAt).getTime() - new Date(run.startedAt).getTime()) / 1000).toFixed(1)}s</p>}
+              {run.status !== "completed" && summary && <p className="whitespace-pre-wrap break-words leading-relaxed">{summary}</p>}
+              {steps.length > 0 && <ol className="space-y-1">{steps.map(step => (
+                <li key={step.key} className="break-words">
+                  {step.label} — {new Date(step.startedAt).toLocaleString()}
+                  {step.completedAt ? ` → ${new Date(step.completedAt).toLocaleString()} (${Math.max(0, (new Date(step.completedAt).getTime() - new Date(step.startedAt).getTime()) / 1000).toFixed(1)}s)` : " — in progress"}
+                </li>
+              ))}</ol>}
+              {run.metrics && Object.keys(run.metrics).length > 0 && <div>
+                <h4 className="font-medium">Reported model / usage</h4>
+                <dl>{Object.entries(run.metrics).map(([key, value]) => <div key={key} className="flex gap-2"><dt>{key.replace(/_/g, " ")}:</dt><dd>{value}</dd></div>)}</dl>
+              </div>}
+              <div>
+                <h4 className="font-medium">Tool evidence</h4>
+                <p className="text-muted-foreground">Allowlisted operational fields and redacted operational prose are retained. Unsafe or customer results and hidden reasoning are omitted; metrics are shown only when reported.</p>
+                {run.toolEvidence?.length ? run.toolEvidence.map((tool, index) => <details key={index} className="mt-2">
+                  <summary className="cursor-pointer">{tool.name ?? tool.type} {tool.status ?? ""}</summary>
+                  {tool.callId && <p className="break-all">Call: {tool.callId}</p>}
+                  <p>Inputs</p><pre className="whitespace-pre-wrap break-words">{tool.inputs == null ? "Not available / omitted" : JSON.stringify(tool.inputs, null, 2)}</pre>
+                  <p>Result</p><pre className="whitespace-pre-wrap break-words">{tool.result == null ? "Not available / omitted" : JSON.stringify(tool.result, null, 2)}</pre>
+                </details>) : <p>No detailed tool evidence was supplied for this run.</p>}
+              </div>
+              {run.lastError && <p className="text-destructive whitespace-pre-wrap break-words">{run.lastError}</p>}
+            </div>
+          </details>
 
           {/* Tools used — compact chips with wrench prefix */}
           {run.status === "completed" &&
@@ -707,7 +741,7 @@ const RunEntry: React.FC<{ run: AgentRun }> = ({ run }) => {
 
           {/* Failed */}
           {run.status === "failed" && run.lastError && (
-            <p className="text-xs text-destructive mt-1 line-clamp-2">
+            <p className="text-xs text-destructive mt-1 whitespace-pre-wrap break-words">
               {run.lastError}
             </p>
           )}
@@ -888,6 +922,49 @@ const ProposalsPanel: React.FC = () => {
 
 // ── Page ──────────────────────────────────────────────────────────────────────
 
+const ActivityHistory: React.FC = () => {
+  const [filters, setFilters] = useState({ search: "", status: "", from: "", to: "" });
+  const [draft, setDraft] = useState(filters);
+  const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
+  const cursor = cursors[cursors.length - 1];
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ["agent-run-history", filters, cursor],
+    queryFn: () => fetchAgentHistory({
+      ...filters, cursor,
+      from: filters.from ? `${filters.from}T00:00:00Z` : undefined,
+      to: filters.to ? new Date(new Date(`${filters.to}T00:00:00Z`).getTime() + 86400000).toISOString() : undefined,
+    }),
+  });
+  return <Card className="doodle-card">
+    <CardHeader>
+      <CardTitle className="text-sm">Activity History</CardTitle>
+      <CardDescription>Saved for this environment's lifetime, including while the agent is Off. Dates use UTC.</CardDescription>
+    </CardHeader>
+    <CardContent className="space-y-3">
+      <form className="flex flex-wrap gap-2 items-end" onSubmit={event => {
+        event.preventDefault(); setFilters(draft); setCursors([undefined]);
+      }}>
+        <label className="text-xs">Search<input aria-label="Search activity history" className="block border rounded p-2 bg-background" maxLength={200} value={draft.search} onChange={e => setDraft({ ...draft, search: e.target.value })} /></label>
+        <label className="text-xs">Status<select aria-label="History status" className="block border rounded p-2 bg-background" value={draft.status} onChange={e => setDraft({ ...draft, status: e.target.value })}>
+          <option value="">All statuses</option>{Object.keys(statusConfig).map(status => <option key={status} value={status}>{statusConfig[status as keyof typeof statusConfig].label}</option>)}
+        </select></label>
+        <label className="text-xs">From<input aria-label="History from date" className="block border rounded p-2 bg-background" type="date" value={draft.from} max={draft.to || undefined} onChange={e => setDraft({ ...draft, from: e.target.value })} /></label>
+        <label className="text-xs">Through<input aria-label="History through date" className="block border rounded p-2 bg-background" type="date" value={draft.to} min={draft.from || undefined} onChange={e => setDraft({ ...draft, to: e.target.value })} /></label>
+        <Button type="submit" size="sm">Apply filters</Button>
+      </form>
+      {isLoading ? <TableSkeleton rows={5} cols={3} /> : isError ? <p role="alert">Activity history could not be loaded.</p> : <>
+        {data?.items.map(run => <RunEntry key={run.runId} run={run} />)}
+        {!data?.items.length && <p className="text-sm text-muted-foreground">{data?.nextCursor ? "No matches in this segment. Continue to older activities." : "No matching activities."}</p>}
+        <div className="flex items-center gap-3">
+          <Button variant="outline" size="sm" disabled={cursors.length === 1} onClick={() => setCursors(cursors.slice(0, -1))}>Previous</Button>
+          <span className="text-xs">Page {cursors.length}</span>
+          <Button variant="outline" size="sm" disabled={!data?.nextCursor} onClick={() => setCursors([...cursors, data!.nextCursor!])}>Next</Button>
+        </div>
+      </>}
+    </CardContent>
+  </Card>;
+};
+
 const ManufacturingAgentPage: React.FC = () => {
   const { data: config, isLoading: configLoading } = useQuery({
     queryKey: ["manufacturing-agent-config"],
@@ -896,11 +973,10 @@ const ManufacturingAgentPage: React.FC = () => {
   const isOff = (config?.mode ?? 0) === 0;
   const isProposePending = config?.mode === 2 || config?.mode === 4;
 
-  // Runs: real-time via Web PubSub, disabled when Off
-  const { data: runs = [], isLoading: runsLoading } = useQuery({
+  // Saved activity remains available when Off; freshness comes from Web PubSub.
+  const { data: runs = [], isLoading: runsLoading, isError: runsError } = useQuery({
     queryKey: ["agent-runs"],
-    queryFn: () => fetchAgentRuns(30),
-    enabled: !isOff,
+    queryFn: () => fetchAgentRuns(5),
   });
 
   const hasActiveRun = runs.some(
@@ -958,7 +1034,7 @@ const ManufacturingAgentPage: React.FC = () => {
               ) : (
                 <Bot className="h-4 w-4 text-doodle-blue" />
               )}
-              Activity Feed
+              Recent Activity (5)
             </CardTitle>
             <span className="text-xs text-muted-foreground">
               {hasActiveRun ? "Live updates" : "Real-time"}
@@ -970,7 +1046,7 @@ const ManufacturingAgentPage: React.FC = () => {
             <div className="py-4" data-testid="agent-activity-skeleton">
               <TableSkeleton rows={5} cols={3} />
             </div>
-          ) : isOff ? (
+          ) : runsError ? <p role="alert" className="py-4 text-sm">Recent activity could not be loaded.</p> : isOff && runs.length === 0 ? (
             <div className="py-10 flex flex-col items-center gap-3 text-center">
               <Bot className="h-8 w-8 text-muted-foreground/40" />
               <p className="text-sm font-medium text-muted-foreground">
@@ -1003,6 +1079,7 @@ const ManufacturingAgentPage: React.FC = () => {
           )}
         </CardContent>
       </Card>
+      <ActivityHistory />
     </div>
   );
 };

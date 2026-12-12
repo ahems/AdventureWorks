@@ -4,11 +4,12 @@ using Azure.Data.Tables;
 namespace api_functions.Services;
 
 /// <summary>
-/// Shared model-capacity pause for the manufacturing agent queue across Functions instances.
-/// When the hosted agent reports model rate limiting, every queued run waits for the same
-/// window instead of each run independently retrying into the exhausted token budget.
+/// Shared model-capacity pause for a queue-driven AI feature across Functions instances.
+/// When the model reports rate limiting (exhausted token/request quota), every queued job for
+/// that feature waits for the same window instead of each job independently retrying into the
+/// exhausted budget. Each feature stores its row in its own existing config table.
 /// </summary>
-public sealed class ManufacturingAgentBackoff(TableClient table, TimeProvider clock)
+public sealed class ModelCapacityBackoff(TableClient table, TimeProvider clock)
 {
     internal const string PartitionKey = "config";
     internal const string RowKey = "model-backoff";
@@ -17,23 +18,23 @@ public sealed class ManufacturingAgentBackoff(TableClient table, TimeProvider cl
     internal static readonly TimeSpan MaxRetryAfter = TimeSpan.FromHours(1);
     internal static readonly TimeSpan EscalationWindow = TimeSpan.FromHours(1);
 
-    public async Task<ManufacturingAgentBackoffState> GetAsync()
+    public async Task<ModelCapacityBackoffState> GetAsync()
     {
-        var response = await table.GetEntityIfExistsAsync<ManufacturingAgentBackoffState>(PartitionKey, RowKey);
+        var response = await table.GetEntityIfExistsAsync<ModelCapacityBackoffState>(PartitionKey, RowKey);
         return response.HasValue
-            ? response.Value ?? throw new InvalidOperationException("Manufacturing agent backoff row was empty.")
-            : new ManufacturingAgentBackoffState();
+            ? response.Value ?? throw new InvalidOperationException("Model capacity backoff row was empty.")
+            : new ModelCapacityBackoffState();
     }
 
-    /// <summary>Remaining shared pause, or zero when runs may invoke the hosted agent.</summary>
-    public static TimeSpan Remaining(ManufacturingAgentBackoffState state, DateTimeOffset now) =>
+    /// <summary>Remaining shared pause, or zero when jobs may call the model.</summary>
+    public static TimeSpan Remaining(ModelCapacityBackoffState state, DateTimeOffset now) =>
         state.PauseUntil is { } until && until > now ? until - now : TimeSpan.Zero;
 
     /// <summary>
     /// Opens (or joins) a pause episode. Consecutive episodes double the pause up to
     /// <see cref="MaxPause"/>; a longer model Retry-After is always honoured.
     /// </summary>
-    public async Task<ManufacturingAgentBackoffState> RecordThrottleAsync(int? retryAfterSeconds)
+    public async Task<ModelCapacityBackoffState> RecordThrottleAsync(int? retryAfterSeconds)
     {
         for (var attempt = 0; attempt < 10; attempt++)
         {
@@ -53,10 +54,10 @@ public sealed class ManufacturingAgentBackoff(TableClient table, TimeProvider cl
                 return state;
         }
 
-        throw new InvalidOperationException("Manufacturing agent backoff update did not converge.");
+        throw new InvalidOperationException("Model capacity backoff update did not converge.");
     }
 
-    /// <summary>Clears the escalation after a successful hosted-agent run.</summary>
+    /// <summary>Clears the escalation after a successful model call.</summary>
     public async Task RecordSuccessAsync()
     {
         var state = await GetAsync();
@@ -67,7 +68,7 @@ public sealed class ManufacturingAgentBackoff(TableClient table, TimeProvider cl
         await TrySaveAsync(state);
     }
 
-    internal static TimeSpan PauseFor(int consecutiveThrottles, int? retryAfterSeconds)
+    public static TimeSpan PauseFor(int consecutiveThrottles, int? retryAfterSeconds)
     {
         var exponent = Math.Clamp(consecutiveThrottles - 1, 0, 10);
         var escalated = TimeSpan.FromTicks(Math.Min(MinPause.Ticks << exponent, MaxPause.Ticks));
@@ -77,7 +78,7 @@ public sealed class ManufacturingAgentBackoff(TableClient table, TimeProvider cl
         return retryAfter > escalated ? retryAfter : escalated;
     }
 
-    private async Task<bool> TrySaveAsync(ManufacturingAgentBackoffState state)
+    private async Task<bool> TrySaveAsync(ModelCapacityBackoffState state)
     {
         try
         {
@@ -94,10 +95,10 @@ public sealed class ManufacturingAgentBackoff(TableClient table, TimeProvider cl
     }
 }
 
-public sealed class ManufacturingAgentBackoffState : ITableEntity
+public sealed class ModelCapacityBackoffState : ITableEntity
 {
-    public string PartitionKey { get; set; } = ManufacturingAgentBackoff.PartitionKey;
-    public string RowKey { get; set; } = ManufacturingAgentBackoff.RowKey;
+    public string PartitionKey { get; set; } = ModelCapacityBackoff.PartitionKey;
+    public string RowKey { get; set; } = ModelCapacityBackoff.RowKey;
     public DateTimeOffset? Timestamp { get; set; }
     public ETag ETag { get; set; }
     public int ConsecutiveThrottles { get; set; }

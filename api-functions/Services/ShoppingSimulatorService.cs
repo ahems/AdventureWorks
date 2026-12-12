@@ -221,28 +221,6 @@ public class ShoppingSimulatorService
         return results.Take(limit).ToList();
     }
 
-    /// <summary>Deletes all result entities from the table (used on reset).</summary>
-    public async Task ClearResultsAsync()
-    {
-        try
-        {
-            var entities = new List<SimulationOrderResultEntity>();
-            await foreach (var entity in _tableClient.QueryAsync<SimulationOrderResultEntity>(
-                filter: $"PartitionKey eq 'results'"))
-            {
-                entities.Add(entity);
-            }
-            foreach (var entity in entities)
-            {
-                await _tableClient.DeleteEntityAsync(entity.PartitionKey, entity.RowKey);
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "[ShoppingSimulator] Failed to clear results — non-critical");
-        }
-    }
-
     // ── Top spender cache ────────────────────────────────────────────────────
 
     /// <summary>

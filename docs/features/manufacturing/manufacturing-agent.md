@@ -41,7 +41,10 @@ python3 scripts/utilities/azure-auth.py request --identity manufacturing \
   --method PUT --data '{"mode": 1, "autoShutoffHours": 1}'
 
 python3 scripts/utilities/azure-auth.py request --identity manufacturing \
-  --resource functions --path '/api/manufacturing/agent-runs?limit=30'
+  --resource functions --path '/api/manufacturing/agent-runs?limit=5'
+
+python3 scripts/utilities/azure-auth.py request --identity manufacturing \
+  --resource functions --path '/api/manufacturing/agent-runs?history=true&limit=20&status=completed&from=2026-12-01T00:00:00Z&to=2026-12-03T00:00:00Z'
 ```
 
 ## How it works
@@ -110,7 +113,8 @@ All are under `/api/manufacturing/`. Reads need `manufacturing.read`; changes ne
 | Route | Purpose |
 |---|---|
 | `GET`, `PUT agent-config` | Mode and auto-shutoff |
-| `GET agent-runs?limit=30` | Recent runs |
+| `GET agent-runs?limit=5` | Recent runs (existing array response preserved) |
+| `GET agent-runs?history=true` | Paginated `{items, nextCursor}` history; optional `limit` (1–100), `cursor` (or `before`), `search`, `status`, `from` inclusive and `to` exclusive UTC timestamps |
 | `POST agent-runs/{id}/step` | Step updates written by the run pipeline |
 | `GET agent-queue-status` | Queue and poison-queue depth |
 | `DELETE agent-queue`, `DELETE agent-queue/poison` | Clear the queues |
@@ -122,11 +126,29 @@ All are under `/api/manufacturing/`. Reads need `manufacturing.read`; changes ne
 
 `/manufacturing-agent` shows the run feed, step timeline, queue depth with a drain estimate and a warning above 20 pending runs. `AgentControlBanner` disables manual work-order creation while the agent is active. **Settings** can clear the queue and the poison queue.
 
+The recent feed shows **five activities**. **Activity History** remains accessible
+while Off, with search (run/order ID, summary, tools, actions or steps), status and
+UTC date filters, Previous/Next pagination and expandable full summaries, step
+timings, tool inputs/results and reported model/token metrics. History is retained
+for the environment's lifetime, not cleared by mode changes or queue cleanup.
+Web PubSub invalidates both recent and history query keys; there is no polling or
+manual refresh. New records do not shift an already-followed older-page cursor.
+
+History scans at most 250 matching storage rows per request for text search. An
+empty page may still have `nextCursor`; follow it to continue searching older runs.
+Tool evidence is projected from hosted response items into explicit operational
+fields. Foundry's `response` wrapper retains redacted operational prose for
+allowlisted non-customer manufacturing tools. Other plain-text MCP results, including
+suspicious wrapped results, retain only recognized numeric operational labels.
+Customer fields, credentials, raw wire payloads and hidden reasoning are
+not stored. Missing tool results or model/usage metrics are shown as unavailable,
+not invented; existing runs cannot retrospectively acquire evidence.
+
 ## Data & storage
 
 | Store | Contents |
 |---|---|
-| `awManufacturingAgentRuns` | Runs and steps |
+| `awManufacturingAgentRuns` | Runs, steps and sanitized activity evidence; oversized details use immutable chunk rows in this same table, below Azure Table's 64 KiB string / 1 MiB entity limits (no new infrastructure) |
 | `awManufacturingProposals` | Pending, approved and rejected proposals |
 | `awManufacturingAgentConfig` | Mode and `autoShutoffAt` |
 | `manufacturing-agent-queue` (+ poison) | Queued runs |

@@ -32,7 +32,7 @@ namespace api_functions.Functions;
 ///
 /// Model capacity (rate limiting / exhausted tokens) is handled separately from failures:
 /// the hosted agent reports <c>rate_limit_exceeded</c>, the first throttled run opens a shared
-/// pause (<see cref="ManufacturingAgentBackoff"/>, honouring Retry-After) and every queued run
+/// pause (<see cref="ModelCapacityBackoff"/>, honouring Retry-After) and every queued run
 /// waits for it without consuming its failure retries. Throttles have their own
 /// <see cref="MaxThrottleAttempts"/> budget so a permanently exhausted quota still terminates.
 ///
@@ -168,11 +168,11 @@ public class ManufacturingAgentQueueTrigger
 
         // Shared model-capacity pause: do not spend tokens (or this run's retries) while throttled.
         var backoff = _configService.GetModelBackoff();
-        ManufacturingAgentBackoffState? backoffState = null;
+        ModelCapacityBackoffState? backoffState = null;
         try
         {
             backoffState = await backoff.GetAsync();
-            var paused = ManufacturingAgentBackoff.Remaining(backoffState, DateTimeOffset.UtcNow);
+            var paused = ModelCapacityBackoff.Remaining(backoffState, DateTimeOffset.UtcNow);
             if (paused > TimeSpan.Zero)
             {
                 await DeferForModelCapacityAsync(msg, paused);
@@ -227,7 +227,9 @@ public class ManufacturingAgentQueueTrigger
                 result.FindingsSummary,
                 result.ToolsUsed,
                 createdProposalIds,
-                result.ActionsExecuted);
+                result.ActionsExecuted,
+                result.ToolEvidenceJson,
+                result.MetricsJson);
 
             _logger.LogInformation(
                 "[AgentQueue] RunId={RunId} completed.", msg.RunId);
@@ -296,8 +298,9 @@ public class ManufacturingAgentQueueTrigger
 
         var json = JsonSerializer.Serialize(requestBody, JsonOpts);
         await TryEmitCaptureAsync(captureLease, new Dictionary<string, string?> { ["input"] = userMessage });
-        var result = await SendHostedResponseAsync(_httpClientFactory, _credential, _projectEndpoint,
-            _agentEndpoint, json, CancellationToken.None);
+        var result = await SendHostedResponseWithEvidenceAsync(_httpClientFactory, _credential, _projectEndpoint,
+            _agentEndpoint, json, CancellationToken.None,
+            (evidence, metrics) => _runService.RecordEvidenceAsync(msg.RunId, evidence, metrics));
         await TryEmitCaptureAsync(captureLease, new Dictionary<string, string?>
         {
             ["output"] = JsonSerializer.Serialize(new
@@ -353,9 +356,14 @@ public class ManufacturingAgentQueueTrigger
         }
     }
 
-    internal static async Task<AgentInvocationResult> SendHostedResponseAsync(
+    internal static Task<AgentInvocationResult> SendHostedResponseAsync(
         IHttpClientFactory factory, TokenCredential credential, string projectEndpoint, string agentEndpoint,
-        string json, CancellationToken cancellationToken)
+        string json, CancellationToken cancellationToken) =>
+        SendHostedResponseWithEvidenceAsync(factory, credential, projectEndpoint, agentEndpoint, json, cancellationToken, null);
+
+    private static async Task<AgentInvocationResult> SendHostedResponseWithEvidenceAsync(
+        IHttpClientFactory factory, TokenCredential credential, string projectEndpoint, string agentEndpoint,
+        string json, CancellationToken cancellationToken, Func<string, string, Task>? recordEvidence)
     {
         var endpoint = ValidateHostedAgentEndpoint(projectEndpoint, agentEndpoint);
         using var http = factory.CreateClient(AgentHttpClients.HostedManufacturing);
@@ -399,6 +407,15 @@ public class ManufacturingAgentQueueTrigger
                 throw new ManufacturingAgentThrottledException($"Hosted agent returned HTTP {(int)response.StatusCode}.");
 
             var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
+            // Retain the safe projection even when a later tool failure causes the
+            // envelope to be rejected. Never store the raw hosted response.
+            try
+            {
+                using var evidenceDoc = JsonDocument.Parse(responseBody);
+                var evidence = ManufacturingActivityEvidence.Extract(evidenceDoc.RootElement);
+                if (recordEvidence != null) await recordEvidence(evidence.Evidence, evidence.Metrics);
+            }
+            catch (JsonException) { } // Malformed response is rejected by the parser below.
             return ParseAgentResponse(responseBody);
         }
     }
@@ -439,6 +456,7 @@ public class ManufacturingAgentQueueTrigger
             if (!root.TryGetProperty("output", out var output) ||
                 output.ValueKind != JsonValueKind.Array)
                 throw new InvalidOperationException("Hosted agent response is missing its output array.");
+            var evidence = ManufacturingActivityEvidence.Extract(root);
 
             // Intermediate tool-call messages can precede the final assistant message.
             string? agentText = null;
@@ -494,7 +512,8 @@ public class ManufacturingAgentQueueTrigger
                 if (agentText.TrimStart().StartsWith('{') || agentText.TrimStart().StartsWith('[') ||
                     agentText.TrimStart().StartsWith("```", StringComparison.Ordinal))
                     throw new InvalidOperationException("Hosted agent returned malformed structured findings.");
-                return new AgentInvocationResult(agentText.Length > 2000 ? agentText[..2000] : agentText, null, null, null);
+                return new AgentInvocationResult(ManufacturingActivityEvidence.CleanText(agentText), null, null, null,
+                    ToolEvidenceJson: evidence.Evidence, MetricsJson: evidence.Metrics);
             }
 
             using (innerDoc)
@@ -512,9 +531,10 @@ public class ManufacturingAgentQueueTrigger
                     summary.ValueKind != JsonValueKind.String ||
                     string.IsNullOrWhiteSpace(summary.GetString()))
                     throw new InvalidOperationException("Hosted agent structured findings are missing a summary.");
-                return new AgentInvocationResult(summary.GetString(),
+                return new AgentInvocationResult(ManufacturingActivityEvidence.CleanText(summary.GetString()!),
                     DeserializeStringArray(inner, "toolsUsed"), null,
-                    DeserializeStringArray(inner, "actionsExecuted"), DeserializeRecommendedActions(inner));
+                    DeserializeStringArray(inner, "actionsExecuted"), DeserializeRecommendedActions(inner),
+                    evidence.Evidence, evidence.Metrics);
             }
         }
         catch (InvalidOperationException ex)
@@ -720,7 +740,7 @@ public class ManufacturingAgentQueueTrigger
 
     private async Task HandleRateLimitAsync(
         ManufacturingAgentQueueMessage msg,
-        ManufacturingAgentBackoff backoff,
+        ModelCapacityBackoff backoff,
         int? retryAfterSeconds)
     {
         var throttleCount = msg.ThrottleCount + 1;
@@ -735,15 +755,15 @@ public class ManufacturingAgentQueueTrigger
         try
         {
             var state = await backoff.RecordThrottleAsync(retryAfterSeconds);
-            paused = ManufacturingAgentBackoff.Remaining(state, now);
+            paused = ModelCapacityBackoff.Remaining(state, now);
         }
         catch (Exception ex) when (ex is RequestFailedException or InvalidOperationException)
         {
             // Fall back to a per-run pause when the shared row cannot be written.
-            paused = ManufacturingAgentBackoff.PauseFor(throttleCount, retryAfterSeconds);
+            paused = ModelCapacityBackoff.PauseFor(throttleCount, retryAfterSeconds);
         }
         if (paused <= TimeSpan.Zero)
-            paused = ManufacturingAgentBackoff.MinPause;
+            paused = ModelCapacityBackoff.MinPause;
 
         var delay = WithJitter(paused);
         _logger.LogWarning(
@@ -832,4 +852,6 @@ internal record AgentInvocationResult(
     List<string>? ToolsUsed,
     List<string>? ProposalIds,
     List<string>? ActionsExecuted,
-    List<RecommendedAction>? RecommendedActions = null);
+    List<RecommendedAction>? RecommendedActions = null,
+    string? ToolEvidenceJson = null,
+    string? MetricsJson = null);

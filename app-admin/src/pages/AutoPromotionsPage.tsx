@@ -19,6 +19,7 @@ import { Slider } from "@/components/ui/slider";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import AdminHeader from "@/components/AdminHeader";
+import ActivityHistory from "@/components/ActivityHistory";
 import Footer from "@/components/Footer";
 import {
   getAutoPromotionConfig,
@@ -443,6 +444,7 @@ export default function AutoPromotionsPage() {
             </ul>
           </CardContent>
         </Card>
+        <ActivityHistory feature="promotions" showRecent />
       </main>
       <Footer />
     </div>

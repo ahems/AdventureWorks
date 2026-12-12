@@ -45,17 +45,20 @@ public class SimulationOrderQueueTrigger
     private readonly OrderGenerationAgentService _agentService;
     private readonly TelemetryClient _telemetryClient;
     private readonly ShoppingSimulatorService _simulator;
+    private readonly ActivityHistoryService _history;
 
     public SimulationOrderQueueTrigger(
         ILogger<SimulationOrderQueueTrigger> logger,
         OrderGenerationAgentService agentService,
         TelemetryClient telemetryClient,
-        ShoppingSimulatorService simulator)
+        ShoppingSimulatorService simulator,
+        ActivityHistoryService history)
     {
         _logger = logger;
         _agentService = agentService;
         _telemetryClient = telemetryClient;
         _simulator = simulator;
+        _history = history;
     }
 
     // ── Queue trigger ────────────────────────────────────────────────────────
@@ -150,6 +153,7 @@ public class SimulationOrderQueueTrigger
             ["StoreId"]        = (msg.StoreId?.ToString() ?? ""),
             ["QueueSource"]    = QUEUE_NAME
         };
+        var startedAt = DateTimeOffset.UtcNow;
 
         try
         {
@@ -191,7 +195,7 @@ public class SimulationOrderQueueTrigger
                     ["TotalDue"]      = result.TotalDue.ToString("F2")
                 });
 
-                await _simulator.SaveResultAsync(new Models.SimulationOrderResultEntity
+                await SaveActivityAsync(new Models.SimulationOrderResultEntity
                 {
                     RowKey = Models.SimulationOrderResultEntity.GenerateRowKey(DateTimeOffset.UtcNow),
                     Success = true,
@@ -201,12 +205,12 @@ public class SimulationOrderQueueTrigger
                     NewCustomerCreated = result.NewCustomerCreated,
                     TotalDue = (double)result.TotalDue,
                     PersonaType = personaType,
-                    AiReasoning = result.Log.FirstOrDefault(l => l.Type == "success")?.Message
-                        ?? result.Log.LastOrDefault()?.Message,
-                    ItemCount = result.Log.Count(l => l.Message.Contains("product", StringComparison.OrdinalIgnoreCase)),
+                    AiReasoning = result.Evidence.DecisionSummary,
+                    ItemCount = result.ItemCount,
+                    DurationMs = result.Evidence.DurationMs,
                     CompletedAt = DateTimeOffset.UtcNow,
                     OrderType = orderType,
-                });
+                }, result.Evidence);
                 attempt.Complete();
             }
             else
@@ -218,16 +222,18 @@ public class SimulationOrderQueueTrigger
                     ["Error"] = result.ErrorMessage ?? "unknown"
                 });
 
-                await _simulator.SaveResultAsync(new Models.SimulationOrderResultEntity
+                await SaveActivityAsync(new Models.SimulationOrderResultEntity
                 {
                     RowKey = Models.SimulationOrderResultEntity.GenerateRowKey(DateTimeOffset.UtcNow),
                     Success = false,
                     FailureCode = result.FailureCode,
-                    ErrorMessage = result.ErrorMessage,
+                    ErrorMessage = ActivityEvidence.SafeText(result.ErrorMessage ?? "Order generation failed."),
+                    AiReasoning = result.Evidence.DecisionSummary,
+                    DurationMs = result.Evidence.DurationMs,
                     PersonaType = personaType,
                     CompletedAt = DateTimeOffset.UtcNow,
                     OrderType = orderType,
-                });
+                }, result.Evidence);
             }
         }
         catch (Exception ex)
@@ -236,18 +242,42 @@ public class SimulationOrderQueueTrigger
             _logger.LogError(ex, "[simulation-order-queue] Unhandled error for persona={Persona} customerId={CustomerId}",
                 personaType, seedCustomerId);
             _telemetryClient.TrackException(ex, trackProps);
-            await _simulator.SaveResultAsync(new Models.SimulationOrderResultEntity
+            await SaveActivityAsync(new Models.SimulationOrderResultEntity
             {
                 RowKey = Models.SimulationOrderResultEntity.GenerateRowKey(DateTimeOffset.UtcNow),
                 Success = false,
                 FailureCode = "processing-exception",
-                ErrorMessage = ex.Message,
+                ErrorMessage = ActivityEvidence.SafeText(ex.Message),
                 PersonaType = personaType,
                 CompletedAt = DateTimeOffset.UtcNow,
-                OrderType = orderType
-            });
+                OrderType = orderType,
+                DurationMs = (DateTimeOffset.UtcNow - startedAt).TotalMilliseconds,
+            }, new { status = "retrying", failureCode = "processing-exception",
+                error = ActivityEvidence.SafeText(ex.Message), startedAt, completedAt = DateTimeOffset.UtcNow });
             throw; // Re-throw so the Functions runtime can retry / dead-letter
         }
+    }
+
+    private async Task SaveActivityAsync(SimulationOrderResultEntity entity, object evidence)
+    {
+        try
+        {
+            await _history.SaveDetailsAsync("shopping", entity.RowKey, new
+            {
+                entity.Success, entity.SalesOrderId, entity.ItemCount, entity.TotalDue,
+                entity.PersonaType, entity.OrderType, entity.FailureCode, entity.ErrorMessage,
+                entity.CompletedAt, evidence,
+            });
+            entity.HasDetails = true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "[ShoppingSimulator] Detailed activity evidence could not be saved.");
+        }
+        // The recent index is deliberately compact; full text lives in chunk rows.
+        entity.AiReasoning = entity.AiReasoning is { Length: > 1000 } summary ? summary[..1000] : entity.AiReasoning;
+        entity.ErrorMessage = entity.ErrorMessage is { Length: > 1000 } error ? error[..1000] : entity.ErrorMessage;
+        await _simulator.SaveResultAsync(entity);
     }
 
     // ── HTTP trigger: batch enqueue ──────────────────────────────────────────

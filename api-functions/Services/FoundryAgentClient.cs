@@ -759,6 +759,7 @@ public class FoundryAgentClient
                         .Concat(continuationParsed.ToolsUsed)
                         .Distinct()
                         .ToList();
+                    continuationParsed.ToolCalls = parsedResponse.ToolCalls.Concat(continuationParsed.ToolCalls).ToList();
                     continuationParsed.InputTokens += parsedResponse.InputTokens;
                     continuationParsed.OutputTokens += parsedResponse.OutputTokens;
                     parsedResponse = continuationParsed;
@@ -995,6 +996,7 @@ public class FoundryAgentClient
         var refused = false;
         var toolsUsed = new List<string>();
         var completedMcpTools = new List<string>();
+        var toolCalls = new List<ActivityToolCall>();
         // Type names only (never content) so empty-output responses can be diagnosed safely.
         var outputShape = new List<string>();
 
@@ -1050,6 +1052,7 @@ public class FoundryAgentClient
 
                     case "function_call":
                     case "mcp_call":
+                        toolCalls.Add(ActivityEvidence.CaptureTool(item));
                         if (string.Equals(request.ToolChoice, "none", StringComparison.Ordinal))
                             throw new FoundryToolPolicyException("The agent returned a tool call while tools were disabled.");
                         if (itemType == "mcp_call" && McpCallFailed(item))
@@ -1076,6 +1079,21 @@ public class FoundryAgentClient
                                 && toolName.ValueKind == JsonValueKind.String
                                 && toolName.GetString() is { Length: > 0 } completedTool)
                                 completedMcpTools.Add(completedTool);
+                        }
+                        break;
+
+                    case "function_call_output":
+                        if (item.TryGetProperty("call_id", out var outputCallId)
+                            && outputCallId.ValueKind == JsonValueKind.String)
+                        {
+                            var index = toolCalls.FindIndex(call => call.CallId == outputCallId.GetString());
+                            if (index >= 0)
+                            {
+                                var resultItem = JsonNode.Parse(item.GetRawText())!.AsObject();
+                                resultItem["name"] = toolCalls[index].Name;
+                                var captured = ActivityEvidence.CaptureTool(JsonSerializer.SerializeToElement(resultItem));
+                                toolCalls[index] = toolCalls[index] with { Result = captured.Result };
+                            }
                         }
                         break;
                 }
@@ -1141,6 +1159,7 @@ public class FoundryAgentClient
             ResponseText = responseText.ToString(),
             ServedModel = servedModel,
             ToolsUsed = toolsUsed.Distinct().ToList(),
+            ToolCalls = toolCalls,
             InputTokens = inputTokens,
             OutputTokens = outputTokens
         };
@@ -1811,6 +1830,7 @@ public class FoundryAgentResponse
 
     /// <summary>Names of MCP / function tools called during the run (for telemetry / UI display).</summary>
     public List<string> ToolsUsed { get; set; } = new();
+    public List<ActivityToolCall> ToolCalls { get; set; } = new();
 
     /// <summary>Prompt token count (App Insights).</summary>
     public int? InputTokens { get; set; }

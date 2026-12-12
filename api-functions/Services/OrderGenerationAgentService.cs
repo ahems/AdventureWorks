@@ -86,6 +86,8 @@ public class OrderGenerationAgentService
         void Log(string msg, string type = "info")
         {
             result.Log.Add(new OrderGenLogEntry { Message = msg, Type = type });
+            if (ActivityEvidence.OrderTimelineMessage(msg) is { } historyMessage)
+                result.Evidence.Timeline.Add(new(DateTimeOffset.UtcNow, historyMessage, type));
             onLog?.Invoke(msg, type);
             _logger.LogInformation("[OrderGen] {Message}", msg);
         }
@@ -211,6 +213,9 @@ public class OrderGenerationAgentService
                 retryTransientResponses: true,
                 retryThrottledResponses: retryThrottledResponses);
             rawResponse = agentResponse.ResponseText ?? string.Empty;
+            var timeline = result.Evidence.Timeline;
+            result.Evidence = ActivityEvidence.FromResponse(agentResponse);
+            result.Evidence.Timeline = timeline;
 
             if (agentResponse.ToolsUsed?.Count > 0)
                 Log($"Agent used tools: {string.Join(", ", agentResponse.ToolsUsed)}", "dim");
@@ -220,6 +225,25 @@ public class OrderGenerationAgentService
             Log("AI finished reasoning — parsing order plan...", "dim");
             var plan = ParseOrderPlan(rawResponse);
             ValidateOrderPlan(plan, expectedCustomerMode, seedProfile);
+            string SafeSummary(string text)
+            {
+                foreach (var name in new[] { seedProfile?.FirstName, seedProfile?.LastName,
+                    plan.NewCustomer?.FirstName, plan.NewCustomer?.LastName })
+                    if (!string.IsNullOrWhiteSpace(name))
+                        text = text.Replace(name, "[customer]", StringComparison.OrdinalIgnoreCase);
+                return ActivityEvidence.SafeText(text);
+            }
+            result.Evidence.DecisionSummary = SafeSummary(plan.AiReasoning);
+            result.Evidence.Plan = JsonSerializer.SerializeToNode(new
+            {
+                plan.CustomerMode,
+                OrderItems = plan.OrderItems.Select(item => new
+                {
+                    item.ProductId, item.ProductName, item.Quantity, item.UnitPrice,
+                    item.SpecialOfferID, Reason = SafeSummary(item.Reason),
+                }),
+                plan.AppliedPromotionIds,
+            }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
 
             Log($"AI reasoning: {plan.AiReasoning}", "dim");
             Log($"Persona: {plan.PersonaSummary}", "info");
@@ -382,6 +406,8 @@ public class OrderGenerationAgentService
 
             var duration = DateTimeOffset.UtcNow - startTime;
             result.Success   = true;
+            result.ItemCount = validItems.Count;
+            result.Evidence.DurationMs = duration.TotalMilliseconds;
             result.ThreadId  = agentResponse.ResponseId;
             operation.Telemetry.Success = true;
 
@@ -406,6 +432,7 @@ public class OrderGenerationAgentService
         }
         catch (Exception ex)
         {
+            result.Evidence.DurationMs = (DateTimeOffset.UtcNow - startTime).TotalMilliseconds;
             _logger.LogError(ex, "Order generation failed for persona={Persona}", personaType);
             operation.Telemetry.Success = false;
             var failureCode = ex switch
@@ -675,6 +702,8 @@ public class OrderGenerationAgentService
 
 public class OrderGenerationResult
 {
+    public int ItemCount { get; set; }
+    public ActivityEvidence Evidence { get; set; } = new();
     public bool Success { get; set; }
     public int SalesOrderId { get; set; }
     public int CustomerId { get; set; }

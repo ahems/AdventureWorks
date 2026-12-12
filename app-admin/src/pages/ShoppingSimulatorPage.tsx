@@ -29,6 +29,7 @@ import { Slider } from "@/components/ui/slider";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import AdminHeader from "@/components/AdminHeader";
+import ActivityHistory from "@/components/ActivityHistory";
 import {
   getShoppingSimulatorStatus,
   startShoppingSimulator,
@@ -186,11 +187,8 @@ export default function ShoppingSimulatorPage() {
         setIncludeStore(s.includeStoreOrders);
         setStoreOrderPct(s.storeOrderPercentage);
       }
-      // Fetch recent results when running or queue still processing
-      if (s.isRunning || s.queueDepth > 0 || s.totalQueued > 0) {
-        const r = await getShoppingSimulatorResults(20);
-        setResults(r);
-      }
+      const r = await getShoppingSimulatorResults(5);
+      setResults(r);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to fetch status");
     } finally {
@@ -782,7 +780,7 @@ export default function ShoppingSimulatorPage() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="space-y-2 max-h-96 overflow-y-auto">
+              <div className="space-y-2">
                 {results.map((r, i) => (
                   <div
                     key={`${r.salesOrderId}-${i}`}
@@ -846,7 +844,7 @@ export default function ShoppingSimulatorPage() {
                             </span>
                           </div>
                           {r.aiReasoning && (
-                            <p className="font-doodle text-xs text-doodle-text/50 mt-1 line-clamp-2">
+                            <p className="font-doodle text-xs text-doodle-text/50 mt-1 whitespace-pre-wrap break-words">
                               {r.aiReasoning}
                             </p>
                           )}
@@ -872,7 +870,7 @@ export default function ShoppingSimulatorPage() {
                             </div>
                           )}
                           {r.errorMessage && (
-                            <p className="font-doodle text-xs text-doodle-text/60 mt-0.5 line-clamp-2">
+                            <p className="font-doodle text-xs text-doodle-text/60 mt-0.5 whitespace-pre-wrap break-words">
                               {r.errorMessage}
                             </p>
                           )}
@@ -885,6 +883,8 @@ export default function ShoppingSimulatorPage() {
             </CardContent>
           </Card>
         )}
+
+        <ActivityHistory feature="shopping" />
 
         {/* ── Info callout ─────────────────────────────────────────── */}
         <div className="doodle-card p-4 border-l-4 border-l-doodle-text">

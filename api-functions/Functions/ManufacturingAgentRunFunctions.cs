@@ -46,9 +46,22 @@ public class ManufacturingAgentRunFunctions
         var limitStr = req.Query["limit"];
         var limit    = int.TryParse(limitStr, out var l) ? Math.Clamp(l, 1, 100) : 20;
 
-        var runs     = await _runService.ListRecentAsync(limit);
+        var history = string.Equals(req.Query["history"], "true", StringComparison.OrdinalIgnoreCase);
+        ManufacturingActivityPage? page = null;
+        if (history)
+        {
+            var status = req.Query["status"];
+            var before = req.Query["cursor"] ?? req.Query["before"];
+            if ((!string.IsNullOrEmpty(status) && status is not ("pending" or "running" or "retrying" or "completed" or "failed")) ||
+                (before != null && !System.Text.RegularExpressions.Regex.IsMatch(before, @"\A\d{20}-[0-9a-fA-F-]{36}\z")) ||
+                !TryDate(req.Query["from"], out var from) || !TryDate(req.Query["to"], out var to) ||
+                (from.HasValue && to.HasValue && from >= to) || (req.Query["search"]?.Length ?? 0) > 200)
+                return req.CreateResponse(HttpStatusCode.BadRequest);
+            page = await _runService.ListHistoryAsync(limit, before, status, from, to, req.Query["search"]);
+        }
+        var runs = page?.Items ?? await _runService.ListRecentAsync(limit);
         var response = req.CreateResponse(HttpStatusCode.OK);
-        await response.WriteAsJsonAsync(runs.Select(r => new
+        object ToDto(ManufacturingAgentRunEntity r) => new
         {
             r.RunId,
             r.SalesOrderId,
@@ -58,16 +71,22 @@ public class ManufacturingAgentRunFunctions
             r.EnqueuedAt,
             r.StartedAt,
             r.CompletedAt,
-            r.FindingsSummary,
+            FindingsSummary = SafeText(r.FindingsSummary),
             ToolsUsed       = DeserializeStringArray(r.ToolsUsed),
             ProposalIds     = DeserializeStringArray(r.ProposalIds),
-            ActionsExecuted = DeserializeStringArray(r.ActionsExecuted),
+            ActionsExecuted = DeserializeStringArray(r.ActionsExecuted)?.Select(ManufacturingActivityEvidence.CleanText),
             Steps           = DeserializeSteps(r.StepsJson),
+            ToolEvidence    = DeserializeDetail(r.ToolEvidenceJson),
+            Metrics         = DeserializeDetail(r.MetricsJson),
             r.RetryCount,
             r.RetryAfterUtc,
-            r.LastError,
+            LastError = SafeText(r.LastError),
             r.WaitingForModelCapacity,
-        }));
+        };
+        if (history)
+            await response.WriteAsJsonAsync(new { Items = runs.Select(ToDto), page!.NextCursor });
+        else
+            await response.WriteAsJsonAsync(runs.Select(ToDto));
         return response;
     }
 
@@ -87,7 +106,9 @@ public class ManufacturingAgentRunFunctions
         try { update = JsonSerializer.Deserialize<ManufacturingAgentStepUpdate>(body, JsonOpts); }
         catch { return req.CreateResponse(HttpStatusCode.BadRequest); }
 
-        if (update == null || string.IsNullOrEmpty(update.Key))
+        if (update == null || string.IsNullOrEmpty(update.Key) || !System.Text.RegularExpressions.Regex.IsMatch(update.Key, @"\A[A-Za-z0-9_.-]{1,160}\z") ||
+            (update.Status != "started" && update.Status != "completed") ||
+            (update.Status == "started" && string.IsNullOrEmpty(update.Label)))
             return req.CreateResponse(HttpStatusCode.BadRequest);
 
         if (update.Status == "started")
@@ -147,6 +168,25 @@ public class ManufacturingAgentRunFunctions
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
+    private static bool TryDate(string? text, out DateTimeOffset? result)
+    {
+        result = null;
+        if (string.IsNullOrEmpty(text)) return true;
+        if (!DateTimeOffset.TryParse(text, System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.AssumeUniversal, out var parsed)) return false;
+        result = parsed.ToUniversalTime();
+        return true;
+    }
+
+    private static JsonElement? DeserializeDetail(string? json)
+    {
+        if (string.IsNullOrEmpty(json)) return null;
+        try { return JsonSerializer.Deserialize<JsonElement>(json); }
+        catch (JsonException) { return null; }
+    }
+
+    private static string? SafeText(string? text) => text == null ? null : ManufacturingActivityEvidence.CleanText(text);
+
     private static string[]? DeserializeStringArray(string? json)
     {
         if (string.IsNullOrEmpty(json)) return null;
@@ -157,7 +197,8 @@ public class ManufacturingAgentRunFunctions
     private static object? DeserializeSteps(string? json)
     {
         if (string.IsNullOrEmpty(json)) return null;
-        try { return JsonSerializer.Deserialize<object>(json); }
+        try { return JsonSerializer.Deserialize<AgentStep[]>(json, JsonOpts)?
+            .Select(step => step with { Label = ManufacturingActivityEvidence.CleanText(step.Label) }); }
         catch { return null; }
     }
 }

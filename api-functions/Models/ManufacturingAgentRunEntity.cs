@@ -50,6 +50,13 @@ public class ManufacturingAgentRunEntity : ITableEntity
     /// </summary>
     public string? StepsJson { get; set; }
 
+    public string? ToolEvidenceJson { get; set; }
+    public string? MetricsJson { get; set; }
+
+    // Large details live in immutable chunk rows in this same provisioned table.
+    public string? DetailPartitionKey { get; set; }
+    public int DetailChunkCount { get; set; }
+
     // ── Retry tracking ────────────────────────────────────────────────────────
 
     public int RetryCount { get; set; }

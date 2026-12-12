@@ -592,6 +592,7 @@ builder.Services.AddScoped<WarehouseService>(sp =>
 });
 
 // Register ShoppingSimulatorService — manages Shopping Simulator state, queue depth, and
+builder.Services.AddScoped<ActivityHistoryService>();
 // the cached top-spender list used by the timer-driven order injection function.
 builder.Services.AddScoped<ShoppingSimulatorService>(sp =>
 {
