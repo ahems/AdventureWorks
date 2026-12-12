@@ -17,7 +17,7 @@ public static class ManufacturingActivityEvidence
     };
     private static readonly HashSet<string> SafeFields = new(StringComparer.OrdinalIgnoreCase)
     {
-        "productId", "salesOrderId", "workOrderId", "purchaseOrderId", "vendorId", "locationId",
+        "productId", "orderId", "salesOrderId", "workOrderId", "purchaseOrderId", "vendorId", "locationId",
         "quantity", "qty", "orderQty", "stock", "stockAvailable", "availableQuantity", "safetyStockLevel",
         "reorderPoint", "minOrderQty", "maxOrderQty", "unitPrice", "totalCost", "leadTimeDays",
         "dueDate", "expectedDeliveryDate", "confirmed", "canManufacture", "feasible", "status",
@@ -40,7 +40,10 @@ public static class ManufacturingActivityEvidence
     public static (string Evidence, string Metrics) Extract(JsonElement root)
     {
         if (root.ValueKind != JsonValueKind.Object) return ("[]", "{}");
-        var evidence = new List<object>();
+        var evidence = new List<Dictionary<string, object?>>();
+        // The hosted agent re-exposes each MCP call as a function_call plus a separate
+        // function_call_output; pair them by call ID so each tool shows inputs and result.
+        var calls = new Dictionary<string, Dictionary<string, object?>>(StringComparer.Ordinal);
         if (root.TryGetProperty("output", out var output) && output.ValueKind == JsonValueKind.Array)
         {
             foreach (var item in output.EnumerateArray())
@@ -49,16 +52,26 @@ public static class ManufacturingActivityEvidence
                     !item.TryGetProperty("type", out var type) ||
                     type.ValueKind != JsonValueKind.String ||
                     type.GetString() is not ("mcp_call" or "function_call" or "function_call_output")) continue;
-                evidence.Add(new
+                var callId = SafeIdentifier(item, "call_id");
+                if (type.GetString() == "function_call_output" && callId != null &&
+                    calls.TryGetValue(callId, out var call))
                 {
-                    type = type.GetString(),
-                    name = SafeIdentifier(item, "name"),
-                    callId = SafeIdentifier(item, "call_id"),
-                    status = SafeIdentifier(item, "status"),
-                    inputs = ProjectPayload(item, "arguments"),
-                    result = ProjectPayload(item, "output",
-                        SafeResponseTools.Contains(SafeIdentifier(item, "name") ?? "")),
-                });
+                    call["result"] = ProjectPayload(item, "output",
+                        SafeResponseTools.Contains(call["name"] as string ?? ""));
+                    continue;
+                }
+                var name = SafeIdentifier(item, "name");
+                var entry = new Dictionary<string, object?>
+                {
+                    ["type"] = type.GetString() == "function_call" ? "mcp_call" : type.GetString(),
+                    ["name"] = name,
+                    ["callId"] = callId,
+                    ["status"] = SafeIdentifier(item, "status"),
+                    ["inputs"] = ProjectPayload(item, "arguments"),
+                    ["result"] = ProjectPayload(item, "output", SafeResponseTools.Contains(name ?? "")),
+                };
+                evidence.Add(entry);
+                if (callId != null) calls[callId] = entry;
             }
         }
         var metrics = new Dictionary<string, object>();
@@ -157,7 +170,7 @@ public static class ManufacturingActivityEvidence
         var fields = new Dictionary<string, decimal>();
         foreach (var label in new[] { "Root Work Order ID", "Total Work Orders Created", "Leaf Work Orders Queued",
             "Order ID", "Requested qty", "Min order qty", "Max order qty", "Qty", "Stock available",
-            "Unit price", "Total cost", "Lead time", "Quantity", "Available quantity", "Safety stock level" })
+            "Unit price", "Total cost", "Lead time", "Quantity", "Available quantity", "Safety stock level", "Reorder point" })
         {
             var match = Regex.Match(text, @"(?im)^\s*" + Regex.Escape(label) + @":\s*\$?([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)(?:\s*(?:days|units))?\s*$");
             if (match.Success && decimal.TryParse(match.Groups[1].Value,

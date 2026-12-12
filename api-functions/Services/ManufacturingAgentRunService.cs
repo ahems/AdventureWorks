@@ -123,10 +123,13 @@ public class ManufacturingAgentRunService
         IEnumerable<string>? proposalIds,
         IEnumerable<string>? actionsExecuted,
         string? toolEvidenceJson = null,
-        string? metricsJson = null)
+        string? metricsJson = null,
+        IReadOnlyCollection<ManufacturingAttentionItem>? attention = null)
         => await PatchRunAsync(runId, e =>
         {
             e.Status         = "completed";
+            e.AttentionJson  = ManufacturingAttentionItem.Serialize(attention);
+            e.NeedsAttention = e.AttentionJson != null;
             e.CompletedAt    = DateTimeOffset.UtcNow;
             e.FindingsSummary = findingsSummary == null ? null : ManufacturingActivityEvidence.CleanText(findingsSummary);
             if (toolsUsed != null)       e.ToolsUsed       = JsonSerializer.Serialize(toolsUsed.Where(
@@ -134,7 +137,7 @@ public class ManufacturingAgentRunService
             if (proposalIds != null)     e.ProposalIds     = JsonSerializer.Serialize(proposalIds);
             if (actionsExecuted != null) e.ActionsExecuted = JsonSerializer.Serialize(actionsExecuted.Select(ManufacturingActivityEvidence.CleanText));
             e.ToolEvidenceJson = toolEvidenceJson;
-            e.MetricsJson = metricsJson;
+            SetMetrics(e, metricsJson);
         });
 
     /// <summary>Saves projected evidence before the hosted envelope is accepted or rejected.</summary>
@@ -142,7 +145,7 @@ public class ManufacturingAgentRunService
         PatchRunAsync(runId, e =>
         {
             e.ToolEvidenceJson = toolEvidenceJson;
-            e.MetricsJson = metricsJson;
+            SetMetrics(e, metricsJson);
         });
 
     /// <summary>Transitions a run to retrying with backoff metadata.</summary>
@@ -203,7 +206,7 @@ public class ManufacturingAgentRunService
         var table = await GetTableClientAsync();
         var filter = TableClient.CreateQueryFilter($"PartitionKey eq {PartitionKey}");
         if (!string.IsNullOrEmpty(before)) filter += " and " + TableClient.CreateQueryFilter($"RowKey gt {before}");
-        if (!string.IsNullOrEmpty(status)) filter += " and " + TableClient.CreateQueryFilter($"Status eq {status}");
+        filter += StatusFilter(status);
         if (from.HasValue) filter += " and " + TableClient.CreateQueryFilter($"EnqueuedAt ge {from.Value}");
         if (to.HasValue) filter += " and " + TableClient.CreateQueryFilter($"EnqueuedAt lt {to.Value}");
         var items = new List<ManufacturingAgentRunEntity>();
@@ -220,6 +223,72 @@ public class ManufacturingAgentRunService
             if (string.IsNullOrWhiteSpace(search) || MatchesSearch(run, search.Trim())) items.Add(run);
         }
         return new(items, null);
+    }
+
+    /// <summary>"attention" selects runs with escalated supply bottlenecks; other values match Status.</summary>
+    public const string AttentionStatus = "attention";
+
+    private static string StatusFilter(string? status) =>
+        string.IsNullOrEmpty(status) ? string.Empty
+        : status == AttentionStatus ? " and " + TableClient.CreateQueryFilter($"NeedsAttention eq {true}")
+        : " and " + TableClient.CreateQueryFilter($"Status eq {status}");
+
+    /// <summary>Stores metrics and mirrors their usage counts into list-safe columns.</summary>
+    public static void SetMetrics(ManufacturingAgentRunEntity entity, string? metricsJson)
+    {
+        entity.MetricsJson = metricsJson;
+        var usage = ReadUsage(metricsJson);
+        entity.Model = usage.Model;
+        entity.InputTokens = usage.InputTokens;
+        entity.OutputTokens = usage.OutputTokens;
+        entity.CachedTokens = usage.CachedTokens;
+    }
+
+    public static ManufacturingRunUsage ReadUsage(string? metricsJson)
+    {
+        if (string.IsNullOrEmpty(metricsJson)) return new(null, null, null, null);
+        try
+        {
+            using var doc = JsonDocument.Parse(metricsJson);
+            var m = doc.RootElement;
+            if (m.ValueKind != JsonValueKind.Object) return new(null, null, null, null);
+            static long? Count(JsonElement e, string key) =>
+                e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var n) && n >= 0 ? n : null;
+            var model = m.TryGetProperty("model", out var reported) && reported.ValueKind == JsonValueKind.String
+                ? reported.GetString() : null;
+            return new(model, Count(m, "input_tokens"), Count(m, "output_tokens"), Count(m, "cached_tokens"));
+        }
+        catch (JsonException) { return new(null, null, null, null); }
+    }
+
+    /// <summary>
+    /// Reads usage for every run in a status/time range without paging limits. Selects only
+    /// usage columns; rows written before the columns existed fall back to their metrics.
+    /// </summary>
+    public async Task<List<ManufacturingRunUsage>> ListHistoryUsageAsync(
+        string? status, DateTimeOffset? from, CancellationToken cancellationToken = default)
+    {
+        var table = await GetTableClientAsync();
+        var filter = TableClient.CreateQueryFilter($"PartitionKey eq {PartitionKey}");
+        filter += StatusFilter(status);
+        if (from.HasValue) filter += " and " + TableClient.CreateQueryFilter($"EnqueuedAt ge {from.Value}");
+        var usage = new List<ManufacturingRunUsage>();
+        await foreach (var run in table.QueryAsync<ManufacturingAgentRunEntity>(filter, maxPerPage: 1000,
+            select: [nameof(ManufacturingAgentRunEntity.Model), nameof(ManufacturingAgentRunEntity.InputTokens),
+                nameof(ManufacturingAgentRunEntity.OutputTokens), nameof(ManufacturingAgentRunEntity.CachedTokens),
+                nameof(ManufacturingAgentRunEntity.MetricsJson), nameof(ManufacturingAgentRunEntity.DetailPartitionKey),
+                nameof(ManufacturingAgentRunEntity.DetailChunkCount)],
+            cancellationToken: cancellationToken))
+        {
+            if (run.InputTokens.HasValue || run.OutputTokens.HasValue)
+            {
+                usage.Add(new(run.Model, run.InputTokens, run.OutputTokens, run.CachedTokens));
+                continue;
+            }
+            if (run.MetricsJson == null && run.DetailChunkCount > 0) await HydrateAsync(table, run);
+            usage.Add(ReadUsage(run.MetricsJson));
+        }
+        return usage;
     }
 
     public static bool MatchesSearch(ManufacturingAgentRunEntity run, string search) =>
@@ -452,6 +521,8 @@ public record AgentStep(
     DateTimeOffset? CompletedAt);
 
 public record ManufacturingActivityPage(List<ManufacturingAgentRunEntity> Items, string? NextCursor);
+
+public record ManufacturingRunUsage(string? Model, long? InputTokens, long? OutputTokens, long? CachedTokens);
 
 public record ManufacturingAgentQueueStatus(
     int Pending,

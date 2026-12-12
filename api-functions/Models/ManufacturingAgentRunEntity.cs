@@ -53,6 +53,18 @@ public class ManufacturingAgentRunEntity : ITableEntity
     public string? ToolEvidenceJson { get; set; }
     public string? MetricsJson { get; set; }
 
+    /// <summary>JSON array of supply bottlenecks the agent could not resolve (see ManufacturingAttentionItem).</summary>
+    public string? AttentionJson { get; set; }
+
+    /// <summary>Mirrors a non-empty AttentionJson so history can filter on it server-side.</summary>
+    public bool NeedsAttention { get; set; }
+
+    // Usage counts copied from MetricsJson so range cost totals never hydrate detail chunks.
+    public string? Model { get; set; }
+    public long? InputTokens { get; set; }
+    public long? OutputTokens { get; set; }
+    public long? CachedTokens { get; set; }
+
     // Large details live in immutable chunk rows in this same provisioned table.
     public string? DetailPartitionKey { get; set; }
     public int DetailChunkCount { get; set; }

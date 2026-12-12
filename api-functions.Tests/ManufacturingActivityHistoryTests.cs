@@ -42,6 +42,7 @@ public class ManufacturingActivityHistoryTests
     [InlineData("?history=true&from=invalid")]
     [InlineData("?history=true&from=2026-12-03&to=2026-12-01")]
     [InlineData("?history=true&cursor=invalid")]
+    [InlineData("?history=true&summary=true&to=2026-12-01")]
     public async Task Invalid_history_filters_are_bad_requests(string query)
     {
         var functions = new ManufacturingAgentRunFunctions(NullLogger<ManufacturingAgentRunFunctions>.Instance, Service(new MemoryTable()), null!);
@@ -146,6 +147,44 @@ public class ManufacturingActivityHistoryTests
     }
 
     [Fact]
+    public void Hosted_function_call_items_pair_with_outputs_and_keep_safety_stock_fields()
+    {
+        var result = JsonSerializer.Serialize(new { response =
+            "Inventory Availability for: Frame\nAvailable quantity: 42 units\nSafety stock level: 100 units\nReorder point: 75 units\nStock status: below safety stock" });
+        using var doc = JsonDocument.Parse(JsonSerializer.Serialize(new
+        {
+            output = new object[]
+            {
+                new { type = "function_call", name = "check_inventory_availability", call_id = "call-7", status = "completed", arguments = "{\"productId\":776}" },
+                new { type = "function_call_output", call_id = "call-7", output = result },
+                new { type = "message", content = Array.Empty<object>() },
+            },
+        }));
+        var (evidence, _) = ManufacturingActivityEvidence.Extract(doc.RootElement);
+        using var parsed = JsonDocument.Parse(evidence);
+        var tool = Assert.Single(parsed.RootElement.EnumerateArray());
+        Assert.Equal("check_inventory_availability", tool.GetProperty("name").GetString());
+        Assert.Equal(776, tool.GetProperty("inputs").GetProperty("productId").GetInt32());
+        Assert.Contains("Safety stock level: 100 units", tool.GetProperty("result").GetProperty("response").GetString());
+    }
+
+    [Fact]
+    public async Task Range_usage_reads_usage_columns_without_detail_paging()
+    {
+        var table = new MemoryTable();
+        var service = Service(table);
+        var id = await service.CreateRunAsync(123, 456, ManufacturingAgentMode.ReadOnly);
+        var evidence = JsonSerializer.Serialize(new { data = new string('x', 100_000) });
+        await service.CompleteRunAsync(id, "done", null, null, null, evidence,
+            """{"model":"chat","input_tokens":1000,"output_tokens":200,"cached_tokens":400}""");
+        await service.CreateRunAsync(124, 456, ManufacturingAgentMode.ReadOnly);
+        var usage = await service.ListHistoryUsageAsync("completed", DateTimeOffset.UtcNow.AddHours(-1));
+        Assert.Equal(new ManufacturingRunUsage("chat", 1000, 200, 400), Assert.Single(usage));
+        Assert.Contains("Status eq 'completed'", table.LastFilter);
+        Assert.Contains("EnqueuedAt ge", table.LastFilter);
+    }
+
+    [Fact]
     public void Chunk_boundaries_preserve_surrogates_and_full_length_redaction_does_not_clip_summaries()
     {
         var full = new string('x', ManufacturingAgentRunService.DetailChunkSize - 1) + "😀" + new string('y', 100_000);
@@ -241,8 +280,10 @@ public class ManufacturingActivityHistoryTests
         {
             LastFilter = filter;
             var before = Regex.Match(filter ?? "", "RowKey gt '([^']+)'");
+            var status = Regex.Match(filter ?? "", "Status eq '([^']+)'");
             return Pages(_rows.Values.OfType<T>().Where(row => row.PartitionKey == "runs" &&
-                (!before.Success || string.CompareOrdinal(row.RowKey, before.Groups[1].Value) > 0))
+                (!before.Success || string.CompareOrdinal(row.RowKey, before.Groups[1].Value) > 0) &&
+                (!status.Success || (row as ManufacturingAgentRunEntity)?.Status == status.Groups[1].Value))
                 .OrderBy(row => row.RowKey).Select(row => (T)Copy(row)));
         }
         private static AsyncPageable<T> Pages<T>(IEnumerable<T> rows) where T : notnull =>

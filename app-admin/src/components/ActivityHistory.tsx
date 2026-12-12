@@ -1,11 +1,13 @@
 import React from "react";
-import { History, Loader2 } from "lucide-react";
+import { History, Info, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useLiveUpdates } from "@/hooks/useLiveUpdates";
 import {
-  getActivityDetails, getActivityHistory, type ActivityHistoryItem, type ActivityHistoryPage, type ModelCostEstimate,
+  getActivityDetails, getActivityHistory, getActivityHistorySummary, historyFrom, type ActivityHistoryItem,
+  type ActivityHistoryPage, type ActivityHistorySummary, type HistoryDuration, type ModelCostEstimate,
 } from "@/services/utilityService";
 
 type Feature = "shopping" | "promotions";
@@ -44,6 +46,29 @@ const rate = (value: number) => `$${value.toLocaleString(undefined, { maximumFra
 const count = (value: unknown) => typeof value === "number" ? value.toLocaleString() : "—";
 const USAGE_KEYS = ["model", "inputTokens", "outputTokens", "cachedTokens", "reasoningTokens", "durationMs", "estimatedCost"];
 
+function InfoTip({ label: name, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <TooltipProvider delayDuration={150}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button type="button" aria-label={name} className="inline-flex align-middle ml-1 text-muted-foreground hover:text-foreground">
+            <Info className="h-3 w-3" />
+          </button>
+        </TooltipTrigger>
+        <TooltipContent className="max-w-xs text-xs">{children}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
+
+function priceBasis(cost: ModelCostEstimate) {
+  return `Estimated from current Azure list prices per 1M tokens (${cost.basis}): input ${rate(cost.inputPerMillion)}`
+    + (cost.cachedInputPerMillion != null ? ` · cached input ${rate(cost.cachedInputPerMillion)}` : "")
+    + ` · output ${rate(cost.outputPerMillion)}`
+    + (cost.routerFeePerMillion != null ? ` · Model Router ${rate(cost.routerFeePerMillion)}` : "")
+    + ". Not an invoice amount.";
+}
+
 /** Compact one-row usage table: model, token counts, duration and list-price estimate. */
 function UsageTable({ usage }: { usage: Record<string, unknown> }) {
   const cost = usage.estimatedCost as ModelCostEstimate | undefined;
@@ -61,25 +86,20 @@ function UsageTable({ usage }: { usage: Record<string, unknown> }) {
     ["Est. cost", cost ? formatUsd(cost.estimatedUsd) : "Price unavailable"],
   ];
   return (
-    <div className="space-y-1">
-      <div className="overflow-x-auto">
-        <table aria-label="Reported model usage" className="text-xs border rounded w-full">
-          <thead className="bg-muted/50">
-            <tr>{cells.map(([name]) => <th key={name} scope="col" className="px-2 py-1 text-left font-semibold whitespace-nowrap">{name}</th>)}</tr>
-          </thead>
-          <tbody>
-            <tr>{cells.map(([name, value]) => <td key={name} className="px-2 py-1 whitespace-nowrap tabular-nums">{value}</td>)}</tr>
-          </tbody>
-        </table>
-      </div>
-      {cost && (
-        <p className="text-xs text-muted-foreground">
-          Estimated from current Azure list prices per 1M tokens ({cost.basis}): input {rate(cost.inputPerMillion)}
-          {cost.cachedInputPerMillion != null && ` · cached input ${rate(cost.cachedInputPerMillion)}`}
-          {` · output ${rate(cost.outputPerMillion)}`}
-          {cost.routerFeePerMillion != null && ` · Model Router ${rate(cost.routerFeePerMillion)}`}. Not an invoice amount.
-        </p>
-      )}
+    <div className="overflow-x-auto">
+      <table aria-label="Reported model usage" className="text-xs border rounded w-full">
+        <thead className="bg-muted/50">
+          <tr>{cells.map(([name]) => (
+            <th key={name} scope="col" className="px-2 py-1 text-left font-semibold whitespace-nowrap">
+              {name}
+              {name === "Est. cost" && cost && <InfoTip label="How the cost is estimated">{priceBasis(cost)}</InfoTip>}
+            </th>
+          ))}</tr>
+        </thead>
+        <tbody>
+          <tr>{cells.map(([name, value]) => <td key={name} className="px-2 py-1 whitespace-nowrap tabular-nums">{value}</td>)}</tr>
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -138,26 +158,36 @@ function HistoryEntry({ item, feature }: { item: ActivityHistoryItem; feature: F
   );
 }
 
+const DURATIONS: { value: HistoryDuration; label: string }[] = [
+  { value: "hour", label: "Previous hour" },
+  { value: "day", label: "Previous day" },
+  { value: "all", label: "All" },
+];
+
 export default function ActivityHistory({ feature, showRecent = false }: { feature: Feature; showRecent?: boolean }) {
   const [open, setOpen] = React.useState(false);
   const [recent, setRecent] = React.useState<ActivityHistoryItem[]>([]);
   const [page, setPage] = React.useState<ActivityHistoryPage>({ items: [], nextCursor: null });
+  const [summary, setSummary] = React.useState<ActivityHistorySummary | null>();
   const [cursors, setCursors] = React.useState<string[]>([]);
   const [status, setStatus] = React.useState("");
-  const [from, setFrom] = React.useState("");
-  const [to, setTo] = React.useState("");
-  const [search, setSearch] = React.useState("");
+  const [duration, setDuration] = React.useState<HistoryDuration>("hour");
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string>();
   const cursor = cursors.at(-1);
-  const key = JSON.stringify([open, cursor, status, from, to]);
+  const key = JSON.stringify([open, cursor, status, duration]);
   const currentKey = React.useRef(key);
   currentKey.current = key;
   const load = React.useCallback(async () => {
     const requestKey = key;
+    // The window start is computed per request so pushed refreshes stay relative to now.
+    const from = historyFrom(duration);
+    if (open) getActivityHistorySummary(feature, { status, from }).then(
+      result => { if (currentKey.current === requestKey) setSummary(result); },
+      () => { if (currentKey.current === requestKey) setSummary(null); });
     try {
       const result = await getActivityHistory(feature, open
-        ? { cursor, status, from, to, limit: 20 } : { limit: 5 });
+        ? { cursor, status, from, limit: 20 } : { limit: 5 });
       if (currentKey.current !== requestKey) return;
       if (open) setPage(result); else setRecent(result.items);
       setError(undefined);
@@ -167,12 +197,10 @@ export default function ActivityHistory({ feature, showRecent = false }: { featu
     } finally {
       if (currentKey.current === requestKey) setLoading(false);
     }
-  }, [feature, open, cursor, status, from, to, key]);
+  }, [feature, open, cursor, status, duration, key]);
   useLiveUpdates([feature === "shopping" ? "shopping-simulator" : "promotions"], load, open || showRecent, undefined, key);
-  const resetPage = () => { setCursors([]); setLoading(true); setPage({ items: [], nextCursor: null }); };
+  const resetPage = () => { setCursors([]); setLoading(true); setPage({ items: [], nextCursor: null }); setSummary(undefined); };
   const changePage = (next: string[]) => { setCursors(next); setLoading(true); setPage({ items: [], nextCursor: null }); };
-  const filtered = page.items.filter(item =>
-    `${item.title} ${item.summary ?? ""} ${item.category ?? ""}`.toLowerCase().includes(search.toLowerCase()));
   return (
     <>
       {showRecent && (
@@ -198,23 +226,31 @@ export default function ActivityHistory({ feature, showRecent = false }: { featu
               business evidence and reported metrics—not hidden reasoning. Sensitive customer fields are excluded.
             </DialogDescription>
           </DialogHeader>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
-            <label>Status<select aria-label="History status" className="block border rounded p-2 w-full bg-background"
+          <div className="flex flex-wrap gap-3 items-end text-sm">
+            <label>Status<select aria-label="History status" className="block border rounded p-2 bg-background"
               value={status} onChange={e => { setStatus(e.target.value); resetPage(); }}>
               <option value="">All</option><option value="completed">Completed</option><option value="failed">Failed attempts</option>
             </select></label>
-            <label>From<input aria-label="History from date" type="date" value={from} className="block border rounded p-2 w-full bg-background"
-              onChange={e => { setFrom(e.target.value); resetPage(); }} /></label>
-            <label>Through<input aria-label="History through date" type="date" value={to} className="block border rounded p-2 w-full bg-background"
-              onChange={e => { setTo(e.target.value); resetPage(); }} /></label>
-            <label>Search this page<input value={search} className="block border rounded p-2 w-full bg-background"
-              onChange={e => setSearch(e.target.value)} /></label>
+            <label>Duration<select aria-label="History duration" className="block border rounded p-2 bg-background"
+              value={duration} onChange={e => { setDuration(e.target.value as HistoryDuration); resetPage(); }}>
+              {DURATIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </select></label>
+            <div className="ml-auto text-right" aria-live="polite">
+              <span className="block text-xs text-muted-foreground">Estimated cost for range</span>
+              {summary === undefined ? <Loader2 className="inline h-4 w-4 animate-spin" aria-label="Loading cost total" />
+                : summary === null ? <span>Unavailable</span>
+                : <span data-testid="history-cost-total" className="font-semibold tabular-nums"
+                    title="Sum of per-activity estimates from current Azure list prices; not an invoice amount">
+                    {formatUsd(summary.estimatedUsd)}
+                    <span className="font-normal text-muted-foreground"> · {summary.runCount.toLocaleString()} {summary.runCount === 1 ? "activity" : "activities"}</span>
+                  </span>}
+            </div>
           </div>
           <div className="overflow-y-auto space-y-3 min-h-0 pr-1">
             {error && <p role="alert" className="text-destructive">{error}</p>}
-            {loading ? <p role="status">Loading history…</p> : filtered.length
-              ? filtered.map(item => <HistoryEntry key={item.id} item={item} feature={feature} />)
-              : <p>No activities match this page’s filters.</p>}
+            {loading ? <p role="status">Loading history…</p> : page.items.length
+              ? page.items.map(item => <HistoryEntry key={item.id} item={item} feature={feature} />)
+              : <p>No activities match these filters.</p>}
           </div>
           <div className="flex gap-2 justify-between">
             <Button variant="outline" disabled={loading || !cursors.length} onClick={() => changePage(cursors.slice(0, -1))}>Newer</Button>

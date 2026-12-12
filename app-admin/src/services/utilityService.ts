@@ -1028,20 +1028,40 @@ export interface ActivityHistoryPage {
 const activityUrl = (feature: "shopping" | "promotions") =>
   `${getFunctionsApiUrl()}/api/${feature === "shopping" ? "shopping-simulator/results" : "auto-promotion/config"}`;
 
+export type HistoryDuration = "hour" | "day" | "all";
+
+/** Start of a relative history window, computed when the request is made. */
+export function historyFrom(duration: HistoryDuration, now = Date.now()): string | undefined {
+  if (duration === "all") return undefined;
+  return new Date(now - (duration === "hour" ? 3_600_000 : 86_400_000)).toISOString();
+}
+
+export interface ActivityHistorySummary {
+  runCount: number;
+  pricedRunCount: number;
+  estimatedUsd: number;
+}
+
 export async function getActivityHistory(feature: "shopping" | "promotions", options: {
-  cursor?: string; status?: string; from?: string; to?: string; limit?: number;
+  cursor?: string; status?: string; from?: string; limit?: number;
 } = {}): Promise<ActivityHistoryPage> {
   const query = new URLSearchParams({ history: "true", limit: String(options.limit ?? 20) });
   if (options.cursor) query.set("cursor", options.cursor);
   if (options.status) query.set("status", options.status);
-  if (options.from) query.set("from", new Date(`${options.from}T00:00:00`).toISOString());
-  if (options.to) {
-    const end = new Date(`${options.to}T00:00:00`);
-    end.setDate(end.getDate() + 1);
-    query.set("to", end.toISOString());
-  }
+  if (options.from) query.set("from", options.from);
   const response = await fetch(`${activityUrl(feature)}?${query}`);
   if (!response.ok) throw new Error(`Activity history HTTP ${response.status}`);
+  return response.json();
+}
+
+export async function getActivityHistorySummary(feature: "shopping" | "promotions", options: {
+  status?: string; from?: string;
+} = {}): Promise<ActivityHistorySummary> {
+  const query = new URLSearchParams({ history: "true", summary: "true" });
+  if (options.status) query.set("status", options.status);
+  if (options.from) query.set("from", options.from);
+  const response = await fetch(`${activityUrl(feature)}?${query}`);
+  if (!response.ok) throw new Error(`Activity summary HTTP ${response.status}`);
   return response.json();
 }
 

@@ -87,10 +87,13 @@ flowchart LR
 ### Results and failure codes
 
 The page shows only the **five latest orders**. **Activity History** opens a paginated
-archive with status/date filters and search within the current page. Expand an
+archive. Changing the Status or Duration (Previous hour, the default; Previous
+day; All) filter refreshes it immediately, and the header shows the summed
+estimated list-price cost for the selected range. Expand an
 activity to read the full AI decision summary, planned products and reasons,
 server validation/checkout/receipt timeline, catalog tool inputs and results,
-model/response ID, reported input/output tokens and measured duration.
+model/response ID, and a one-row table of reported tokens, measured duration
+and estimated cost. The price basis is in the cost column's info tooltip.
 AI-suggested prices are labeled as part of the plan, not the final checkout price.
 
 Records and detail chunks share the existing `shoppingSimulator` table, in

@@ -82,8 +82,10 @@ Auto-promotions are disabled by default; both thresholds default to 50 orders.
 #### Activity History
 
 The Auto-Promotions page shows **five recent activities** and an **Activity History**
-dialog. History includes successful and failed attempts, status/date filtering,
-newer/older pagination and search within the current page. Expand an entry for
+dialog. History includes successful and failed attempts, Status and Duration
+(Previous hour, the default; Previous day; All) filters that refresh immediately,
+a summed estimated list-price cost for the selected range, and newer/older
+pagination. Expand an entry for
 the full campaign suggestion and AI explanation, product selection reasons,
 live price/cost/inventory/sales data supplied to the model, reported model/token
 usage, measured durations, SQL creation/product-assignment timeline and expired

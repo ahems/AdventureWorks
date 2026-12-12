@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.Json;
 using api_functions.Functions;
+using api_functions.Services;
 using Xunit;
 
 namespace ApiFunctions.Tests;
@@ -176,6 +177,39 @@ public class ManufacturingAgentResponseTests
         var body = JsonSerializer.Serialize(new { status = "failed", error = new { code = "server_error", message }, output = Array.Empty<object>() });
         var exception = Assert.Throws<TargetInvocationException>(() => Parse(body));
         Assert.Equal("ManufacturingAgentThrottledException", exception.InnerException!.GetType().Name);
+    }
+
+    [Fact]
+    public void Human_attention_escalations_are_parsed_sanitized_and_numeric_vendor_ids_accepted()
+    {
+        const string findings = """
+            {"findingsSummary":"Product #984 below safety stock.",
+             "recommendedActions":[{"type":"supply","productId":2,"qty":5,"vendorId":1688,"rationale":"Bearing Ball shortfall"}],
+             "humanAttention":[
+               {"productId":984,"componentId":2,"shortfall":"2,880","reason":"Only Vendor #1688 stocks 18 units, max order 5. Contact buyer@example.com","suggestedAction":"Find another vendor."},
+               {"productId":984,"reason":""},
+               "not an object"]}
+            """;
+        var result = Parse(Envelope(findings));
+        var action = Assert.Single(Property<System.Collections.IList>(result, "RecommendedActions").Cast<object>());
+        Assert.Equal("1688", Property<string>(action, "VendorId"));
+        var item = Assert.Single(Property<List<ManufacturingAttentionItem>>(result, "HumanAttention"));
+        Assert.Equal((984, 2, 2880), (item.ProductId, item.ComponentId, item.Shortfall));
+        Assert.DoesNotContain("buyer@example.com", item.Reason);
+        Assert.Equal("Find another vendor.", item.SuggestedAction);
+        Assert.Equal(item, Assert.Single(ManufacturingAttentionItem.Deserialize(ManufacturingAttentionItem.Serialize([item]))));
+    }
+
+    [Fact]
+    public void Proposals_are_written_in_process_not_through_the_oauth_protected_route()
+    {
+        // The queue trigger has no user token; a self-call to POST /api/manufacturing/proposals
+        // is rejected under FUNCTIONS_OAUTH_MODE=enforced, which silently dropped every proposal.
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "AdventureWorks.sln"))) dir = dir.Parent;
+        var source = File.ReadAllText(Path.Combine(dir!.FullName, "api-functions", "Functions", "ManufacturingAgentQueueTrigger.cs"));
+        Assert.DoesNotContain("/api/manufacturing/proposals", source);
+        Assert.Contains("_proposalService.CreateProposalAsync(", source);
     }
 
     private static object Message(string text) => new

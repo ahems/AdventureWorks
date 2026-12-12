@@ -47,8 +47,15 @@ public class ManufacturingProposalEntity : ITableEntity
     /// <summary>Guided mode only: machine-readable triage reason, for example decision:low-confidence.</summary>
     public string? DecisionReason { get; set; }
 
-    /// <summary>"decision" when a Guided-mode Decision auto-rejected the proposal; otherwise null.</summary>
+    /// <summary>
+    /// Who closed the proposal: "planner" (a human approved/rejected it), "decision" (Guided-mode
+    /// triage auto-rejected it) or "expired" (no one acted before the TTL or it was over the cap).
+    /// Null on proposals created before this was recorded.
+    /// </summary>
     public string? DecidedBy { get; set; }
+
+    /// <summary>What executing the approved proposal did (orders placed, run started), for history.</summary>
+    public string? ExecutionResult { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? ActionedAt { get; set; }

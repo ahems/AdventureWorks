@@ -2,8 +2,12 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ActivityHistory from "./ActivityHistory";
 
-const api = vi.hoisted(() => ({ history: vi.fn(), details: vi.fn(), refresh: undefined as undefined | (() => Promise<unknown> | void) }));
-vi.mock("@/services/utilityService", () => ({ getActivityHistory: api.history, getActivityDetails: api.details }));
+const api = vi.hoisted(() => ({ history: vi.fn(), details: vi.fn(), summary: vi.fn(), refresh: undefined as undefined | (() => Promise<unknown> | void) }));
+vi.mock("@/services/utilityService", () => ({
+  getActivityHistory: api.history, getActivityDetails: api.details, getActivityHistorySummary: api.summary,
+  historyFrom: (duration: string, now = Date.now()) =>
+    duration === "all" ? undefined : new Date(now - (duration === "hour" ? 3_600_000 : 86_400_000)).toISOString(),
+}));
 vi.mock("@/hooks/useLiveUpdates", async () => {
   const React = await import("react");
   return { useLiveUpdates: (_groups: string[], refresh: () => Promise<unknown> | void, enabled: boolean, _accepts: unknown, key: string) => {
@@ -18,6 +22,7 @@ describe("Activity History", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     api.history.mockResolvedValue({ items: [item], nextCursor: "row-1" });
+    api.summary.mockResolvedValue({ runCount: 3, pricedRunCount: 2, estimatedUsd: 0.0421 });
     api.details.mockResolvedValue({ evidence: { decisionSummary: "A very long decision ".repeat(400), inputTokens: 42,
       toolCalls: [{ name: "get_product_details", result: { ProductID: 42, Quantity: 10 } }] } });
   });
@@ -51,6 +56,8 @@ describe("Activity History", () => {
     expect([...rows[0].querySelectorAll("td")].map(cell => cell.textContent))
       .toEqual(["chat (gpt-6.1-terra)", "10,000", "4,000", "1,000", "—", "11,000", "2.5s", "$0.0112"]);
     expect(screen.queryByText("Input Tokens")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Estimated from current Azure list prices/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "How the cost is estimated" })).toBeInTheDocument();
     expect(screen.getByText("Chose slow movers")).toBeInTheDocument();
   });
 
@@ -62,6 +69,21 @@ describe("Activity History", () => {
     await waitFor(() => expect(api.history).toHaveBeenLastCalledWith("promotions", expect.objectContaining({ cursor: "row-1" })));
     fireEvent.change(screen.getByLabelText("History status"), { target: { value: "failed" } });
     await waitFor(() => expect(api.history).toHaveBeenLastCalledWith("promotions", expect.objectContaining({ cursor: undefined, status: "failed" })));
+  });
+
+  it("defaults to the previous hour, refreshes on duration change and totals the range cost", async () => {
+    const now = Date.now();
+    render(<ActivityHistory feature="shopping" />);
+    fireEvent.click(screen.getByRole("button", { name: "Activity History" }));
+    await screen.findByText("Promotion #1");
+    expect(screen.queryByLabelText("History from date")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Search/)).not.toBeInTheDocument();
+    const from = Date.parse(api.history.mock.calls[0][1].from);
+    expect(Math.abs(from - (now - 3_600_000))).toBeLessThan(5_000);
+    expect((await screen.findByTestId("history-cost-total")).textContent).toBe("$0.0421 · 3 activities");
+    fireEvent.change(screen.getByLabelText("History duration"), { target: { value: "all" } });
+    await waitFor(() => expect(api.history).toHaveBeenLastCalledWith("shopping", { cursor: undefined, status: "", from: undefined, limit: 20 }));
+    expect(api.summary).toHaveBeenLastCalledWith("shopping", { status: "", from: undefined });
   });
 
   it("shows failures explicitly and requests only five recent entries", async () => {

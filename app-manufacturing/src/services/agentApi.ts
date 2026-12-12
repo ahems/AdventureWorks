@@ -69,6 +69,42 @@ export interface AgentRun {
   }[] | null;
   metrics?: Record<string, number | string> | null;
   estimatedCost?: ModelCostEstimate | null;
+  /** Supply bottlenecks the agent could not resolve and escalated for a human planner. */
+  attention?: AgentAttentionItem[] | null;
+  /** Proposals this run created, with what happened to each one since. */
+  proposals?: AgentRunProposal[] | null;
+  /** Current product and vendor names for the IDs this run's text references. */
+  names?: CatalogNames | null;
+}
+
+export interface CatalogNames {
+  products: Record<string, string>;
+  vendors: Record<string, string>;
+}
+
+export type ProposalOutcome = "awaiting-approval" | "executed" | "approved" | "rejected" | "skipped" | "expired";
+
+export interface AgentRunProposal {
+  proposalId: string;
+  type: "manufacturing" | "supply";
+  productId: number;
+  qty: number;
+  vendorId?: string | null;
+  rationale?: string | null;
+  status: string;
+  outcome: ProposalOutcome;
+  decisionRecommendation?: string | null;
+  createdAt: string;
+  actionedAt?: string | null;
+  executionResult?: string | null;
+}
+
+export interface AgentAttentionItem {
+  productId?: number | null;
+  componentId?: number | null;
+  shortfall?: number | null;
+  reason: string;
+  suggestedAction?: string | null;
 }
 
 /** Read-time estimate from Azure retail list prices; not an invoice amount. */
@@ -84,11 +120,17 @@ export interface ModelCostEstimate {
 }
 
 export interface AgentHistoryFilters {
-  search?: string;
   status?: string;
   from?: string;
-  to?: string;
   cursor?: string;
+}
+
+export type HistoryDuration = "hour" | "day" | "all";
+
+export interface AgentHistorySummary {
+  runCount: number;
+  pricedRunCount: number;
+  estimatedUsd: number;
 }
 
 export interface AgentHistoryPage {
@@ -160,6 +202,20 @@ export async function fetchAgentHistory(filters: AgentHistoryFilters): Promise<A
   for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
   const res = await fetch(`${BASE}/manufacturing/agent-runs?${params}`);
   if (!res.ok) throw new Error(`Failed to fetch agent history: ${res.status}`);
+  return res.json();
+}
+
+/** Start of a relative history window, computed when the request is made. */
+export function historyFrom(duration: HistoryDuration, now = Date.now()): string | undefined {
+  if (duration === "all") return undefined;
+  return new Date(now - (duration === "hour" ? 3_600_000 : 86_400_000)).toISOString();
+}
+
+export async function fetchAgentHistorySummary(filters: Omit<AgentHistoryFilters, "cursor">): Promise<AgentHistorySummary> {
+  const params = new URLSearchParams({ history: "true", summary: "true" });
+  for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
+  const res = await fetch(`${BASE}/manufacturing/agent-runs?${params}`);
+  if (!res.ok) throw new Error(`Failed to fetch agent history summary: ${res.status}`);
   return res.json();
 }
 

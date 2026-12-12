@@ -99,6 +99,20 @@ public class ToolAuthorizationRegistryTests
             Assert.Equal(inStock.Value, value.GetBoolean());
     }
 
+    [Theory]
+    [InlineData(40, "below safety stock")]
+    [InlineData(100, "at or below reorder point")]
+    [InlineData(76, "at or below reorder point")]
+    [InlineData(101, "healthy")]
+    public void Internal_inventory_reports_safety_stock_policy(int available, string status)
+    {
+        var text = ProductService.FormatStockPolicy(available, 50, 100);
+        Assert.Contains($"Available quantity: {available} units", text);
+        Assert.Contains("Safety stock level: 50 units", text);
+        Assert.Contains("Reorder point: 100 units", text);
+        Assert.Contains($"Stock status: {status}", text);
+    }
+
     [Fact]
     public void Unknown_tool_has_no_policy()
     {

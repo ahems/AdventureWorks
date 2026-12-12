@@ -145,6 +145,7 @@ public class ManufacturingProposalService
         foreach (var p in stale)
         {
             p.Status     = "rejected";
+            p.DecidedBy  = "expired";
             p.ActionedAt = DateTimeOffset.UtcNow;
             try
             {
@@ -175,6 +176,7 @@ public class ManufacturingProposalService
         foreach (var p in all)
         {
             p.Status     = "rejected";
+            p.DecidedBy  = "planner";
             p.ActionedAt = DateTimeOffset.UtcNow;
             await table.UpdateEntityAsync(p, p.ETag, TableUpdateMode.Replace);
         }
@@ -203,17 +205,72 @@ public class ManufacturingProposalService
         }
     }
 
-    /// <summary>Marks a proposal as approved.</summary>
+    /// <summary>Marks a proposal as approved by a planner.</summary>
     public async Task ApproveAsync(string proposalId)
-        => await SetStatusAsync(proposalId, "approved");
+        => await SetStatusAsync(proposalId, "approved", "planner");
 
-    /// <summary>Marks a proposal as rejected.</summary>
+    /// <summary>Marks a proposal as rejected by a planner.</summary>
     public async Task RejectAsync(string proposalId)
-        => await SetStatusAsync(proposalId, "rejected");
+        => await SetStatusAsync(proposalId, "rejected", "planner");
 
     /// <summary>Marks a proposal as executed after the action has been carried out.</summary>
-    public async Task MarkExecutedAsync(string proposalId)
-        => await SetStatusAsync(proposalId, "executed");
+    public async Task MarkExecutedAsync(string proposalId, string? executionResult = null)
+        => await SetStatusAsync(proposalId, "executed", "planner", executionResult);
+
+    /// <summary>Keeps an approved proposal whose execution failed, with the failure for history.</summary>
+    public async Task RecordExecutionFailureAsync(string proposalId, string error)
+        => await SetStatusAsync(proposalId, "approved", "planner",
+            "Execution failed: " + (error.Length > 300 ? error[..300] + "…" : error));
+
+    /// <summary>
+    /// Returns the proposals created by the given runs. Proposals are written while a run is in
+    /// flight and RowKeys are inverted ticks, so one bounded RowKey range scan covers them all.
+    /// </summary>
+    public async Task<Dictionary<string, List<ManufacturingProposalEntity>>> ListForRunsAsync(
+        IReadOnlyCollection<(string RunId, DateTimeOffset From, DateTimeOffset To)> runs,
+        CancellationToken cancellationToken = default)
+    {
+        var result = new Dictionary<string, List<ManufacturingProposalEntity>>();
+        if (runs.Count == 0) return result;
+        var ids = runs.Select(r => r.RunId).ToHashSet(StringComparer.Ordinal);
+        var newest = runs.Max(r => r.To).AddMinutes(1);
+        var oldest = runs.Min(r => r.From).AddMinutes(-1);
+        var low = RowKeyPrefix(newest);
+        var high = RowKeyPrefix(oldest) + "~";
+        var filter = TableClient.CreateQueryFilter($"PartitionKey eq {PartitionKey} and RowKey ge {low} and RowKey le {high}");
+        var table = await GetTableClientAsync();
+        await foreach (var p in table.QueryAsync<ManufacturingProposalEntity>(filter, cancellationToken: cancellationToken))
+        {
+            if (p.RunId is null || !ids.Contains(p.RunId)) continue;
+            if (!result.TryGetValue(p.RunId, out var list)) result[p.RunId] = list = [];
+            list.Add(p);
+        }
+        return result;
+    }
+
+    private static string RowKeyPrefix(DateTimeOffset at) =>
+        $"{(long)(DateTimeOffset.MaxValue - at).TotalMilliseconds:D20}";
+
+    /// <summary>
+    /// The human-readable fate of a proposal: awaiting-approval, executed, approved,
+    /// rejected (by a planner), skipped (by Guided triage) or expired (nobody acted in time).
+    /// </summary>
+    public static string Outcome(ManufacturingProposalEntity p) => p.Status switch
+    {
+        "pending"  => "awaiting-approval",
+        "executed" => "executed",
+        "approved" => "approved",
+        "rejected" => p.DecidedBy switch
+        {
+            "decision" => "skipped",
+            "expired"  => "expired",
+            "planner"  => "rejected",
+            // Before DecidedBy was recorded, expiry and planner rejection were indistinguishable;
+            // a rejection at or after the default TTL can only have been the expiry timer.
+            _ => p.ActionedAt is { } at && at - p.CreatedAt >= TimeSpan.FromMinutes(DefaultTtlMinutes) ? "expired" : "rejected",
+        },
+        _ => p.Status,
+    };
 
     /// <summary>
     /// Records a Guided-mode Decision triage on a still-pending proposal. A skip verdict also
@@ -250,7 +307,7 @@ public class ManufacturingProposalService
         return true;
     }
 
-    private async Task SetStatusAsync(string proposalId, string status)
+    private async Task SetStatusAsync(string proposalId, string status, string decidedBy, string? executionResult = null)
     {
         var entity = await GetProposalAsync(proposalId);
         if (entity == null)
@@ -261,7 +318,9 @@ public class ManufacturingProposalService
         }
 
         entity.Status     = status;
+        entity.DecidedBy  = decidedBy;
         entity.ActionedAt = DateTimeOffset.UtcNow;
+        if (executionResult != null) entity.ExecutionResult = executionResult;
 
         var table = await GetTableClientAsync();
         await table.UpdateEntityAsync(entity, entity.ETag, TableUpdateMode.Replace);

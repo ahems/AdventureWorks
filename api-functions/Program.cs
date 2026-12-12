@@ -596,6 +596,8 @@ builder.Services.AddScoped<ActivityHistoryService>();
 builder.Services.AddSingleton(sp => new ModelPricingService(sp.GetRequiredService<IHttpClientFactory>(),
     sp.GetRequiredService<DefaultAzureCredential>(), sp.GetRequiredService<IConfiguration>()["AI_FOUNDRY_PROJECT_ENDPOINT"],
     sp.GetRequiredService<ILogger<ModelPricingService>>()));
+builder.Services.AddSingleton(sp => new CatalogNameService(sp.GetRequiredService<IConfiguration>()["SQL_CONNECTION_STRING"],
+    sp.GetRequiredService<ILogger<CatalogNameService>>()));
 // the cached top-spender list used by the timer-driven order injection function.
 builder.Services.AddScoped<ShoppingSimulatorService>(sp =>
 {

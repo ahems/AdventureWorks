@@ -139,7 +139,7 @@ public class SupplyChainControlFunction
             else if (qty < quote.MinOrderQty)
                 msg = $"Quantity too low. Minimum order for ProductID {productId} from vendor '{vendorId}' is {quote.MinOrderQty} units (requested: {qty}).";
             else if (qty > quote.MaxOrderQty)
-                msg = $"Quantity too high. Maximum order is {quote.MaxOrderQty} units (requested: {qty}).";
+                msg = $"Quantity too high. Maximum is {quote.MaxOrderQty} units per purchase order (requested: {qty}); place several orders of up to {quote.MaxOrderQty} units, within the vendor's stock of {quote.StockAvailable}.";
             else
                 msg = $"Insufficient stock. Available: {quote.StockAvailable}, requested: {qty}.";
             return await UnprocessableAsync(req, msg);

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { toolResultText } from "@/lib/toolResultText";
 import { Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -23,6 +24,11 @@ import {
   ListChecks,
   Timer,
   Scale,
+  Ban,
+  UserX,
+  Hourglass,
+  Factory,
+  Truck,
 } from "lucide-react";
 import {
   Card,
@@ -36,11 +42,15 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TableSkeleton } from "@/components/LoadingSkeletons";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   fetchAgentConfig,
   saveAgentMode,
   fetchAgentRuns,
   fetchAgentHistory,
+  fetchAgentHistorySummary,
+  historyFrom,
+  type HistoryDuration,
   fetchAgentQueueStatus,
   fetchAgentProposals,
   approveProposal,
@@ -52,6 +62,10 @@ import {
   AGENT_MODE_DESCRIPTIONS,
   type ManufacturingAgentMode,
   type AgentRun,
+  type AgentAttentionItem,
+  type AgentRunProposal,
+  type CatalogNames,
+  type ProposalOutcome,
   type AgentStep,
   type ModelCostEstimate,
   type AgentProposal,
@@ -91,63 +105,50 @@ function formatCountdown(iso: string | null | undefined): string | null {
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
 
+const linkClass = "font-medium underline-offset-2 hover:underline";
+
+/** A product shown by its current name when known, linked to its inventory page. */
+const ProductRef: React.FC<{ id: number; names?: CatalogNames | null; fallback?: string }> = ({ id, names, fallback }) => (
+  <Link to={`/receive/products/${id}/inventory`} className={`${linkClass} text-foreground`} title={`Product #${id}`}>
+    {names?.products[String(id)] ?? fallback ?? `Product #${id}`}
+  </Link>
+);
+
+const VendorRef: React.FC<{ id: string | number; names?: CatalogNames | null }> = ({ id, names }) => (
+  <Link to={`/supply/vendors/${id}`} className={`${linkClass} text-muted-foreground`} title={`Vendor #${id}`}>
+    {names?.vendors[String(id)] ?? `Vendor #${id}`}
+  </Link>
+);
+
 /**
- * Splits an action string into segments, converting WO #N, PO #N, and Product #N
- * into clickable links pointing to the relevant pages.
+ * Renders agent prose with WO #N / PO #N as links and product and vendor references
+ * ("Product #N", "Vendor #N" and bare "#N" product IDs) replaced by their current names.
+ * Orders, customers and runs keep their numbers.
  */
-function renderWithLinks(text: string): React.ReactNode[] {
-  // Patterns: WO #12345 → /plan/work-orders/12345
-  //           PO #67890 → /supply/orders/67890
-  //           Product #776 → /receive/products/776/inventory
-  //           Vendor #1492 → /supply/vendors/1492
-  const pattern =
-    /(WO\s*#\s*(\d+))|(PO\s*#\s*(\d+))|(Product\s*#\s*(\d+))|(Vendor\s*#\s*(\d+))/gi;
+function renderWithLinks(text: string, names?: CatalogNames | null): React.ReactNode[] {
+  const pattern = /(?:\b(WO|PO|Products?|Components?|Parts?|Vendors?|Orders?|Customers?|Runs?)\s*)?#\s*(\d+)/gi;
   const result: React.ReactNode[] = [];
   let last = 0;
   let match: RegExpExecArray | null;
   while ((match = pattern.exec(text)) !== null) {
+    const [full, rawLabel, id] = match;
+    const label = rawLabel?.toLowerCase() ?? "";
+    const plural = label.endsWith("s") && !["wo", "po"].includes(label);
+    const prefix = plural ? `${rawLabel} ` : "";
+    let node: React.ReactNode = null;
+    if (label === "wo")
+      node = <Link to={`/plan/work-orders/${id}`} className={`${linkClass} text-doodle-blue`}>{full}</Link>;
+    else if (label === "po")
+      node = <Link to={`/supply/orders/${id}`} className={`${linkClass} text-doodle-green`}>{full}</Link>;
+    else if (label.startsWith("vendor"))
+      node = <>{prefix}<VendorRef id={id} names={names} /></>;
+    else if (label.startsWith("product") || label.startsWith("component") || label.startsWith("part"))
+      node = <>{prefix}<ProductRef id={Number(id)} names={names} fallback={plural ? `#${id}` : full} /></>;
+    else if (!label && names?.products[id])
+      node = <ProductRef id={Number(id)} names={names} />;
+    if (node === null) continue;
     if (match.index > last) result.push(text.slice(last, match.index));
-    const full = match[0];
-    if (match[2])
-      result.push(
-        <Link
-          key={match.index}
-          to={`/plan/work-orders/${match[2]}`}
-          className="font-medium text-doodle-blue underline-offset-2 hover:underline"
-        >
-          {full}
-        </Link>,
-      );
-    else if (match[4])
-      result.push(
-        <Link
-          key={match.index}
-          to={`/supply/orders/${match[4]}`}
-          className="font-medium text-doodle-green underline-offset-2 hover:underline"
-        >
-          {full}
-        </Link>,
-      );
-    else if (match[6])
-      result.push(
-        <Link
-          key={match.index}
-          to={`/receive/products/${match[6]}/inventory`}
-          className="font-medium text-foreground underline-offset-2 hover:underline"
-        >
-          {full}
-        </Link>,
-      );
-    else if (match[8])
-      result.push(
-        <Link
-          key={match.index}
-          to={`/supply/vendors/${match[8]}`}
-          className="font-medium text-muted-foreground underline-offset-2 hover:underline"
-        >
-          {full}
-        </Link>,
-      );
+    result.push(<React.Fragment key={match.index}>{node}</React.Fragment>);
     last = match.index + full.length;
   }
   if (last < text.length) result.push(text.slice(last));
@@ -579,42 +580,154 @@ function formatUsd(value: number) {
 
 const formatRate = (value: number) => `$${value.toLocaleString(undefined, { maximumFractionDigits: 4 })}`;
 
+/** Small info icon whose explanatory text appears on hover/focus instead of taking up space. */
+const InfoTip: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
+  <TooltipProvider delayDuration={150}>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button type="button" aria-label={label} className="inline-flex align-middle ml-1 text-muted-foreground hover:text-foreground">
+          <Info className="h-3 w-3" />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-xs text-xs">{children}</TooltipContent>
+    </Tooltip>
+  </TooltipProvider>
+);
+
+const priceBasis = (cost: ModelCostEstimate) =>
+  `Estimated from current Azure list prices per 1M tokens (${cost.basis}): input ${formatRate(cost.inputPerMillion)}` +
+  (cost.cachedInputPerMillion != null ? ` · cached input ${formatRate(cost.cachedInputPerMillion)}` : "") +
+  ` · output ${formatRate(cost.outputPerMillion)}` +
+  (cost.routerFeePerMillion != null ? ` · Model Router ${formatRate(cost.routerFeePerMillion)}` : "") +
+  ". Not an invoice amount.";
+
+/** Compact one-row table: column headings above a single row of values. */
+const HorizontalTable: React.FC<{ label: string; cells: [React.ReactNode, React.ReactNode][] }> = ({ label, cells }) => (
+  <div className="overflow-x-auto">
+    <table aria-label={label} className="border rounded w-full">
+      <thead className="bg-muted/50">
+        <tr>{cells.map(([name], index) => <th key={index} scope="col" className="px-2 py-1 text-left font-semibold whitespace-nowrap">{name}</th>)}</tr>
+      </thead>
+      <tbody>
+        <tr>{cells.map(([, value], index) => <td key={index} className="px-2 py-1 whitespace-nowrap tabular-nums">{value}</td>)}</tr>
+      </tbody>
+    </table>
+  </div>
+);
+
 /** One-row usage table (model, token counts and list-price estimate) to save vertical space. */
 const UsageTable: React.FC<{ metrics: Record<string, number | string>; cost?: ModelCostEstimate | null }> = ({ metrics, cost }) => {
   const count = (key: string) => typeof metrics[key] === "number" ? (metrics[key] as number).toLocaleString() : "—";
   const model = typeof metrics.model === "string" ? metrics.model : cost?.deployment;
-  const cells: [string, React.ReactNode][] = [
+  return <HorizontalTable label="Reported model usage" cells={[
     ["Model", cost && cost.pricedModel !== model ? `${model ?? "—"} (${cost.pricedModel})` : model ?? cost?.pricedModel ?? "—"],
     ["Input", count("input_tokens")],
     ["Cached", count("cached_tokens")],
     ["Output", count("output_tokens")],
     ["Reasoning", count("reasoning_tokens")],
     ["Total", count("total_tokens")],
-    ["Est. cost", cost ? formatUsd(cost.estimatedUsd) : "Price unavailable"],
-  ];
-  return (
-    <div className="space-y-1">
-      <div className="overflow-x-auto">
-        <table aria-label="Reported model usage" className="border rounded w-full">
-          <thead className="bg-muted/50">
-            <tr>{cells.map(([name]) => <th key={name} scope="col" className="px-2 py-1 text-left font-semibold whitespace-nowrap">{name}</th>)}</tr>
-          </thead>
-          <tbody>
-            <tr>{cells.map(([name, value]) => <td key={name} className="px-2 py-1 whitespace-nowrap tabular-nums">{value}</td>)}</tr>
-          </tbody>
-        </table>
-      </div>
-      {cost && (
-        <p className="text-muted-foreground">
-          Estimated from current Azure list prices per 1M tokens ({cost.basis}): input {formatRate(cost.inputPerMillion)}
-          {cost.cachedInputPerMillion != null && ` · cached input ${formatRate(cost.cachedInputPerMillion)}`}
-          {` · output ${formatRate(cost.outputPerMillion)}`}
-          {cost.routerFeePerMillion != null && ` · Model Router ${formatRate(cost.routerFeePerMillion)}`}. Not an invoice amount.
-        </p>
-      )}
-    </div>
-  );
+    [<>Est. cost{cost && <InfoTip label="How the cost is estimated">{priceBasis(cost)}</InfoTip>}</>,
+      cost ? formatUsd(cost.estimatedUsd) : "Price unavailable"],
+  ]} />;
 };
+
+const seconds = (from: string, to: string) =>
+  `${Math.max(0, (new Date(to).getTime() - new Date(from).getTime()) / 1000).toFixed(1)}s`;
+
+const TimingTable: React.FC<{ run: AgentRun }> = ({ run }) => (
+  <HorizontalTable label="Run timing" cells={[
+    ["Enqueued", new Date(run.enqueuedAt).toLocaleString()],
+    ["Started", run.startedAt ? new Date(run.startedAt).toLocaleString() : "—"],
+    ["Finished", run.completedAt ? new Date(run.completedAt).toLocaleString() : "—"],
+    ["Queue wait", run.startedAt ? seconds(run.enqueuedAt, run.startedAt) : "—"],
+    ["Duration", run.startedAt && run.completedAt ? seconds(run.startedAt, run.completedAt) : "—"],
+  ]} />
+);
+
+const AttentionList: React.FC<{ items: AgentAttentionItem[]; names?: CatalogNames | null }> = ({ items, names }) => (
+  <div role="note" aria-label="Supply bottlenecks needing human attention"
+    className="mt-2 rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
+    <p className="font-semibold flex items-center gap-1 mb-1">
+      <AlertTriangle className="h-3.5 w-3.5 shrink-0" /> Supply bottleneck — the agent could not resolve this
+    </p>
+    <ul className="space-y-1.5">
+      {items.map((item, i) => (
+        <li key={i} className="break-words">
+          <span className="font-medium">
+            {item.productId != null && <ProductRef id={item.productId} names={names} />}
+            {item.componentId != null && <> · component{" "}
+              <Link className="underline" to={`/supply/product/${item.componentId}`} title={`Product #${item.componentId} — open supply options`}>
+                {names?.products[String(item.componentId)] ?? `#${item.componentId}`}
+              </Link></>}
+            {item.shortfall != null && <> · {item.shortfall.toLocaleString()} short</>}
+          </span>
+          {(item.productId != null || item.componentId != null || item.shortfall != null) && " — "}
+          {renderWithLinks(item.reason, names)}
+          {item.suggestedAction && <span className="block text-amber-800/90">Suggested: {renderWithLinks(item.suggestedAction, names)}</span>}
+        </li>
+      ))}
+    </ul>
+  </div>
+);
+
+const proposalOutcomeConfig: Record<ProposalOutcome, { label: string; className: string; icon: React.ElementType }> = {
+  executed: { label: "Executed — human approved", className: "border-emerald-500 text-emerald-700 bg-emerald-50", icon: CheckCircle2 },
+  "awaiting-approval": { label: "Awaiting human approval", className: "border-blue-400 text-blue-700 bg-blue-50", icon: Hourglass },
+  expired: { label: "Expired — no human response", className: "border-rose-500 text-rose-700 bg-rose-50", icon: UserX },
+  rejected: { label: "Rejected by planner", className: "border-slate-400 text-slate-600 bg-slate-50", icon: XCircle },
+  skipped: { label: "Skipped by AI triage", className: "border-slate-400 text-slate-600 bg-slate-50", icon: Scale },
+  approved: { label: "Approved — execution failed", className: "border-amber-500 text-amber-700 bg-amber-50", icon: AlertTriangle },
+};
+
+type RunOutcomeKind = "acted" | "proposed" | "expired" | "none";
+
+/** What the agent did on a completed run, and what humans did with its proposals. */
+function runOutcome(run: AgentRun): { kind: RunOutcomeKind; label: string; className: string; icon: React.ElementType; border: string } | null {
+  if (run.status !== "completed") return null;
+  const executed = run.actionsExecuted?.length ?? 0;
+  const proposals = run.proposals ?? [];
+  const proposed = proposals.length || (run.proposalIds?.length ?? 0);
+  if (executed > 0)
+    return { kind: "acted", label: `Agent took action · ${executed} executed autonomously`, icon: Zap,
+      className: "border-emerald-500 text-emerald-700 bg-emerald-50", border: "border-l-emerald-500" };
+  if (proposed > 0) {
+    const expired = proposals.filter(p => p.outcome === "expired").length;
+    const done = proposals.filter(p => p.outcome === "executed").length;
+    const label = `Agent took action · ${proposed} proposed${done ? ` · ${done} executed` : ""}`;
+    return expired > 0
+      ? { kind: "expired", label: `${label} · ${expired} expired — no human response`, icon: UserX,
+          className: "border-rose-500 text-rose-700 bg-rose-50", border: "border-l-rose-500" }
+      : { kind: "proposed", label, icon: GitPullRequest,
+          className: "border-emerald-500 text-emerald-700 bg-emerald-50", border: "border-l-emerald-500" };
+  }
+  return { kind: "none", label: run.modeLabel === "ReadOnly" ? "No action taken · read-only mode" : "No action taken",
+    icon: Ban, className: "border-slate-300 text-slate-600 bg-slate-50", border: "border-l-transparent" };
+}
+
+const ProposalOutcomes: React.FC<{ proposals: AgentRunProposal[]; names?: CatalogNames | null }> = ({ proposals, names }) => (
+  <ul className="mt-1.5 space-y-1.5" aria-label="Actions the agent proposed">
+    {proposals.map((p) => {
+      const cfg = proposalOutcomeConfig[p.outcome] ?? proposalOutcomeConfig["awaiting-approval"];
+      const OutcomeIcon = cfg.icon;
+      const TypeIcon = p.type === "supply" ? Truck : Factory;
+      return (
+        <li key={p.proposalId} className="text-xs leading-relaxed">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <TypeIcon className="h-3 w-3 shrink-0 text-muted-foreground" />
+            <span>
+              {p.type === "supply" ? "Buy" : "Manufacture"} {p.qty.toLocaleString()} × <ProductRef id={p.productId} names={names} />
+              {p.type === "supply" && p.vendorId && <> from <VendorRef id={p.vendorId} names={names} /></>}
+            </span>
+            <Badge variant="outline" className={`text-[10px] gap-1 ${cfg.className}`}>
+              <OutcomeIcon className="h-3 w-3" /> {cfg.label}
+            </Badge>
+          </div>
+          {p.executionResult && <p className="pl-4 text-muted-foreground break-words">{renderWithLinks(p.executionResult, names)}</p>}
+        </li>
+      );
+    })}
+  </ul>
+);
 
 const RunEntry: React.FC<{ run: AgentRun }> = ({ run }) => {
   const cfg = statusConfig[run.status] ?? statusConfig.pending;
@@ -623,9 +736,11 @@ const RunEntry: React.FC<{ run: AgentRun }> = ({ run }) => {
     ? run.steps
     : [];
   const summary = parseFinding(run.findingsSummary);
+  const outcome = runOutcome(run);
+  const OutcomeIcon = outcome?.icon;
 
   return (
-    <div className="border-b border-border/60 py-3 last:border-0">
+    <div className={`border-b border-border/60 py-3 last:border-0 border-l-4 pl-2 ${outcome?.border ?? "border-l-transparent"}`}>
       <div className="flex items-start gap-3">
         <Icon
           className={`h-4 w-4 shrink-0 mt-0.5 ${cfg.colour} ${run.status === "running" || run.status === "retrying" ? "animate-spin" : ""}`}
@@ -642,6 +757,16 @@ const RunEntry: React.FC<{ run: AgentRun }> = ({ run }) => {
             >
               {cfg.label}
             </Badge>
+            {outcome && OutcomeIcon && (
+              <Badge variant="outline" className={`text-xs gap-1 ${outcome.className}`} data-outcome={outcome.kind}>
+                <OutcomeIcon className="h-3 w-3" /> {outcome.label}
+              </Badge>
+            )}
+            {(run.attention?.length ?? 0) > 0 && (
+              <Badge variant="outline" className="text-xs border-amber-500 text-amber-700 bg-amber-50 gap-1">
+                <AlertTriangle className="h-3 w-3" /> Needs human attention
+              </Badge>
+            )}
             {/* Mode icon — hover for full mode name */}
             {(() => {
               const m = modeConfig[run.modeLabel] ?? modeConfig.ReadOnly;
@@ -696,23 +821,24 @@ const RunEntry: React.FC<{ run: AgentRun }> = ({ run }) => {
           {/* Findings (completed) — full prose, never clamped */}
           {run.status === "completed" && summary && (
             <p className="text-xs text-foreground/80 mt-1 whitespace-pre-wrap break-words leading-relaxed">
-              {summary}
+              {renderWithLinks(summary, run.names)}
             </p>
           )}
+
+          {(run.proposals?.length ?? 0) > 0 && <ProposalOutcomes proposals={run.proposals!} names={run.names} />}
+
+          {(run.attention?.length ?? 0) > 0 && <AttentionList items={run.attention!} names={run.names} />}
 
           <details className="mt-2 text-xs">
             <summary className="cursor-pointer font-medium">Full activity details</summary>
             <div className="mt-2 space-y-3">
               <p className="text-muted-foreground break-all">Run {run.runId}</p>
-              <p>Enqueued: {new Date(run.enqueuedAt).toLocaleString()}</p>
-              {run.startedAt && <p>Started: {new Date(run.startedAt).toLocaleString()}</p>}
-              {run.completedAt && <p>Finished: {new Date(run.completedAt).toLocaleString()}</p>}
-              {run.startedAt && run.completedAt && <p>Duration: {Math.max(0, (new Date(run.completedAt).getTime() - new Date(run.startedAt).getTime()) / 1000).toFixed(1)}s</p>}
+              <TimingTable run={run} />
               {run.status !== "completed" && summary && <p className="whitespace-pre-wrap break-words leading-relaxed">{summary}</p>}
               {steps.length > 0 && <ol className="space-y-1">{steps.map(step => (
                 <li key={step.key} className="break-words">
                   {step.label} — {new Date(step.startedAt).toLocaleString()}
-                  {step.completedAt ? ` → ${new Date(step.completedAt).toLocaleString()} (${Math.max(0, (new Date(step.completedAt).getTime() - new Date(step.startedAt).getTime()) / 1000).toFixed(1)}s)` : " — in progress"}
+                  {step.completedAt ? ` → ${new Date(step.completedAt).toLocaleString()} (${seconds(step.startedAt, step.completedAt)})` : " — in progress"}
                 </li>
               ))}</ol>}
               {run.metrics && Object.keys(run.metrics).length > 0 && <div>
@@ -720,14 +846,19 @@ const RunEntry: React.FC<{ run: AgentRun }> = ({ run }) => {
                 <UsageTable metrics={run.metrics} cost={run.estimatedCost} />
               </div>}
               <div>
-                <h4 className="font-medium">Tool evidence</h4>
-                <p className="text-muted-foreground">Allowlisted operational fields and redacted operational prose are retained. Unsafe or customer results and hidden reasoning are omitted; metrics are shown only when reported.</p>
+                <h4 className="font-medium">
+                  Tool evidence{run.toolEvidence?.length ? ` (${run.toolEvidence.length} ${run.toolEvidence.length === 1 ? "call" : "calls"})` : ""}
+                  <InfoTip label="What tool evidence is kept">
+                    Each MCP tool call the agent made, with its inputs and result. Allowlisted operational fields and
+                    redacted operational prose are retained; customer data, unsafe results and hidden reasoning are omitted.
+                  </InfoTip>
+                </h4>
                 {run.toolEvidence?.length ? run.toolEvidence.map((tool, index) => <details key={index} className="mt-2">
                   <summary className="cursor-pointer">{tool.name ?? tool.type} {tool.status ?? ""}</summary>
                   {tool.callId && <p className="break-all">Call: {tool.callId}</p>}
-                  <p>Inputs</p><pre className="whitespace-pre-wrap break-words">{tool.inputs == null ? "Not available / omitted" : JSON.stringify(tool.inputs, null, 2)}</pre>
-                  <p>Result</p><pre className="whitespace-pre-wrap break-words">{tool.result == null ? "Not available / omitted" : JSON.stringify(tool.result, null, 2)}</pre>
-                </details>) : <p>No detailed tool evidence was supplied for this run.</p>}
+                  <p>Inputs</p><pre className="whitespace-pre-wrap break-words">{tool.inputs == null || (typeof tool.inputs === "object" && Object.keys(tool.inputs).length === 0) ? "Not available / omitted" : JSON.stringify(tool.inputs, null, 2)}</pre>
+                  <p>Result</p><pre className="whitespace-pre-wrap break-words">{toolResultText(tool.result, tool.name)}</pre>
+                </details>) : <p className="text-muted-foreground">Not recorded for this run.</p>}
               </div>
               {run.lastError && <p className="text-destructive whitespace-pre-wrap break-words">{run.lastError}</p>}
             </div>
@@ -750,12 +881,11 @@ const RunEntry: React.FC<{ run: AgentRun }> = ({ run }) => {
               </div>
             )}
 
-          {/* Proposals created */}
-          {(run.proposalIds?.length ?? 0) > 0 && (
+          {/* Proposals created, when their outcomes could not be loaded */}
+          {(run.proposalIds?.length ?? 0) > 0 && !(run.proposals?.length) && (
             <p className="text-xs text-doodle-blue mt-1 flex items-center gap-1">
               <ListChecks className="h-3 w-3 shrink-0" />
-              {run.proposalIds!.length} proposal
-              {run.proposalIds!.length > 1 ? "s" : ""} pending approval
+              {run.proposalIds!.length} proposal{run.proposalIds!.length > 1 ? "s" : ""} created
             </p>
           )}
 
@@ -770,7 +900,7 @@ const RunEntry: React.FC<{ run: AgentRun }> = ({ run }) => {
                     className="text-xs leading-relaxed text-foreground/80 flex items-start gap-1.5"
                   >
                     <span className="mt-0.5 shrink-0 text-doodle-green">→</span>
-                    <span>{renderWithLinks(action)}</span>
+                    <span>{renderWithLinks(action, run.names)}</span>
                   </li>
                 ))}
               </ul>
@@ -972,36 +1102,81 @@ const ProposalsPanel: React.FC = () => {
 
 // ── Page ──────────────────────────────────────────────────────────────────────
 
+const durationOptions: { value: HistoryDuration; label: string }[] = [
+  { value: "hour", label: "Previous hour" },
+  { value: "day", label: "Previous day" },
+  { value: "all", label: "All" },
+];
+
+/** Surfaces recent unresolved supply bottlenecks so a planner can act on what the agent could not. */
+const AttentionBanner: React.FC = () => {
+  const { data } = useQuery({
+    queryKey: ["agent-run-history", "attention-banner"],
+    queryFn: () => fetchAgentHistory({ status: "attention", from: historyFrom("day") }),
+  });
+  const runs = (data?.items ?? []).filter(run => (run.attention?.length ?? 0) > 0);
+  if (runs.length === 0) return null;
+  return (
+    <Card className="doodle-card border-amber-400" role="region" aria-label="Supply bottlenecks needing attention">
+      <CardHeader className="pb-2">
+        <CardTitle className="text-sm flex items-center gap-2 text-amber-800">
+          <AlertTriangle className="h-4 w-4" />
+          {runs.length}{data?.nextCursor ? "+" : ""} {runs.length === 1 ? "order" : "orders"} in the last 24 hours hit supply bottlenecks the agent could not resolve
+        </CardTitle>
+        <CardDescription>
+          Review the component's supply options, find another vendor or adjust production. Filter Activity History by
+          "Needs human attention" to see every case.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-2">
+        {runs.slice(0, 3).map(run => (
+          <div key={run.runId}>
+            <p className="text-xs font-semibold">Order #{run.salesOrderId} · {formatRelative(run.enqueuedAt)}</p>
+            <AttentionList items={run.attention ?? []} names={run.names} />
+          </div>
+        ))}
+      </CardContent>
+    </Card>
+  );
+};
+
 const ActivityHistory: React.FC = () => {
-  const [filters, setFilters] = useState({ search: "", status: "", from: "", to: "" });
-  const [draft, setDraft] = useState(filters);
+  const [status, setStatus] = useState("");
+  const [duration, setDuration] = useState<HistoryDuration>("hour");
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
   const cursor = cursors[cursors.length - 1];
+  // The window start is computed per request so pushed refetches stay relative to now.
   const { data, isLoading, isError } = useQuery({
-    queryKey: ["agent-run-history", filters, cursor],
-    queryFn: () => fetchAgentHistory({
-      ...filters, cursor,
-      from: filters.from ? `${filters.from}T00:00:00Z` : undefined,
-      to: filters.to ? new Date(new Date(`${filters.to}T00:00:00Z`).getTime() + 86400000).toISOString() : undefined,
-    }),
+    queryKey: ["agent-run-history", status, duration, cursor],
+    queryFn: () => fetchAgentHistory({ status, from: historyFrom(duration), cursor }),
   });
+  const summary = useQuery({
+    queryKey: ["agent-run-history", "summary", status, duration],
+    queryFn: () => fetchAgentHistorySummary({ status, from: historyFrom(duration) }),
+  });
+  const reset = () => setCursors([undefined]);
   return <Card className="doodle-card">
     <CardHeader>
       <CardTitle className="text-sm">Activity History</CardTitle>
-      <CardDescription>Saved for this environment's lifetime, including while the agent is Off. Dates use UTC.</CardDescription>
+      <CardDescription>Saved for this environment's lifetime, including while the agent is Off.</CardDescription>
     </CardHeader>
     <CardContent className="space-y-3">
-      <form className="flex flex-wrap gap-2 items-end" onSubmit={event => {
-        event.preventDefault(); setFilters(draft); setCursors([undefined]);
-      }}>
-        <label className="text-xs">Search<input aria-label="Search activity history" className="block border rounded p-2 bg-background" maxLength={200} value={draft.search} onChange={e => setDraft({ ...draft, search: e.target.value })} /></label>
-        <label className="text-xs">Status<select aria-label="History status" className="block border rounded p-2 bg-background" value={draft.status} onChange={e => setDraft({ ...draft, status: e.target.value })}>
-          <option value="">All statuses</option>{Object.keys(statusConfig).map(status => <option key={status} value={status}>{statusConfig[status as keyof typeof statusConfig].label}</option>)}
+      <div className="flex flex-wrap gap-2 items-end">
+        <label className="text-xs">Status<select aria-label="History status" className="block border rounded p-2 bg-background" value={status} onChange={e => { setStatus(e.target.value); reset(); }}>
+          <option value="">All statuses</option>{Object.keys(statusConfig).map(value => <option key={value} value={value}>{statusConfig[value as keyof typeof statusConfig].label}</option>)}
+          <option value="attention">Needs human attention</option>
         </select></label>
-        <label className="text-xs">From<input aria-label="History from date" className="block border rounded p-2 bg-background" type="date" value={draft.from} max={draft.to || undefined} onChange={e => setDraft({ ...draft, from: e.target.value })} /></label>
-        <label className="text-xs">Through<input aria-label="History through date" className="block border rounded p-2 bg-background" type="date" value={draft.to} min={draft.from || undefined} onChange={e => setDraft({ ...draft, to: e.target.value })} /></label>
-        <Button type="submit" size="sm">Apply filters</Button>
-      </form>
+        <label className="text-xs">Duration<select aria-label="History duration" className="block border rounded p-2 bg-background" value={duration} onChange={e => { setDuration(e.target.value as HistoryDuration); reset(); }}>
+          {durationOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+        </select></label>
+        <div className="text-xs ml-auto text-right" aria-live="polite">
+          <span className="block text-muted-foreground">Estimated cost for range</span>
+          {summary.isLoading ? <Skeleton className="h-5 w-24 ml-auto" /> : summary.isError ? <span>Unavailable</span> : summary.data && <span className="text-sm font-semibold tabular-nums" data-testid="history-cost-total" title="Sum of per-run estimates from current Azure list prices; not an invoice amount">
+            {formatUsd(summary.data.estimatedUsd)}
+            <span className="font-normal text-muted-foreground"> · {summary.data.runCount.toLocaleString()} {summary.data.runCount === 1 ? "run" : "runs"}</span>
+          </span>}
+        </div>
+      </div>
       {isLoading ? <TableSkeleton rows={5} cols={3} /> : isError ? <p role="alert">Activity history could not be loaded.</p> : <>
         {data?.items.map(run => <RunEntry key={run.runId} run={run} />)}
         {!data?.items.length && <p className="text-sm text-muted-foreground">{data?.nextCursor ? "No matches in this segment. Continue to older activities." : "No matching activities."}</p>}
@@ -1073,6 +1248,8 @@ const ManufacturingAgentPage: React.FC = () => {
           </CardContent>
         </Card>
       )}
+
+      <AttentionBanner />
 
       {/* Activity feed */}
       <Card className="doodle-card">

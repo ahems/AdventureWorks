@@ -35,6 +35,7 @@ public record ActivityUsage(string? Model, int? InputTokens, int? OutputTokens, 
                 row.GetInt32("CachedTokens"), row.GetInt32("ReasoningTokens"));
 }
 public record ActivityHistoryPage(IReadOnlyList<ActivityHistoryItem> Items, string? NextCursor);
+public record ActivityHistorySummary(int RunCount, int PricedRunCount, decimal EstimatedUsd);
 
 public class ActivityHistoryService
 {
@@ -122,8 +123,7 @@ public class ActivityHistoryService
         await Table("promotions", notify: true).UpsertEntityAsync(row, TableUpdateMode.Replace);
     }
 
-    public async Task<ActivityHistoryPage> ListAsync(string feature, int limit, string? cursor,
-        string? status, DateTimeOffset? from, DateTimeOffset? to)
+    private static string HistoryFilter(string feature, string? cursor, string? status, DateTimeOffset? from, DateTimeOffset? to)
     {
         var filter = TableClient.CreateQueryFilter($"PartitionKey eq {(feature == "shopping" ? "results" : "activities")}");
         if (!string.IsNullOrEmpty(cursor)) filter += " and " + TableClient.CreateQueryFilter($"RowKey gt {cursor}");
@@ -137,6 +137,36 @@ public class ActivityHistoryService
         if (to.HasValue) filter += " and " + (feature == "shopping"
             ? TableClient.CreateQueryFilter($"CompletedAt lt {to.Value}")
             : TableClient.CreateQueryFilter($"At lt {to.Value}"));
+        return filter;
+    }
+
+    /// <summary>Totals list-price estimates for a range, reading only the compact usage columns.</summary>
+    public async Task<ActivityHistorySummary> SummarizeAsync(string feature, string? status, DateTimeOffset? from)
+        => await SummarizeAsync(Table(feature).QueryAsync<TableEntity>(HistoryFilter(feature, null, status, from, null),
+            maxPerPage: 1000, select: ["Model", "InputTokens", "OutputTokens", "CachedTokens"]), _pricing);
+
+    public static async Task<ActivityHistorySummary> SummarizeAsync(AsyncPageable<TableEntity> rows, ModelPricingService pricing)
+    {
+        var count = 0;
+        var priced = 0;
+        decimal total = 0;
+        await foreach (var row in rows)
+        {
+            count++;
+            if (ActivityUsage.Read(row) is { } usage
+                && await pricing.EstimateAsync(usage.Model, usage.InputTokens, usage.OutputTokens, usage.CachedTokens) is { } cost)
+            {
+                total += cost.EstimatedUsd;
+                priced++;
+            }
+        }
+        return new(count, priced, total);
+    }
+
+    public async Task<ActivityHistoryPage> ListAsync(string feature, int limit, string? cursor,
+        string? status, DateTimeOffset? from, DateTimeOffset? to)
+    {
+        var filter = HistoryFilter(feature, cursor, status, from, to);
         var items = new List<ActivityHistoryItem>();
         await foreach (var row in Table(feature).QueryAsync<TableEntity>(filter, maxPerPage: limit + 1))
         {
@@ -199,6 +229,17 @@ public class ActivityHistoryService
         {
             response.StatusCode = HttpStatusCode.BadRequest;
             await response.WriteAsJsonAsync(new { error = "Invalid history date range or status." });
+            return response;
+        }
+        if (string.Equals(req.Query["summary"], "true", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!string.IsNullOrEmpty(req.Query["cursor"]) || to.HasValue)
+            {
+                response.StatusCode = HttpStatusCode.BadRequest;
+                await response.WriteAsJsonAsync(new { error = "History summaries accept only status and from." });
+                return response;
+            }
+            await response.WriteAsJsonAsync(await SummarizeAsync(feature, status, from));
             return response;
         }
         var limit = int.TryParse(req.Query["limit"], out var l) ? Math.Clamp(l, 1, 50) : 20;

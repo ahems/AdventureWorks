@@ -98,9 +98,38 @@ The hosted agent exchanges its managed-identity assertion for an api-mcp token (
 
 Functions sends Guided runs to the hosted agent as `Mode=ProposePending (2)`, so the agent and its tool set are unchanged. api-mcp's `ManufacturingAutonomyGuard` only allows write tools when the mode is 3 and the auto-shutoff has not passed. Postdeploy sets the service trust list (`MCP_TRUSTED_SERVICE_PRINCIPAL_IDS`, `MCP_HOSTED_MANUFACTURING_PRINCIPAL_ID`, `MCP_FUNCTIONS_PRINCIPAL_ID`).
 
+### Component sourcing and human attention
+
+When an order leaves a manufactured finished good below its safety stock or reorder
+point, the agent calls `get_production_feasibility`. The tool lists shortfall
+components under **Components to source**; the agent buys those components with
+`get_supply_catalog` / `get_supply_quote`, never the finished good itself (finished
+goods have no vendor offers). Orders must respect each vendor's stock and min/max
+order quantity, split across vendors if needed. A vendor's max order quantity is per
+purchase order, not a supply limit: a ProposePending/Guided recommendation covers the
+full quantity (up to vendor stock) and approval splits it into several purchase orders
+(for example 386 with a max of 100 becomes 100 + 100 + 100 + 86, at most 20 orders); in
+FullyAutonomous the agent calls `place_supply_order` several times. When vendor stock is
+short, everything available is bought and only the remainder is escalated. "Max Producible With Pending Supply
+Orders" counts only supply orders already in flight, not purchases still to be made.
+
+Some gaps cannot be closed with the tools, for example a component with no vendor,
+or vendor stock below the shortfall (max order quantity alone is never a reason). The agent reports each one
+in an optional `humanAttention` array (`productId`, `componentId`, `shortfall`,
+`reason`, `suggestedAction`) in every mode. Functions sanitizes and stores up to 10
+items in the run's `AttentionJson` column and sets `NeedsAttention`, so
+`status=attention` filters history server-side. The `run-completed` event includes
+`needsAttention`.
+
 ### Proposals
 
-Proposals live in `awManufacturingProposals`. A proposal expires after 5 minutes; the read-only list shows the newest 10 unexpired items, and `SimulationMaintenance_Timer` (every minute) rejects expired or overflow items. **Approve all** executes up to 20 pending proposals.
+Proposals live in `awManufacturingProposals`. The queue trigger writes them in-process through `ManufacturingProposalService`; it has no user token for the OAuth-protected `POST proposals` route. A proposal expires after 5 minutes; the read-only list shows the newest 10 unexpired items, and `SimulationMaintenance_Timer` (every minute) rejects expired or overflow items. **Approve all** executes up to 20 pending proposals.
+
+Each proposal records `DecidedBy` (`planner`, `decision` for Guided triage skips, or
+`expired`) and an `ExecutionResult` (purchase or work order numbers, or the failure).
+Run reads join each run's proposals by creation time and report an `outcome`:
+`awaiting-approval`, `executed`, `approved`, `rejected`, `skipped` or `expired`. Older
+rejections without `DecidedBy` count as expired when they happened at or after the TTL.
 
 ### Auto-shutoff
 
@@ -114,7 +143,8 @@ All are under `/api/manufacturing/`. Reads need `manufacturing.read`; changes ne
 |---|---|
 | `GET`, `PUT agent-config` | Mode and auto-shutoff |
 | `GET agent-runs?limit=5` | Recent runs (existing array response preserved) |
-| `GET agent-runs?history=true` | Paginated `{items, nextCursor}` history; optional `limit` (1–100), `cursor` (or `before`), `search`, `status`, `from` inclusive and `to` exclusive UTC timestamps |
+| `GET agent-runs?history=true` | Paginated `{items, nextCursor}` history; optional `limit` (1–100), `cursor` (or `before`), `search`, `status` (a run status or `attention`), `from` inclusive and `to` exclusive UTC timestamps |
+| `GET agent-runs?history=true&summary=true` | `{runCount, pricedRunCount, estimatedUsd}` for `status` and `from`; sums list-price estimates from per-run usage columns without reading detail chunks |
 | `POST agent-runs/{id}/step` | Step updates written by the run pipeline |
 | `GET agent-queue-status` | Queue and poison-queue depth |
 | `DELETE agent-queue`, `DELETE agent-queue/poison` | Clear the queues |
@@ -126,22 +156,48 @@ All are under `/api/manufacturing/`. Reads need `manufacturing.read`; changes ne
 
 `/manufacturing-agent` shows the run feed, step timeline, queue depth with a drain estimate and a warning above 20 pending runs. `AgentControlBanner` disables manual work-order creation while the agent is active. **Settings** can clear the queue and the poison queue.
 
+Runs with `humanAttention` items show an amber **Needs human attention** badge and
+a supply-bottleneck box that links to the product's inventory and the component's
+supply page. A banner above the feed lists the last 24 hours of such runs, and the
+history Status filter has a **Needs human attention** option.
+
+Every run carries an outcome badge and coloured edge: **Agent took action** (autonomous
+actions or proposals, with executed/rejected counts), **Proposal expired — no human
+response** (rose; the agent did its job but nobody approved in time) or **No action
+taken** (nothing ordered or manufactured). The agent cannot create sales orders: its only
+write tools are `begin_manufacturing_run` and `place_supply_order`, and the sales order is
+the trigger for the run, so "no action" also means no sale was created. Each proposal is listed with its outcome and
+execution result. The agent writes products and vendors as `Product #ID` / `Vendor #ID`;
+run reads return a `names` map from the cached catalog (`CatalogNameService`) and the
+feed shows names as links. Order and customer numbers stay as numbers; tool details
+keep raw IDs.
+
 The recent feed shows **five activities**. **Activity History** remains accessible
-while Off, with search (run/order ID, summary, tools, actions or steps), status and
-UTC date filters, Previous/Next pagination and expandable full summaries, step
-timings, tool inputs/results and reported model/token metrics. History is retained
+while Off. Changing Status or Duration (Previous hour, the default; Previous day;
+All) refreshes it immediately, and the header shows the summed estimated cost for
+that range. Previous/Next pagination and expandable entries show full summaries,
+one-row timing and usage/cost tables (price basis and evidence policy in info
+tooltips), step timings and tool inputs/results. History is retained
 for the environment's lifetime, not cleared by mode changes or queue cleanup.
 Web PubSub invalidates both recent and history query keys; there is no polling or
 manual refresh. New records do not shift an already-followed older-page cursor.
 
-History scans at most 250 matching storage rows per request for text search. An
-empty page may still have `nextCursor`; follow it to continue searching older runs.
-Tool evidence is projected from hosted response items into explicit operational
-fields. Foundry's `response` wrapper retains redacted operational prose for
+The API's optional `search` scans at most 250 matching storage rows per request.
+An empty page may still have `nextCursor`; follow it to continue to older runs.
+
+The Foundry hosting adapter drops MCP tool-call content from its response items,
+so the agent's `ToolCallEvidence` middleware re-emits each MCP call and its
+result (capped at 8,000 characters) as an informational `function_call` /
+`function_call_output` pair. Functions pairs them by `call_id`. Runs recorded
+before this change have no tool evidence. `check_inventory_availability` reports
+available quantity, safety stock level, reorder point and a stock status, so the
+agent can assess post-order safety levels. Tool evidence is projected into
+explicit operational fields. Foundry's `response` wrapper retains redacted operational prose for
 allowlisted non-customer manufacturing tools. Other plain-text MCP results, including
 suspicious wrapped results, retain only recognized numeric operational labels.
 Customer fields, credentials, raw wire payloads and hidden reasoning are
-not stored. Missing tool results or model/usage metrics are shown as unavailable,
+not stored. `get_order_details` results are withheld for privacy and shown as
+"Customer data not logged"; its non-sensitive `orderId` input is kept. Missing tool results or model/usage metrics are shown as unavailable,
 not invented; existing runs cannot retrospectively acquire evidence.
 
 ## Data & storage

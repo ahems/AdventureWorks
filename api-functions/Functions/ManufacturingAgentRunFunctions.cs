@@ -28,18 +28,24 @@ public class ManufacturingAgentRunFunctions
     private readonly WebPubSubService _webPubSub;
     private readonly ModelPricingService? _pricing;
     private readonly string? _agentDeployment;
+    private readonly ManufacturingProposalService? _proposals;
+    private readonly CatalogNameService? _catalogNames;
 
     public ManufacturingAgentRunFunctions(
         ILogger<ManufacturingAgentRunFunctions> logger,
         ManufacturingAgentRunService runService,
         WebPubSubService webPubSub,
         ModelPricingService? pricing = null,
-        IConfiguration? configuration = null)
+        IConfiguration? configuration = null,
+        ManufacturingProposalService? proposals = null,
+        CatalogNameService? catalogNames = null)
     {
         _logger     = logger;
         _runService = runService;
         _webPubSub  = webPubSub;
         _pricing    = pricing;
+        _proposals  = proposals;
+        _catalogNames = catalogNames;
         // The hosted agent runs on the chat deployment (azure.yaml AZURE_AI_MODEL_DEPLOYMENT_NAME).
         _agentDeployment = configuration?["chatGptDeploymentName"];
     }
@@ -60,18 +66,38 @@ public class ManufacturingAgentRunFunctions
         {
             var status = req.Query["status"];
             var before = req.Query["cursor"] ?? req.Query["before"];
-            if ((!string.IsNullOrEmpty(status) && status is not ("pending" or "running" or "retrying" or "completed" or "failed")) ||
+            if ((!string.IsNullOrEmpty(status) && status is not ("pending" or "running" or "retrying" or "completed" or "failed" or ManufacturingAgentRunService.AttentionStatus)) ||
                 (before != null && !System.Text.RegularExpressions.Regex.IsMatch(before, @"\A\d{20}-[0-9a-fA-F-]{36}\z")) ||
                 !TryDate(req.Query["from"], out var from) || !TryDate(req.Query["to"], out var to) ||
                 (from.HasValue && to.HasValue && from >= to) || (req.Query["search"]?.Length ?? 0) > 200)
                 return req.CreateResponse(HttpStatusCode.BadRequest);
+            if (string.Equals(req.Query["summary"], "true", StringComparison.OrdinalIgnoreCase))
+            {
+                if (before != null || to.HasValue || !string.IsNullOrEmpty(req.Query["search"]))
+                    return req.CreateResponse(HttpStatusCode.BadRequest);
+                var usage = await _runService.ListHistoryUsageAsync(status, from);
+                decimal total = 0;
+                var priced = 0;
+                foreach (var run in usage)
+                    if (await EstimateCostAsync(run) is { } cost) { total += cost.EstimatedUsd; priced++; }
+                var summary = req.CreateResponse(HttpStatusCode.OK);
+                await summary.WriteAsJsonAsync(new { RunCount = usage.Count, PricedRunCount = priced, EstimatedUsd = total });
+                return summary;
+            }
             page = await _runService.ListHistoryAsync(limit, before, status, from, to, req.Query["search"]);
         }
         var runs = page?.Items ?? await _runService.ListRecentAsync(limit);
         var response = req.CreateResponse(HttpStatusCode.OK);
         var costs = new Dictionary<string, ModelCostEstimate?>();
         foreach (var run in runs)
-            costs[run.RunId] = await EstimateCostAsync(DeserializeDetail(run.MetricsJson));
+            costs[run.RunId] = await EstimateCostAsync(run.InputTokens.HasValue || run.OutputTokens.HasValue
+                ? new(run.Model, run.InputTokens, run.OutputTokens, run.CachedTokens)
+                : ManufacturingAgentRunService.ReadUsage(run.MetricsJson));
+        var proposalsByRun = await LoadProposalsAsync(runs);
+        var names = new Dictionary<string, CatalogNames>();
+        if (_catalogNames is not null)
+            foreach (var run in runs)
+                names[run.RunId] = await ResolveNamesAsync(run, proposalsByRun.GetValueOrDefault(run.RunId));
         object ToDto(ManufacturingAgentRunEntity r) => new
         {
             r.RunId,
@@ -90,6 +116,23 @@ public class ManufacturingAgentRunFunctions
             ToolEvidence    = DeserializeDetail(r.ToolEvidenceJson),
             Metrics         = DeserializeDetail(r.MetricsJson),
             EstimatedCost   = costs.GetValueOrDefault(r.RunId),
+            Attention       = ManufacturingAttentionItem.Deserialize(r.AttentionJson),
+            Proposals       = proposalsByRun.GetValueOrDefault(r.RunId)?.OrderBy(p => p.CreatedAt).Select(p => new
+            {
+                p.ProposalId,
+                p.Type,
+                p.ProductId,
+                p.Qty,
+                p.VendorId,
+                Rationale = SafeText(p.Rationale),
+                p.Status,
+                Outcome = ManufacturingProposalService.Outcome(p),
+                p.DecisionRecommendation,
+                p.CreatedAt,
+                p.ActionedAt,
+                ExecutionResult = SafeText(p.ExecutionResult),
+            }),
+            Names           = names.GetValueOrDefault(r.RunId),
             r.RetryCount,
             r.RetryAfterUtc,
             LastError = SafeText(r.LastError),
@@ -180,6 +223,35 @@ public class ManufacturingAgentRunFunctions
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
+    private async Task<Dictionary<string, List<ManufacturingProposalEntity>>> LoadProposalsAsync(
+        IReadOnlyCollection<ManufacturingAgentRunEntity> runs)
+    {
+        var withProposals = runs.Where(r => !string.IsNullOrEmpty(r.ProposalIds))
+            .Select(r => (r.RunId, r.StartedAt ?? r.EnqueuedAt, r.CompletedAt ?? DateTimeOffset.UtcNow))
+            .ToList();
+        if (_proposals is null || withProposals.Count == 0) return new();
+        try { return await _proposals.ListForRunsAsync(withProposals); }
+        catch (Azure.RequestFailedException ex)
+        {
+            // Outcomes are supplementary; the activity itself must still load.
+            _logger.LogWarning("[AgentRun] Proposal outcomes unavailable (HTTP {Status}).", ex.Status);
+            return new();
+        }
+    }
+
+    private Task<CatalogNames> ResolveNamesAsync(ManufacturingAgentRunEntity run, List<ManufacturingProposalEntity>? proposals)
+    {
+        var attention = ManufacturingAttentionItem.Deserialize(run.AttentionJson);
+        var texts = new List<string?> { run.FindingsSummary };
+        texts.AddRange(DeserializeStringArray(run.ActionsExecuted) ?? []);
+        texts.AddRange(attention.SelectMany(a => new[] { a.Reason, a.SuggestedAction }));
+        texts.AddRange(proposals?.SelectMany(p => new[] { p.Rationale, p.ExecutionResult }) ?? []);
+        var productIds = attention.SelectMany(a => new[] { a.ProductId, a.ComponentId }).OfType<int>()
+            .Concat(proposals?.Select(p => p.ProductId) ?? []);
+        var vendorIds = proposals?.Select(p => int.TryParse(p.VendorId, out var v) ? v : (int?)null).OfType<int>() ?? [];
+        return _catalogNames!.ResolveAsync(texts, productIds, vendorIds);
+    }
+
     private static bool TryDate(string? text, out DateTimeOffset? result)
     {
         result = null;
@@ -190,14 +262,11 @@ public class ManufacturingAgentRunFunctions
         return true;
     }
 
-    private async Task<ModelCostEstimate?> EstimateCostAsync(JsonElement? metrics)
+    private async Task<ModelCostEstimate?> EstimateCostAsync(ManufacturingRunUsage usage)
     {
-        if (_pricing is null || metrics is not { ValueKind: JsonValueKind.Object } m) return null;
-        static long? Count(JsonElement e, string key) =>
-            e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var n) ? n : null;
-        var model = m.TryGetProperty("model", out var reported) && reported.ValueKind == JsonValueKind.String
-            ? reported.GetString() : _agentDeployment;
-        return await _pricing.EstimateAsync(model, Count(m, "input_tokens"), Count(m, "output_tokens"), Count(m, "cached_tokens"));
+        if (_pricing is null || (usage.InputTokens is null && usage.OutputTokens is null)) return null;
+        return await _pricing.EstimateAsync(usage.Model ?? _agentDeployment,
+            usage.InputTokens, usage.OutputTokens, usage.CachedTokens);
     }
 
     private static JsonElement? DeserializeDetail(string? json)

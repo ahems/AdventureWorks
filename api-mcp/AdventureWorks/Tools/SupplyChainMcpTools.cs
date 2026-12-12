@@ -64,7 +64,7 @@ public class SupplyChainMcpTools
     public async Task<string> PlaceSupplyOrder(
         [Description("The vendor ID to order from.")] string vendorId,
         [Description("The ProductID of the component to order.")] int productId,
-        [Description("The quantity to order. Must be positive and within vendor's available stock.")] int qty)
+        [Description("The quantity to order. Must be positive, within the vendor's available stock and within its Min/Max order qty. Max order qty applies per order: place several orders to buy more.")] int qty)
     {
         return await _supplyChain.PlaceOrderAsync(vendorId, productId, qty);
     }

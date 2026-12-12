@@ -104,15 +104,16 @@ public class ProductService
 
         using var connection = await GetConnectionAsync();
 
-        // Get product name (only for finished goods)
-        var productName = await connection.QueryFirstOrDefaultAsync<string>(
-            "SELECT Name FROM Production.Product WHERE ProductID = @ProductId AND FinishedGoodsFlag = 1",
+        // Get product name and stock policy (only for finished goods)
+        var product = await connection.QueryFirstOrDefaultAsync<StockPolicy>(
+            "SELECT Name, SafetyStockLevel, ReorderPoint FROM Production.Product WHERE ProductID = @ProductId AND FinishedGoodsFlag = 1",
             new { ProductId = productId });
 
-        if (string.IsNullOrEmpty(productName))
+        if (product is not { } policy || string.IsNullOrEmpty(policy.Name))
         {
             return _localizer["ProductNotFound", productId].Value;
         }
+        var productName = policy.Name;
 
         // Get total inventory from finished goods locations only
         var totalStock = await connection.QueryFirstOrDefaultAsync<int?>(@"
@@ -141,7 +142,28 @@ public class ProductService
             result.AppendLine(_localizer["InStock", totalStock.Value].Value);
         }
 
+        result.Append(FormatStockPolicy(totalStock ?? 0, policy.SafetyStockLevel, policy.ReorderPoint));
         return result.ToString();
+    }
+
+    private sealed record StockPolicy(string Name, short SafetyStockLevel, short ReorderPoint);
+
+    /// <summary>
+    /// Invariant "Label: value" lines so agents can compare stock against the product's
+    /// safety stock and reorder point, and activity evidence can project them.
+    /// </summary>
+    internal static string FormatStockPolicy(int available, int safetyStockLevel, int reorderPoint)
+    {
+        var status = available < safetyStockLevel ? "below safety stock"
+            : available <= reorderPoint ? "at or below reorder point"
+            : "healthy";
+        return new System.Text.StringBuilder()
+            .AppendLine()
+            .AppendLine(CultureInfo.InvariantCulture, $"Available quantity: {available} units")
+            .AppendLine(CultureInfo.InvariantCulture, $"Safety stock level: {safetyStockLevel} units")
+            .AppendLine(CultureInfo.InvariantCulture, $"Reorder point: {reorderPoint} units")
+            .AppendLine($"Stock status: {status}")
+            .ToString();
     }
 
     public async Task<string> GetProductsWithPromotionDataAsync(

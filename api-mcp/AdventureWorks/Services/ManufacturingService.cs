@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
@@ -371,8 +372,9 @@ public class ManufacturingService
         sb.AppendLine($"Requested Qty: {requestedQty}");
         sb.AppendLine($"Max Producible Now: {maxProducibleNow}");
         sb.AppendLine($"Can Meet Request: {maxProducibleNow == -1 || maxProducibleNow >= requestedQty}");
-        sb.AppendLine($"Max Producible With Procurement: {root.GetProperty("maxProducibleWithProcurement").GetInt32()}");
-        sb.AppendLine($"Procurement Cost To Meet Request: ${root.GetProperty("procurementCostToMeetRequest").GetDecimal():N2}");
+        // Counts only supply orders already in flight, not purchases that could still be placed.
+        sb.AppendLine($"Max Producible With Pending Supply Orders: {root.GetProperty("maxProducibleWithProcurement").GetInt32()}");
+        sb.AppendLine($"Estimated Component Purchase Cost To Meet Request: ${root.GetProperty("procurementCostToMeetRequest").GetDecimal():N2}");
 
         var components = root.GetProperty("components");
         if (components.ValueKind != JsonValueKind.Array)
@@ -381,10 +383,22 @@ public class ManufacturingService
         {
             sb.AppendLine();
             sb.AppendLine("### Components (bottlenecks and shortages first)");
+            var shortfallIds = new List<int>();
             foreach (var c in components.EnumerateArray()
                 .OrderByDescending(c => c.GetProperty("shortfallForQty").GetInt32() > 0)
                 .ThenByDescending(c => c.GetProperty("isBottleneck").GetBoolean()))
-                sb.AppendLine($"  - {c.GetProperty("name").GetString()} (ProductID {c.GetProperty("productId").GetInt32()}): need {c.GetProperty("requiredForQty").GetInt32()}, available {c.GetProperty("currentStock").GetInt32()}, shortfall {c.GetProperty("shortfallForQty").GetInt32()} (can make {c.GetProperty("canSupportUnits").GetInt32()}; bottleneck: {c.GetProperty("isBottleneck").GetBoolean()})");
+            {
+                var componentId = c.GetProperty("productId").GetInt32();
+                var shortfall = c.GetProperty("shortfallForQty").GetInt32();
+                if (shortfall > 0) shortfallIds.Add(componentId);
+                sb.AppendLine($"  - {c.GetProperty("name").GetString()} (ProductID {componentId}): need {c.GetProperty("requiredForQty").GetInt32()}, available {c.GetProperty("currentStock").GetInt32()}, shortfall {shortfall} (can make {c.GetProperty("canSupportUnits").GetInt32()}; bottleneck: {c.GetProperty("isBottleneck").GetBoolean()})");
+            }
+            if (shortfallIds.Count > 0)
+            {
+                sb.AppendLine();
+                sb.AppendLine($"Components to source: {string.Join(", ", shortfallIds.Select(id => id.ToString(CultureInfo.InvariantCulture)))}. " +
+                    "Purchase these components with get_supply_catalog / get_supply_quote using each component ProductID; the finished good itself is manufactured, not bought.");
+            }
         }
 
         return sb.ToString();

@@ -11,6 +11,47 @@ namespace ApiFunctions.Tests;
 
 public class ActivityHistoryTests
 {
+    [Fact]
+    public async Task Range_summary_totals_priced_usage_and_counts_unpriced_activities()
+    {
+        TableEntity Row(string? model, int? input, int? output, int? cached = null)
+        {
+            var row = new TableEntity("results", Guid.NewGuid().ToString("N"));
+            new ActivityUsage(model, input, output, cached, null).WriteTo(row);
+            return row;
+        }
+        var rows = AsyncPageable<TableEntity>.FromPages([Page<TableEntity>.FromValues(
+            [Row("gpt-6.1-terra", 10_000, 1_000, 4_000), Row("gpt-6.1-terra", 1_000_000, 0),
+             Row("unpriced-model", 500, 50), new TableEntity("results", "legacy")], null, new TestResponse())]);
+        var pricing = new ModelPricingService(new PricesClientFactory(), new Azure.Identity.DefaultAzureCredential(), null,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ModelPricingService>.Instance);
+
+        var summary = await ActivityHistoryService.SummarizeAsync(rows, pricing);
+
+        Assert.Equal(new ActivityHistorySummary(4, 2, 1.0112m), summary);
+    }
+
+    private sealed class PricesClientFactory : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(new PricesHandler());
+    }
+
+    private sealed class PricesHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var items = Uri.UnescapeDataString(request.RequestUri!.Query).Contains("Model Router") ? "" : """
+                {"productName":"Azure OpenAI GPT6","meterName":"61 terra ShortCo Inp Std Gl 1M Tokens","unitOfMeasure":"1M","retailPrice":1.00},
+                {"productName":"Azure OpenAI GPT6","meterName":"61 terra ShortCo Cd Inp Std Gl 1M Tokens","unitOfMeasure":"1M","retailPrice":0.05},
+                {"productName":"Azure OpenAI GPT6","meterName":"61 terra ShortCo Opt std Gl 1M Tokens","unitOfMeasure":"1M","retailPrice":5.00}
+                """;
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent($"{{\"Items\":[{items}],\"NextPageLink\":null}}"),
+            });
+        }
+    }
+
     [Theory]
     [InlineData("  Credit card saved: Distinguish ****4928", "  Payment card saved (details excluded from history)")]
     [InlineData("  Phone saved: +1 555 0100", "  Phone number saved (details excluded from history)")]

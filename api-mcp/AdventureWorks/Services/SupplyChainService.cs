@@ -109,7 +109,9 @@ public class SupplyChainService
 
         using var resp = await _http.GetAsync(url);
         if (resp.StatusCode == System.Net.HttpStatusCode.NotFound)
-            return productId.HasValue ? $"No vendor offers found for ProductID {productId.Value}." : "Catalog not found.";
+            return productId.HasValue
+                ? $"No vendor offers found for ProductID {productId.Value}. If it is a manufactured finished good, run get_production_feasibility and source its shortfall components instead."
+                : "Catalog not found.";
         resp.EnsureSuccessStatusCode();
 
         var json = await resp.Content.ReadAsStringAsync();

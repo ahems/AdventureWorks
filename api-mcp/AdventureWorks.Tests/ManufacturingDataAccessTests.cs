@@ -110,10 +110,11 @@ public class ManufacturingDataAccessTests
         Assert.Contains("Product: HL Road Frame - Black, 44", result);
         Assert.Contains("Requested Qty: 2", result);
         Assert.Contains($"Can Meet Request: {canMeet}", result);
-        Assert.Contains("Max Producible With Procurement: 300", result);
-        Assert.Contains("Procurement Cost To Meet Request: $47.87", result);
+        Assert.Contains("Max Producible With Pending Supply Orders: 300", result);
+        Assert.Contains("Estimated Component Purchase Cost To Meet Request: $47.87", result);
         Assert.Contains("Metal Sheet 7 (ProductID 484): need 8, available 4, shortfall 4", result);
         Assert.Contains("bottleneck: True", result);
+        Assert.Contains("Components to source: 484.", result);
         Assert.Equal("/api/plan/feasibility/838", Assert.Single(handler.Requests).Path);
     }
 

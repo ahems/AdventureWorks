@@ -229,7 +229,8 @@ public class ManufacturingAgentQueueTrigger
                 createdProposalIds,
                 result.ActionsExecuted,
                 result.ToolEvidenceJson,
-                result.MetricsJson);
+                result.MetricsJson,
+                result.HumanAttention);
 
             _logger.LogInformation(
                 "[AgentQueue] RunId={RunId} completed.", msg.RunId);
@@ -239,7 +240,8 @@ public class ManufacturingAgentQueueTrigger
                 @event = "run-completed",
                 runId = msg.RunId,
                 salesOrderId = msg.SalesOrderId,
-                status = "completed"
+                status = "completed",
+                needsAttention = result.HumanAttention is { Count: > 0 }
             });
             if (backoffState is { ConsecutiveThrottles: > 0 })
             {
@@ -534,7 +536,7 @@ public class ManufacturingAgentQueueTrigger
                 return new AgentInvocationResult(ManufacturingActivityEvidence.CleanText(summary.GetString()!),
                     DeserializeStringArray(inner, "toolsUsed"), null,
                     DeserializeStringArray(inner, "actionsExecuted"), DeserializeRecommendedActions(inner),
-                    evidence.Evidence, evidence.Metrics);
+                    evidence.Evidence, evidence.Metrics, ManufacturingAttentionItem.Parse(inner));
             }
         }
         catch (InvalidOperationException ex)
@@ -599,7 +601,15 @@ public class ManufacturingAgentQueueTrigger
             var type      = item.TryGetProperty("type",      out var t)  ? t.GetString()  ?? "manufacturing" : "manufacturing";
             var productId = item.TryGetProperty("productId", out var pid) ? pid.GetInt32() : 0;
             var qty       = item.TryGetProperty("qty",       out var q)   ? q.GetInt32()  : 0;
-            var vendorId  = item.TryGetProperty("vendorId",  out var vid) ? vid.GetString() : null;
+            // Models emit vendor IDs as either JSON strings or numbers.
+            var vendorId  = item.TryGetProperty("vendorId",  out var vid)
+                ? vid.ValueKind switch
+                {
+                    JsonValueKind.String => vid.GetString(),
+                    JsonValueKind.Number => vid.GetRawText(),
+                    _ => null,
+                }
+                : null;
             var rationale = item.TryGetProperty("rationale", out var r)   ? r.GetString()  : null;
             if (productId > 0 && qty > 0)
                 results.Add(new RecommendedAction(type, productId, qty, vendorId, rationale));
@@ -617,54 +627,31 @@ public class ManufacturingAgentQueueTrigger
         int salesOrderId,
         string runId)
     {
+        // Write proposals in-process: the HTTP route is OAuth-protected (manufacturing.write)
+        // and this queue trigger has no user token, so a self-call is always rejected.
         var proposalIds = new List<string>();
-        var client = _httpClientFactory.CreateClient();
-        client.Timeout = TimeSpan.FromSeconds(30);
-
         foreach (var rec in recommendations)
         {
-                // Extract only digit characters — strips any non-numeric prefix/suffix the model
-                // may have hallucinated (e.g. "V789" → "789", "vendor_3" → "3")
-                var vendorId = rec.VendorId;
-                if (!string.IsNullOrEmpty(vendorId))
-                    vendorId = new string(vendorId.Where(char.IsDigit).ToArray());
-
-                try
-                {
-                    var body = JsonSerializer.Serialize(new
-                    {
-                        type       = rec.Type,
-                        productId  = rec.ProductId,
-                        qty        = rec.Qty,
-                        vendorId,
-                    runId
-                }, JsonOpts);
-
-                var url = $"{_functionsBaseUrl}/api/manufacturing/proposals";
-                var response = await client.PostAsync(url,
-                    new StringContent(body, System.Text.Encoding.UTF8, "application/json"));
-
-                if (response.IsSuccessStatusCode)
-                {
-                    var json = await response.Content.ReadAsStringAsync();
-                    using var doc = JsonDocument.Parse(json);
-                    var proposalId = doc.RootElement.TryGetProperty("proposalId", out var pid)
-                        ? pid.GetString() : null;
-                    if (!string.IsNullOrEmpty(proposalId))
-                    {
-                        proposalIds.Add(proposalId);
-                        _logger.LogInformation(
-                            "[AgentQueue] Created {Type} proposal {ProposalId} for product {ProductId}",
-                            rec.Type, proposalId, rec.ProductId);
-                    }
-                }
-                else
-                {
-                    BackgroundWorkTelemetry.Outcome("partial");
-                    _logger.LogWarning(
-                        "[AgentQueue] Proposal creation failed for product {ProductId}: {Status}",
-                        rec.ProductId, (int)response.StatusCode);
-                }
+            // Keep only digits — strips prefixes the model may add (e.g. "V789" → "789").
+            var vendorId = string.IsNullOrEmpty(rec.VendorId)
+                ? null : new string(rec.VendorId.Where(char.IsDigit).ToArray());
+            if (rec.Type is not ("manufacturing" or "supply") ||
+                (rec.Type == "supply" && string.IsNullOrEmpty(vendorId)))
+            {
+                BackgroundWorkTelemetry.Outcome("partial");
+                _logger.LogWarning("[AgentQueue] Skipped invalid {Type} recommendation for product {ProductId}",
+                    rec.Type, rec.ProductId);
+                continue;
+            }
+            try
+            {
+                var proposalId = await _proposalService.CreateProposalAsync(
+                    rec.Type, rec.ProductId, rec.Qty, vendorId,
+                    ManufacturingActivityEvidence.CleanText(rec.Rationale ?? string.Empty),
+                    salesOrderId, runId);
+                proposalIds.Add(proposalId);
+                _logger.LogInformation("[AgentQueue] Created {Type} proposal {ProposalId} for product {ProductId}",
+                    rec.Type, proposalId, rec.ProductId);
             }
             catch (Exception ex)
             {
@@ -854,4 +841,5 @@ internal record AgentInvocationResult(
     List<string>? ActionsExecuted,
     List<RecommendedAction>? RecommendedActions = null,
     string? ToolEvidenceJson = null,
-    string? MetricsJson = null);
+    string? MetricsJson = null,
+    List<ManufacturingAttentionItem>? HumanAttention = null);
