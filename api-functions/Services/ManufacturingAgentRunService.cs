@@ -84,6 +84,7 @@ public class ManufacturingAgentRunService
         {
             e.Status    = "running";
             e.StartedAt = DateTimeOffset.UtcNow;
+            e.WaitingForModelCapacity = false;
         });
 
     /// <summary>Appends a new step to StepsJson with status=started.</summary>
@@ -135,6 +136,20 @@ public class ManufacturingAgentRunService
             e.RetryCount    = newRetryCount;
             e.RetryAfterUtc = retryAfter;
             e.LastError     = error.Length > 500 ? error[..500] : error;
+            e.WaitingForModelCapacity = false;
+        });
+
+    /// <summary>
+    /// Marks a run as waiting for the shared model-capacity backoff. Leaves RetryCount
+    /// unchanged: throttling is not a failure of this run.
+    /// </summary>
+    public async Task WaitForModelCapacityAsync(string runId, DateTimeOffset retryAfter, string reason)
+        => await PatchRunAsync(runId, e =>
+        {
+            e.Status        = "retrying";
+            e.RetryAfterUtc = retryAfter;
+            e.LastError     = reason;
+            e.WaitingForModelCapacity = true;
         });
 
     /// <summary>Transitions a run to failed (max retries exceeded).</summary>

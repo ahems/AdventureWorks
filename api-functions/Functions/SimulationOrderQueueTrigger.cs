@@ -153,12 +153,30 @@ public class SimulationOrderQueueTrigger
 
         try
         {
+            var state = await _simulator.GetStateAsync();
+            var delay = await _simulator.Backoff.AcquireAsync(state.OrdersPerMinute);
+            if (delay > TimeSpan.Zero)
+            {
+                var queue = await _simulator.GetQueueClientAsync();
+                // Re-enqueue before acknowledging: intentional deferrals must not exhaust poison retries.
+                await queue.SendObservedMessageAsync(queueMessage.ToString(),
+                    visibilityTimeout: delay + TimeSpan.FromSeconds(Random.Shared.Next(1, 6)),
+                    timeToLive: TimeSpan.FromHours(24));
+                attempt.SetOutcome("skipped");
+                _logger.LogInformation("[simulation-order-queue] Deferred for model backoff ({Seconds}s)", delay.TotalSeconds);
+                return;
+            }
+
             var result = await _agentService.GenerateOrderAsync(
                 personaType,
                 customPersona: null,
                 seedCustomerId: seedCustomerId,
                 orderMode: orderMode,
-                storeId: msg.StoreId);
+                storeId: msg.StoreId,
+                retryThrottledResponses: false);
+
+            if (result.FailureCode == OrderPlanFailureCodes.ModelCapacity)
+                await _simulator.RecordModelThrottleAsync(result.RetryAfterSeconds);
 
             if (result.Success)
             {

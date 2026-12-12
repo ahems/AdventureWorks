@@ -76,7 +76,8 @@ public class OrderGenerationAgentService
         string? previousResponseId = null,
         string? orderMode = null,
         int? storeId = null,
-        string? conversationOwner = null)
+        string? conversationOwner = null,
+        bool retryThrottledResponses = true)
     {
         var result = new OrderGenerationResult();
         var startTime = DateTimeOffset.UtcNow;
@@ -207,7 +208,8 @@ public class OrderGenerationAgentService
                 ],
                 requireOrderGenerationTools: true,
                 // Planning tools are read-only or pure generators, so a throttled round is safe to resend.
-                retryTransientResponses: true);
+                retryTransientResponses: true,
+                retryThrottledResponses: retryThrottledResponses);
             rawResponse = agentResponse.ResponseText ?? string.Empty;
 
             if (agentResponse.ToolsUsed?.Count > 0)

@@ -696,12 +696,12 @@ const RunEntry: React.FC<{ run: AgentRun }> = ({ run }) => {
           {run.status === "retrying" && (
             <p className="text-xs text-amber-600 mt-1 flex items-center gap-1">
               <Timer className="h-3 w-3 shrink-0" />
-              Retrying in{" "}
+              {run.waitingForModelCapacity ? "Waiting for model capacity — resuming in" : "Retrying in"}{" "}
               {run.retryAfterUtc
                 ? `${Math.max(0, Math.round((new Date(run.retryAfterUtc).getTime() - Date.now()) / 1000))}s`
-                : "…"}{" "}
-              (attempt {run.retryCount}/8)
-              {run.lastError && ` — ${run.lastError.substring(0, 80)}`}
+                : "…"}
+              {!run.waitingForModelCapacity && ` (attempt ${run.retryCount}/8)`}
+              {!run.waitingForModelCapacity && run.lastError && ` — ${run.lastError.substring(0, 80)}`}
             </p>
           )}
 

@@ -195,7 +195,10 @@ public class AgentHttpClientSecurityTests
         var factory = new TestFactory(handler);
         var error = await Record.ExceptionAsync(() => SendHosted(factory, new TestCredential(), project, endpoint, "{}"));
         Assert.NotNull(error);
-        Assert.Equal("ManufacturingAgentThrottledException", error.GetType().Name);
+        Assert.Equal(status == HttpStatusCode.TooManyRequests
+                ? "ManufacturingAgentRateLimitedException"
+                : "ManufacturingAgentThrottledException",
+            error.GetType().Name);
         Assert.Contains($"HTTP {(int)status}", error.Message);
         Assert.DoesNotContain("private-error-sentinel", error.Message);
         Assert.False(content.ReadAttempted);

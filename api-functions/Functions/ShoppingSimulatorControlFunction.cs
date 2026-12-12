@@ -52,6 +52,9 @@ public class ShoppingSimulatorControlFunction
         {
             state.IsRunning,
             state.OrdersPerMinute,
+            state.EffectiveOrdersPerMinute,
+            state.ThrottlePauseUntil,
+            state.LastThrottledAt,
             state.ExistingCustomerPercentage,
             state.DurationHours,
             state.StopScheduledAt,
@@ -111,6 +114,10 @@ public class ShoppingSimulatorControlFunction
         state.StoreOrderPercentage       = storeOrderPct;
         state.StartedAt                  = DateTimeOffset.UtcNow;
         state.StopScheduledAt            = state.StartedAt.Value.AddHours(durationHours);
+        await _simulator.Backoff.ResetAsync();
+        state.EffectiveOrdersPerMinute = ordersPerMinute;
+        state.ThrottlePauseUntil = null;
+        state.LastThrottledAt = null;
         await _simulator.SaveStateAsync(state);
 
         _logger.LogInformation("[ShoppingSimulator] Started — {Rate} orders/min, {Pct}% existing customers, auto-stop in {Duration}h",
@@ -134,6 +141,9 @@ public class ShoppingSimulatorControlFunction
         {
             state.IsRunning,
             state.OrdersPerMinute,
+            state.EffectiveOrdersPerMinute,
+            state.ThrottlePauseUntil,
+            state.LastThrottledAt,
             state.ExistingCustomerPercentage,
             state.DurationHours,
             state.StopScheduledAt,
@@ -188,6 +198,9 @@ public class ShoppingSimulatorControlFunction
         {
             state.IsRunning,
             state.OrdersPerMinute,
+            state.EffectiveOrdersPerMinute,
+            state.ThrottlePauseUntil,
+            state.LastThrottledAt,
             state.ExistingCustomerPercentage,
             state.DurationHours,
             state.StopScheduledAt,
@@ -266,6 +279,9 @@ public class ShoppingSimulatorControlFunction
         {
             state.IsRunning,
             state.OrdersPerMinute,
+            state.EffectiveOrdersPerMinute,
+            state.ThrottlePauseUntil,
+            state.LastThrottledAt,
             state.ExistingCustomerPercentage,
             state.DurationHours,
             state.StopScheduledAt,

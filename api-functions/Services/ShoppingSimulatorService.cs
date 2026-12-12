@@ -46,6 +46,7 @@ public class ShoppingSimulatorService
     private readonly string _connectionString;
     private readonly ILogger<ShoppingSimulatorService> _logger;
     private readonly WebPubSubService _publisher;
+    public ShoppingSimulatorBackoff Backoff { get; }
 
     public ShoppingSimulatorService(
         string connectionString,
@@ -61,6 +62,8 @@ public class ShoppingSimulatorService
         var credential = new Azure.Identity.DefaultAzureCredential();
 
         _tableClient = new NotifyingTableClient(new Uri(tableServiceUri), TABLE_NAME, credential, publisher, "shopping-simulator");
+        Backoff = new ShoppingSimulatorBackoff(
+            new TableClient(new Uri(tableServiceUri), TABLE_NAME, credential), TimeProvider.System);
 
         var queueService = new QueueServiceClient(
             new Uri(queueServiceUri),
@@ -77,15 +80,31 @@ public class ShoppingSimulatorService
     /// </summary>
     public async Task<ShoppingSimulatorState> GetStateAsync()
     {
+        ShoppingSimulatorState state;
         try
         {
             var response = await _tableClient.GetEntityAsync<ShoppingSimulatorState>(PARTITION_KEY, ROW_KEY);
-            return response.Value;
+            state = response.Value;
         }
         catch (RequestFailedException ex) when (ex.Status == 404)
         {
-            return new ShoppingSimulatorState();
+            state = new ShoppingSimulatorState();
         }
+        var backoff = await Backoff.GetAsync();
+        state.EffectiveOrdersPerMinute = Math.Min(state.OrdersPerMinute, backoff.RateLimit);
+        state.ThrottlePauseUntil = backoff.PauseUntil;
+        state.LastThrottledAt = backoff.LastThrottledAt;
+        return state;
+    }
+
+    public async Task RecordModelThrottleAsync(int? retryAfterSeconds)
+    {
+        var state = await GetStateAsync();
+        var backoff = await Backoff.RecordThrottleAsync(state.OrdersPerMinute, retryAfterSeconds);
+        _logger.LogWarning(
+            "[ShoppingSimulator] Model throttled; reduced to {Rate} orders/min, paused until {PauseUntil}",
+            backoff.RateLimit, backoff.PauseUntil);
+        await _publisher.SendToGroupAsync("shopping-simulator", new { @event = "model-backoff" });
     }
 
     /// <summary>Persists simulator state to Table Storage (upsert / replace).</summary>
@@ -159,6 +178,7 @@ public class ShoppingSimulatorService
         state.NewCustomerQueued = 0;
         state.ExistingCustomerQueued = 0;
         state.StartedAt = null;
+        await Backoff.ResetAsync();
         await SaveStateAsync(state);
         await ClearQueueAsync();
     }

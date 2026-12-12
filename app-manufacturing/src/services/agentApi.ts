@@ -58,6 +58,7 @@ export interface AgentRun {
   retryCount: number;
   retryAfterUtc?: string | null;
   lastError?: string | null;
+  waitingForModelCapacity?: boolean;
 }
 
 export interface AgentQueueStatus {

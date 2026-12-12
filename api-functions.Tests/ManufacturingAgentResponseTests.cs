@@ -138,6 +138,42 @@ public class ManufacturingAgentResponseTests
         Assert.Throws<TargetInvocationException>(() => Parse(body));
     }
 
+    [Theory]
+    [InlineData("""{"code":"server_error","message":"rate_limit_exceeded retry_after=42"}""", 42)]
+    [InlineData("""{"code":"server_error","message":"rate_limit_exceeded"}""", null)]
+    [InlineData("""{"code":"rate_limit_exceeded","message":"anything"}""", null)]
+    public void Model_capacity_signal_uses_shared_backoff(string error, int? retryAfter)
+    {
+        var exception = Assert.Throws<TargetInvocationException>(() =>
+            Parse($$"""{"status":"failed","error":{{error}},"output":[]}"""));
+        Assert.Equal("ManufacturingAgentRateLimitedException", exception.InnerException!.GetType().Name);
+        Assert.Equal(retryAfter, Property<int?>(exception.InnerException, "RetryAfterSeconds"));
+    }
+
+    [Theory]
+    [InlineData("rate_limit_exceeded: 429 from https://example.test")]
+    [InlineData("Rate limit reached")]
+    public void Other_server_errors_are_not_treated_as_model_capacity(string message)
+    {
+        var body = JsonSerializer.Serialize(new { status = "failed", error = new { code = "server_error", message }, output = Array.Empty<object>() });
+        var exception = Assert.Throws<TargetInvocationException>(() => Parse(body));
+        Assert.Equal("ManufacturingAgentThrottledException", exception.InnerException!.GetType().Name);
+    }
+
+    [Theory]
+    [InlineData(1, null, 60)]
+    [InlineData(3, null, 240)]
+    [InlineData(20, null, 900)]
+    [InlineData(1, 300, 300)]
+    [InlineData(1, 99999, 3600)]
+    public void Shared_pause_escalates_and_honours_retry_after(int throttles, int? retryAfter, int expectedSeconds)
+    {
+        var pause = (TimeSpan)typeof(api_functions.Services.ManufacturingAgentBackoff)
+            .GetMethod("PauseFor", BindingFlags.Static | BindingFlags.NonPublic)!
+            .Invoke(null, [throttles, retryAfter])!;
+        Assert.Equal(TimeSpan.FromSeconds(expectedSeconds), pause);
+    }
+
     private static object Message(string text) => new
     {
         type = "message",

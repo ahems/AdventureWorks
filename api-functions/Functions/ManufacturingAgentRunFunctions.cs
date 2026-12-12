@@ -66,6 +66,7 @@ public class ManufacturingAgentRunFunctions
             r.RetryCount,
             r.RetryAfterUtc,
             r.LastError,
+            r.WaitingForModelCapacity,
         }));
         return response;
     }

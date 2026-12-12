@@ -56,6 +56,9 @@ public class ManufacturingAgentRunEntity : ITableEntity
     public DateTimeOffset? RetryAfterUtc { get; set; }
     public string? LastError { get; set; }
 
+    /// <summary>True while the run is deferred by the shared model-capacity backoff.</summary>
+    public bool WaitingForModelCapacity { get; set; }
+
     // ── Helpers ───────────────────────────────────────────────────────────────
 
     public static string NewRowKey(string runId) =>
@@ -68,7 +71,8 @@ public record ManufacturingAgentQueueMessage(
     int CustomerId,
     string RunId,
     int RetryCount = 0,
-    api_functions.Services.QueueTelemetryContext? Telemetry = null);
+    api_functions.Services.QueueTelemetryContext? Telemetry = null,
+    int ThrottleCount = 0);
 
 /// <summary>Step update payload posted by the hosted agent to the step-callback endpoint.</summary>
 public record ManufacturingAgentStepUpdate(

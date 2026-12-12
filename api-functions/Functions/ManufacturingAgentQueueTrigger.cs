@@ -1,3 +1,4 @@
+using Azure;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
@@ -29,6 +30,12 @@ namespace api_functions.Functions;
 ///   retrying → …        : next attempt after backoff window expires
 ///   retrying → failed   : after 8 attempts, written to poison queue
 ///
+/// Model capacity (rate limiting / exhausted tokens) is handled separately from failures:
+/// the hosted agent reports <c>rate_limit_exceeded</c>, the first throttled run opens a shared
+/// pause (<see cref="ManufacturingAgentBackoff"/>, honouring Retry-After) and every queued run
+/// waits for it without consuming its failure retries. Throttles have their own
+/// <see cref="MaxThrottleAttempts"/> budget so a permanently exhausted quota still terminates.
+///
 /// Backoff schedule (base 10s × 2^retry):
 ///   Attempt 1: immediate  (RetryCount=0)
 ///   Attempt 2: 10 s delay (RetryCount=1)
@@ -43,6 +50,7 @@ public class ManufacturingAgentQueueTrigger
 {
     internal const string QueueName  = ManufacturingAgentRunService.QueueName;
     private  const int    MaxRetries = 8;
+    internal const int    MaxThrottleAttempts = 12;
 
     private static readonly JsonSerializerOptions JsonOpts =
         new() { PropertyNameCaseInsensitive = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
@@ -158,6 +166,26 @@ public class ManufacturingAgentQueueTrigger
             ? null
             : $"{_functionsBaseUrl}/api/manufacturing/agent-runs/{msg.RunId}/step";
 
+        // Shared model-capacity pause: do not spend tokens (or this run's retries) while throttled.
+        var backoff = _configService.GetModelBackoff();
+        ManufacturingAgentBackoffState? backoffState = null;
+        try
+        {
+            backoffState = await backoff.GetAsync();
+            var paused = ManufacturingAgentBackoff.Remaining(backoffState, DateTimeOffset.UtcNow);
+            if (paused > TimeSpan.Zero)
+            {
+                await DeferForModelCapacityAsync(msg, paused);
+                attempt.SetOutcome("retrying");
+                return;
+            }
+        }
+        catch (RequestFailedException ex)
+        {
+            // Admission is advisory; a storage hiccup must not stall the queue.
+            _logger.LogWarning("[AgentQueue] Model backoff state unavailable (HTTP {Status}); proceeding.", ex.Status);
+        }
+
         var captureLease = await ClaimManufacturingCaptureAsync(_telemetry is null ? null : _capture, msg,
             (runId, cancellationToken) => _runService.GetRunAsync(runId, cancellationToken));
         attempt.Tag("aw.capture.status", captureLease is null ? "off" : "admitted");
@@ -211,7 +239,16 @@ public class ManufacturingAgentQueueTrigger
                 salesOrderId = msg.SalesOrderId,
                 status = "completed"
             });
+            if (backoffState is { ConsecutiveThrottles: > 0 })
+            {
+                try { await backoff.RecordSuccessAsync(); }
+                catch (RequestFailedException) { /* escalation resets on the next success */ }
+            }
             attempt.Complete();
+        }
+        catch (ManufacturingAgentRateLimitedException ex)
+        {
+            await HandleRateLimitAsync(msg, backoff, ex.RetryAfterSeconds);
         }
         catch (ManufacturingAgentThrottledException ex)
         {
@@ -346,8 +383,12 @@ public class ManufacturingAgentQueueTrigger
 
         using (response)
         {
-            if (response.StatusCode == HttpStatusCode.TooManyRequests ||
-                response.StatusCode == HttpStatusCode.ServiceUnavailable)
+            if (response.StatusCode == HttpStatusCode.TooManyRequests)
+                throw new ManufacturingAgentRateLimitedException(
+                    ManufacturingAgentRateLimitedException.ClampRetryAfter(response.Headers.RetryAfter?.Delta?.TotalSeconds),
+                    "Hosted agent HTTP 429 (rate limited).");
+
+            if (response.StatusCode == HttpStatusCode.ServiceUnavailable)
             {
                 var retryAfterHeader = response.Headers.RetryAfter?.Delta?.TotalSeconds;
                 throw new ManufacturingAgentThrottledException(
@@ -494,6 +535,15 @@ public class ManufacturingAgentQueueTrigger
             var code = error.ValueKind == JsonValueKind.Object &&
                 error.TryGetProperty("code", out var errorCode) && errorCode.ValueKind == JsonValueKind.String
                     ? errorCode.GetString() : "unspecified";
+            // The hosting adapter reports every agent exception as server_error; the hosted agent
+            // marks model throttling with a fixed, content-free message (ModelCapacity.cs).
+            var rateLimitMessage = error.ValueKind == JsonValueKind.Object &&
+                error.TryGetProperty("message", out var message) && message.ValueKind == JsonValueKind.String
+                    ? RateLimitMessage.Match(message.GetString()!) : System.Text.RegularExpressions.Match.Empty;
+            if (code == "rate_limit_exceeded" || (code == "server_error" && rateLimitMessage.Success))
+                throw new ManufacturingAgentRateLimitedException(
+                    rateLimitMessage.Groups[1].Success ? int.Parse(rateLimitMessage.Groups[1].Value,
+                        System.Globalization.CultureInfo.InvariantCulture) : null);
             if (code is not ("server_error" or "unauthorized" or "invalid_scope" or "tool_failure" or
                 "rate_limit_exceeded" or "invalid_request_error" or "authentication_error" or "permission_denied"))
                 code = "unrecognized";
@@ -647,6 +697,85 @@ public class ManufacturingAgentQueueTrigger
 
     // ── Exponential backoff re-enqueue ────────────────────────────────────────
 
+    private static readonly System.Text.RegularExpressions.Regex RateLimitMessage = new(
+        @"^rate_limit_exceeded(?: retry_after=(\d{1,5}))?$",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    private const string ModelCapacityReason = "Waiting for model capacity (rate limited; shared backoff).";
+
+    /// <summary>Spreads deferred runs over the first minute after a pause so they do not stampede.</summary>
+    private static TimeSpan WithJitter(TimeSpan delay) =>
+        delay + TimeSpan.FromSeconds(Random.Shared.Next(1, (int)Math.Clamp(delay.TotalSeconds, 2, 60)));
+
+    private async Task DeferForModelCapacityAsync(ManufacturingAgentQueueMessage msg, TimeSpan paused)
+    {
+        var delay = WithJitter(paused);
+        _logger.LogInformation(
+            "[AgentQueue] RunId={RunId} deferred {Delay}s for shared model-capacity backoff.",
+            msg.RunId, (int)delay.TotalSeconds);
+        await _runService.WaitForModelCapacityAsync(msg.RunId, DateTimeOffset.UtcNow.Add(delay), ModelCapacityReason);
+        // Unchanged counters: waiting for capacity is not an attempt of this run.
+        await EnqueueAsync(msg, delay);
+    }
+
+    private async Task HandleRateLimitAsync(
+        ManufacturingAgentQueueMessage msg,
+        ManufacturingAgentBackoff backoff,
+        int? retryAfterSeconds)
+    {
+        var throttleCount = msg.ThrottleCount + 1;
+        if (throttleCount > MaxThrottleAttempts)
+        {
+            await FailRunAsync(msg, $"Model capacity unavailable after {MaxThrottleAttempts} rate-limited attempts.");
+            return;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        TimeSpan paused;
+        try
+        {
+            var state = await backoff.RecordThrottleAsync(retryAfterSeconds);
+            paused = ManufacturingAgentBackoff.Remaining(state, now);
+        }
+        catch (Exception ex) when (ex is RequestFailedException or InvalidOperationException)
+        {
+            // Fall back to a per-run pause when the shared row cannot be written.
+            paused = ManufacturingAgentBackoff.PauseFor(throttleCount, retryAfterSeconds);
+        }
+        if (paused <= TimeSpan.Zero)
+            paused = ManufacturingAgentBackoff.MinPause;
+
+        var delay = WithJitter(paused);
+        _logger.LogWarning(
+            "[AgentQueue] RunId={RunId} model rate limited (throttle {Attempt}/{Max}, RetryAfter={RetryAfter}s). " +
+            "Shared backoff; re-enqueuing in {Delay}s.",
+            msg.RunId, throttleCount, MaxThrottleAttempts, retryAfterSeconds, (int)delay.TotalSeconds);
+
+        await _runService.WaitForModelCapacityAsync(msg.RunId, now.Add(delay), ModelCapacityReason);
+        await EnqueueAsync(msg with { ThrottleCount = throttleCount }, delay);
+        BackgroundWorkTelemetry.Outcome("retrying");
+    }
+
+    private async Task FailRunAsync(ManufacturingAgentQueueMessage msg, string error)
+    {
+        BackgroundWorkTelemetry.Outcome("failed");
+        _logger.LogError("[AgentQueue] RunId={RunId} failed: {Error}", msg.RunId, error);
+        await _runService.FailRunAsync(msg.RunId, error);
+        // Runtime retries still apply; poison transfer is not confirmed here.
+        throw new InvalidOperationException($"Max retries exceeded for RunId={msg.RunId}");
+    }
+
+    private async Task EnqueueAsync(ManufacturingAgentQueueMessage msg, TimeSpan visibilityTimeout)
+    {
+        var json = JsonSerializer.Serialize(msg, JsonOpts);
+        var queueSvcClient = new QueueServiceClient(new Uri(_queueServiceUri), new DefaultAzureCredential(),
+            new QueueClientOptions { MessageEncoding = QueueMessageEncoding.Base64 });
+        await queueSvcClient.GetQueueClient(QueueName).SendObservedMessageAsync(
+            BinaryData.FromString(json),
+            visibilityTimeout: visibilityTimeout);
+        // Return normally so the current message is deleted by the runtime (not re-queued by Azure)
+    }
+
     private async Task HandleThrottleAsync(
         ManufacturingAgentQueueMessage msg,
         string errorMessage)
@@ -655,14 +784,8 @@ public class ManufacturingAgentQueueTrigger
 
         if (retryCount > MaxRetries)
         {
-            BackgroundWorkTelemetry.Outcome("failed");
-            _logger.LogError(
-                "[AgentQueue] RunId={RunId} exceeded {Max} retries — marking as failed.",
-                msg.RunId, MaxRetries);
-            await _runService.FailRunAsync(msg.RunId,
-                $"Max retries ({MaxRetries}) exceeded. Last error: {errorMessage}");
-            // Runtime retries still apply; poison transfer is not confirmed here.
-            throw new InvalidOperationException($"Max retries exceeded for RunId={msg.RunId}");
+            await FailRunAsync(msg, $"Max retries ({MaxRetries}) exceeded. Last error: {errorMessage}");
+            return;
         }
 
         // Exponential backoff: 10s × 2^retryCount
@@ -678,23 +801,24 @@ public class ManufacturingAgentQueueTrigger
         await _runService.RetryRunAsync(msg.RunId, retryCount, retryAfter, errorMessage);
 
         // Enqueue new message with backoff visibility timeout and incremented retry count
-        var newMsg       = msg with { RetryCount = retryCount };
-        var newMsgJson   = JsonSerializer.Serialize(newMsg, JsonOpts);
-        var queueSvcClient = new QueueServiceClient(new Uri(_queueServiceUri), new DefaultAzureCredential(),
-            new QueueClientOptions { MessageEncoding = QueueMessageEncoding.Base64 });
-        var queueClient    = queueSvcClient.GetQueueClient(QueueName);
-        await queueClient.SendObservedMessageAsync(
-            BinaryData.FromString(newMsgJson),
-            visibilityTimeout: backoffDelay);
+        await EnqueueAsync(msg with { RetryCount = retryCount }, backoffDelay);
         BackgroundWorkTelemetry.Outcome("retrying");
-
-        // Return normally so the current message is deleted by the runtime (not re-queued by Azure)
     }
 }
 
 // ── Supporting types ──────────────────────────────────────────────────────────
 
 internal class ManufacturingAgentThrottledException(string message) : Exception(message);
+
+/// <summary>Model rate limiting / exhausted token budget; handled by the shared backoff.</summary>
+internal sealed class ManufacturingAgentRateLimitedException(int? retryAfterSeconds, string message = "Model rate limited.")
+    : ManufacturingAgentThrottledException(message)
+{
+    public int? RetryAfterSeconds { get; } = retryAfterSeconds;
+
+    internal static int? ClampRetryAfter(double? seconds) =>
+        seconds is > 0 ? (int)Math.Ceiling(Math.Min(seconds.Value, 3600)) : null;
+}
 
 internal record RecommendedAction(
     string Type,        // "manufacturing" | "supply"

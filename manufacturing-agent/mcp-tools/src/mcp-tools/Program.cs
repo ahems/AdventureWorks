@@ -70,6 +70,13 @@ const string instructions = """
     3. For products where stock may fall below safe levels, call get_production_feasibility.
     4. For products where manufacturing is not feasible, call get_supply_chain_vendors
        and get_supply_quote to find the best supply option.
+       get_production_feasibility can return "ProductID ... not found or is not a
+       manufactured finished good." If get_order_details or get_product_details
+       confirms the product exists, this means it cannot be manufactured here:
+       continue with the supply-chain tools, not an error response.
+       Out-of-stock, insufficient components, no vendors and unavailable supply
+       are also valid business findings. Report those constraints without inventing
+       an action; they are not tool execution failures.
     5. In FullyAutonomous mode, call begin_manufacturing_run or place_supply_order for
        each product that needs action. In all other modes skip this step.
     6. Return the JSON response.
@@ -164,7 +171,15 @@ AIAgent agent = new AIProjectClient(projectEndpoint, credential)
             };
         runOptions.ChatOptions = runOptions.ChatOptions?.Clone() ?? new ChatOptions();
         runOptions.ChatOptions.Tools = [CreateMcpTool(authorization, mode)];
-        await next(messages, session, runOptions, cancellationToken);
+        try
+        {
+            await next(messages, session, runOptions, cancellationToken);
+        }
+        catch (Exception ex) when (ModelCapacityException.From(ex) is { } capacity && capacity != ex)
+        {
+            // Report exhausted model capacity with a stable code-like message; never echo upstream content.
+            throw capacity;
+        }
     })
     .Build();
 

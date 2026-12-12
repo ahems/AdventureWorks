@@ -208,6 +208,7 @@ public class FoundryAgentClient
     /// <param name="requireCustomerGenerationTools">Enforce the customer generator's configured MCP tools and service scope.</param>
     /// <param name="requireOrderGenerationTools">Enforce the order generator's configured MCP tools and service scopes.</param>
     /// <param name="captureLease">Optional server-admitted lease; never populated from browser trace headers.</param>
+    /// <param name="retryThrottledResponses">Disable when the caller uses shared queue backoff for 429 responses.</param>
     public async Task<FoundryAgentResponse> InvokeAsync(
         string agentId,
         string userMessage,
@@ -229,7 +230,8 @@ public class FoundryAgentClient
         bool requireAdminChatTools = false,
         bool requireCustomerGenerationTools = false,
         bool requireOrderGenerationTools = false,
-        CaptureLease? captureLease = null)
+        CaptureLease? captureLease = null,
+        bool retryThrottledResponses = true)
     {
         using var invocation = GenAiTelemetry.Start("invoke_agent");
         var accountedResponses = new HashSet<string>(StringComparer.Ordinal);
@@ -530,7 +532,8 @@ public class FoundryAgentClient
                     break;
 
                 if (retryTransientResponses && retry < maxToolRetries &&
-                    (int)httpResponse.StatusCode is 429 or 502 or 503 or 504)
+                    ((int)httpResponse.StatusCode is 502 or 503 or 504 ||
+                     (retryThrottledResponses && (int)httpResponse.StatusCode == 429)))
                 {
                     var delay = httpResponse.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(3 * (retry + 1));
                     delay = TimeSpan.FromSeconds(Math.Clamp(delay.TotalSeconds, 1, 15));

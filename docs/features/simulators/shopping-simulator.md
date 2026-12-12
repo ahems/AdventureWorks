@@ -53,7 +53,7 @@ flowchart LR
     C --> E["Web PubSub: shopping-simulator"]
 ```
 
-1. The timer runs every minute. If the simulator is running and has not passed its end time, it queues `OrdersPerMinute` messages; otherwise it stops the simulator.
+1. The timer runs every minute. If the simulator is running and has not passed its end time, it queues the effective orders per minute; otherwise it stops the simulator. Model backoff can lower this rate or temporarily pause injection.
 2. Each message has an **order mode**:
 
    | Mode | Customer |
@@ -67,7 +67,9 @@ flowchart LR
 3. The queue trigger asks the order-generation agent for a structured order plan, validates it and places the order. Every attempt is saved as a result. Only the plan's product ids and quantities are used: duplicate products are merged, quantities are clamped to 1–10 and to Finished Goods stock, and products without a positive list price are skipped. Any AI-suggested price or offer is ignored.
    - **Consumer orders** go through the same server-side checkout as the storefront (`CheckoutService`): list price plus the best active `Customer` offer, tax from the ship-to address, freight from the cheapest ship method and the ship-to currency rate, written in one transaction. As with storefront checkout, stock is not decremented when the order is created.
    - **Store orders** use the same catalogue price query and line-pricing rules with the best active `Reseller` offer (see [B2B store orders](../commerce/order-lifecycle.md#b2b-store-orders-and-ai-orders)).
-4. Queue processing scales out on Flex Consumption. At 60 orders per minute the queue fills faster than AI processing drains it.
+4. Queue processing scales out on Flex Consumption. On a Foundry 429, the simulator immediately halves its effective rate (minimum 1 order/minute) and pauses new injection and new queue-processing starts for at least 60 seconds, or the reported retry delay if longer. Concurrent throttles during that cooldown count as one pressure episode. Throttles after cooldown halve the rate again.
+5. After throttling, a shared Table Storage admission gate paces queued order starts at the reduced rate across all instances, including while draining after Stop. Deferred messages are put back with delayed visibility rather than consuming poison retries or incrementing queued counters. Already-running requests can finish. Throttled attempts remain visible as `model_capacity` failures; they are not retried inline. Other transient model errors retain bounded retries.
+6. The reduced rate remains until the next Start or global simulator reset; it does not automatically ramp back up. The admin page shows the configured rate, effective rate and cooldown timestamp, updated through Web PubSub. `GET shopping-simulator/status` exposes `effectiveOrdersPerMinute`, `throttlePauseUntil` and `lastThrottledAt` without changing state.
 
 ### Configuration options
 
@@ -86,7 +88,7 @@ flowchart LR
 
 `GET shopping-simulator/results?limit=` (1–100, default 50) returns the latest results. A failed plan is saved with a failure code:
 
-`empty_response`, `invalid_json`, `missing_customer_mode`, `invalid_customer_mode`, `unexpected_customer_mode`, `missing_customer_identity`, `both_customer_modes_present`, `seed_customer_mismatch`, `existing_customer_not_found`, `invalid_new_customer_payload`, `invalid_store_customer_payload`, `no_planned_items`, `no_valid_ai_planned_items`, `duplicate_customer_email` (a generated new customer's email already belongs to another person), `checkout_rejected` (server-side checkout refused the order, for example a customer without a person record), `model_capacity` (the Foundry model deployment was still throttling after retries; the admin `GenerateOrderWithAI` route returns 503 with `Retry-After`), `unhandled_error`, and `processing-exception` for errors in the queue trigger.
+`empty_response`, `invalid_json`, `missing_customer_mode`, `invalid_customer_mode`, `unexpected_customer_mode`, `missing_customer_identity`, `both_customer_modes_present`, `seed_customer_mismatch`, `existing_customer_not_found`, `invalid_new_customer_payload`, `invalid_store_customer_payload`, `no_planned_items`, `no_valid_ai_planned_items`, `duplicate_customer_email` (a generated new customer's email already belongs to another person), `checkout_rejected` (server-side checkout refused the order, for example a customer without a person record), `model_capacity` (Foundry returned 429; simulator work uses shared backoff, while the separate admin `GenerateOrderWithAI` route retains bounded retries and returns 503 with `Retry-After` if exhausted), `unhandled_error`, and `processing-exception` for errors in the queue trigger.
 
 Unhandled queue exceptions are rethrown so the Functions runtime retries them and eventually moves them to the poison queue.
 
@@ -105,13 +107,13 @@ Unhandled queue exceptions are rethrown so the Functions runtime retries them an
 
 | Store | Contents |
 |---|---|
-| Table `shoppingSimulator` | Row `state` (configuration, counters, end time) and partition `results` |
+| Table `shoppingSimulator` | Rows `state` (configuration, counters, end time), `backoff` (shared rate cap, cooldown and next admission) and partition `results` |
 | Queue `simulation-order-queue` (+ poison) | Pending order requests |
 | SQL `Sales.*`, `Person.*` | Orders and any new customers |
 
 ## Events
 
-Group `shopping-simulator`: `simulator-started`, `simulator-stopped`, `queue-cleared` and `state-changed`. The Admin portal refreshes the simulator page and invalidates orders, customers, dashboard statistics and customer statistics. Placed orders also raise `orders` events through the order pipeline.
+Group `shopping-simulator`: `simulator-started`, `simulator-stopped`, `queue-cleared`, `model-backoff` and `state-changed`. The Admin portal refreshes the simulator page and invalidates orders, customers, dashboard statistics and customer statistics. Placed orders also raise `orders` events through the order pipeline.
 
 ## Security
 

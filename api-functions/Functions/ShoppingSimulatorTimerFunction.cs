@@ -15,8 +15,8 @@ namespace api_functions.Functions;
 /// according to the configured <c>ExistingCustomerPercentage</c>.
 ///
 /// At <c>OrdersPerMinute=60</c> the queue receives ~1 message per second, which is the
-/// maximum injection rate. The queue drains at AI processing speed — the backlog grows
-/// quickly at high rates, which is the intended stress-test behaviour.
+/// maximum configured injection rate. Model throttling pauses injection and reduces the
+/// effective rate for the rest of the run.
 /// </summary>
 public class ShoppingSimulatorTimerFunction
 {
@@ -67,9 +67,16 @@ public class ShoppingSimulatorTimerFunction
             return;
         }
 
+        if (state.ThrottlePauseUntil > DateTimeOffset.UtcNow)
+        {
+            _logger.LogInformation("[ShoppingSimulator] Skipping tick during model cooldown until {PauseUntil}",
+                state.ThrottlePauseUntil);
+            return;
+        }
+
         _logger.LogInformation(
             "[ShoppingSimulator] Tick — enqueuing {Count} orders (consumer={Consumer}, store={Store})",
-            state.OrdersPerMinute, state.IncludeConsumerOrders, state.IncludeStoreOrders);
+            state.EffectiveOrdersPerMinute, state.IncludeConsumerOrders, state.IncludeStoreOrders);
 
         // ── Pre-fetch caches as needed ──────────────────────────────────────
         var topSpenderIds = Array.Empty<int>();
@@ -95,7 +102,7 @@ public class ShoppingSimulatorTimerFunction
         int existingCount = 0;
         int storeCount    = 0;
 
-        for (int i = 0; i < state.OrdersPerMinute; i++)
+        for (int i = 0; i < state.EffectiveOrdersPerMinute; i++)
         {
             SimulationOrderMessage msg;
 
@@ -179,6 +186,7 @@ public class ShoppingSimulatorTimerFunction
             ["ExistingCustomer"]   = existingCount.ToString(),
             ["StoreOrders"]        = storeCount.ToString(),
             ["OrdersPerMinute"]    = state.OrdersPerMinute.ToString(),
+            ["EffectiveOrdersPerMinute"] = state.EffectiveOrdersPerMinute.ToString(),
         });
 
         _logger.LogInformation(

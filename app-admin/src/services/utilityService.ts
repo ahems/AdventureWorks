@@ -865,6 +865,9 @@ export const generateCustomerWithAI = async (
 export interface ShoppingSimulatorStatus {
   isRunning: boolean;
   ordersPerMinute: number;
+  effectiveOrdersPerMinute: number;
+  throttlePauseUntil: string | null;
+  lastThrottledAt: string | null;
   existingCustomerPercentage: number;
   durationHours: number;
   stopScheduledAt: string | null;

@@ -2063,6 +2063,31 @@ public class FoundryAgentClientTests
     }
 
     [Fact]
+    public async Task Simulator_order_generation_returns_first_throttle_for_shared_backoff()
+    {
+        using var handler = new FoundryHandler
+        {
+            DefinitionToolsJson = new JsonArray(MutationAgentTool("order")).ToJsonString(),
+            ResponseStatus = HttpStatusCode.TooManyRequests,
+            RetryAfter = TimeSpan.FromSeconds(90)
+        };
+        using var telemetry = new TelemetryConfiguration { DisableTelemetry = true };
+        var provider = new StubServiceTokenProvider(handler, "https://mcp.test/mcp");
+        var service = new OrderGenerationAgentService(NullLogger<OrderGenerationAgentService>.Instance,
+            MutationAgentConfiguration(), new TelemetryClient(telemetry),
+            new OrderGenerationService("unused", NullLogger<OrderGenerationService>.Instance),
+            new ReceiptService("unused"), new PdfReceiptGenerator(NullLogger<PdfReceiptGenerator>.Instance),
+            CreateClient(handler, telemetry, provider, "https://mcp.test/mcp"));
+
+        var result = await service.GenerateOrderAsync("newbie-male", null, retryThrottledResponses: false);
+
+        Assert.False(result.Success);
+        Assert.Equal(OrderPlanFailureCodes.ModelCapacity, result.FailureCode);
+        Assert.Equal(90, result.RetryAfterSeconds);
+        Assert.Single(handler.ResponseRequests);
+    }
+
+    [Fact]
     public async Task Order_generation_reports_model_throttling_as_retryable_503()
     {
         using var handler = new FoundryHandler

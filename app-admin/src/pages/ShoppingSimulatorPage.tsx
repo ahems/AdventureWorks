@@ -42,6 +42,9 @@ import {
 const DEFAULT_STATUS: ShoppingSimulatorStatus = {
   isRunning: false,
   ordersPerMinute: 1,
+  effectiveOrdersPerMinute: 1,
+  throttlePauseUntil: null,
+  lastThrottledAt: null,
   existingCustomerPercentage: 30,
   durationHours: 24,
   stopScheduledAt: null,
@@ -744,10 +747,19 @@ export default function ShoppingSimulatorPage() {
                   Last started: {formatTimestamp(status.startedAt)}
                   {status.isRunning && (
                     <span className="ml-2 text-doodle-accent font-semibold">
-                      · {status.ordersPerMinute} order
-                      {status.ordersPerMinute === 1 ? "" : "s"}/min
+                      · {status.effectiveOrdersPerMinute} order
+                      {status.effectiveOrdersPerMinute === 1 ? "" : "s"}/min
                     </span>
                   )}
+                </p>
+              )}
+              {status.lastThrottledAt && (
+                <p role="status" className="font-doodle text-sm text-doodle-accent">
+                  Model throttling detected. Automatic backoff:{" "}
+                  {status.effectiveOrdersPerMinute} orders/min (configured:{" "}
+                  {status.ordersPerMinute}). Cooldown until{" "}
+                  {formatTimestamp(status.throttlePauseUntil)}. The reduced rate
+                  applies to queued work too and remains until the next start.
                 </p>
               )}
             </CardContent>
