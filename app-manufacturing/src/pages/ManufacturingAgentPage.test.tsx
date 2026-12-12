@@ -98,7 +98,9 @@ it("keeps five recent activities and expandable history available while Off", as
     findingsSummary: summary, retryCount: 0,
     steps: [{ key: "inventory", label: "Check inventory", startedAt: "2026-12-01T00:00:01Z", completedAt: "2026-12-01T00:00:02Z" }],
     toolEvidence: [{ type: "mcp_call", name: "check_inventory_availability", inputs: { productId: 776 }, result: { quantity: 3 } }],
-    metrics: { model: "reported-model", input_tokens: 14 },
+    metrics: { input_tokens: 10000, output_tokens: 1000, total_tokens: 11000, cached_tokens: 4000, reasoning_tokens: 0 },
+    estimatedCost: { pricedModel: "gpt-6.1-terra", deployment: "chat", estimatedUsd: 0.0112, inputPerMillion: 1,
+      cachedInputPerMillion: 0.05, outputPerMillion: 5, routerFeePerMillion: null, basis: "Azure list price, Global Standard" },
   };
   vi.mocked(fetchAgentRuns).mockResolvedValue([run]);
   vi.mocked(fetchAgentHistory).mockResolvedValue({ items: [run], nextCursor: null });
@@ -116,7 +118,11 @@ it("keeps five recent activities and expandable history available while Off", as
   const expanded = within(details[1].parentElement!);
   expect(expanded.getByText("Duration: 2.0s")).toBeTruthy();
   expect(expanded.getByText(/Check inventory/)).toBeTruthy();
-  expect(expanded.getByText("reported-model")).toBeTruthy();
+  const usageRows = expanded.getByRole("table", { name: "Reported model usage" }).querySelectorAll("tbody tr");
+  expect(usageRows).toHaveLength(1);
+  expect([...usageRows[0].querySelectorAll("td")].map(cell => cell.textContent))
+    .toEqual(["chat (gpt-6.1-terra)", "10,000", "4,000", "1,000", "0", "11,000", "$0.0112"]);
+  expect(screen.getAllByText("est. $0.0112")).toHaveLength(2);
   expect(expanded.getByText("check_inventory_availability")).toBeTruthy();
 });
 

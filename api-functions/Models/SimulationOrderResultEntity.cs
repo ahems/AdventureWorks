@@ -27,6 +27,11 @@ public class SimulationOrderResultEntity : ITableEntity
     public int ItemCount { get; set; }
     public double? DurationMs { get; set; }
     public bool HasDetails { get; set; }
+    public string? Model { get; set; }
+    public int? InputTokens { get; set; }
+    public int? OutputTokens { get; set; }
+    public int? CachedTokens { get; set; }
+    public int? ReasoningTokens { get; set; }
     public DateTimeOffset CompletedAt { get; set; }
 
     /// <summary>Order type: "consumer", "b2b-store", "cart-recovery", "no-order-customer".</summary>

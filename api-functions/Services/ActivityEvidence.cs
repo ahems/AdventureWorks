@@ -13,6 +13,8 @@ public sealed class ActivityEvidence
     public string? Model { get; set; }
     public int? InputTokens { get; set; }
     public int? OutputTokens { get; set; }
+    public int? CachedTokens { get; set; }
+    public int? ReasoningTokens { get; set; }
     public double? DurationMs { get; set; }
     public string? DecisionSummary { get; set; }
     public List<ActivityToolCall> ToolCalls { get; set; } = [];
@@ -25,6 +27,8 @@ public sealed class ActivityEvidence
         Model = response.ServedModel,
         InputTokens = response.InputTokens,
         OutputTokens = response.OutputTokens,
+        CachedTokens = response.CachedTokens,
+        ReasoningTokens = response.ReasoningTokens,
         ToolCalls = response.ToolCalls,
     };
 

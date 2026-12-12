@@ -34,6 +34,26 @@ describe("Activity History", () => {
     expect(api.details).toHaveBeenCalledWith("shopping", "row-1");
   });
 
+  it("shows usage as one horizontal table row with a list-price estimate", async () => {
+    const estimatedCost = { pricedModel: "gpt-6.1-terra", deployment: "chat", estimatedUsd: 0.0112, inputPerMillion: 1,
+      cachedInputPerMillion: 0.05, outputPerMillion: 5, routerFeePerMillion: null, basis: "Azure list price, Global Standard" };
+    api.history.mockResolvedValue({ items: [{ ...item, usage: { model: "chat", inputTokens: 10000, outputTokens: 1000,
+      cachedTokens: 4000, reasoningTokens: null }, estimatedCost }], nextCursor: null });
+    api.details.mockResolvedValue({ evidence: { model: "chat", inputTokens: 10000, outputTokens: 1000, cachedTokens: 4000,
+      durationMs: 2500, estimatedCost, decisionSummary: "Chose slow movers" } });
+    render(<ActivityHistory feature="shopping" />);
+    fireEvent.click(screen.getByRole("button", { name: "Activity History" }));
+    expect(await screen.findByText(/11,000 tokens · est\. \$0\.0112/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "View full activity" }));
+    const table = await screen.findByRole("table", { name: "Reported model usage" });
+    const rows = table.querySelectorAll("tbody tr");
+    expect(rows).toHaveLength(1);
+    expect([...rows[0].querySelectorAll("td")].map(cell => cell.textContent))
+      .toEqual(["chat (gpt-6.1-terra)", "10,000", "4,000", "1,000", "—", "11,000", "2.5s", "$0.0112"]);
+    expect(screen.queryByText("Input Tokens")).not.toBeInTheDocument();
+    expect(screen.getByText("Chose slow movers")).toBeInTheDocument();
+  });
+
   it("pages older/newer records and restarts pagination when the status filter changes", async () => {
     render(<ActivityHistory feature="promotions" />);
     fireEvent.click(screen.getByRole("button", { name: "Activity History" }));

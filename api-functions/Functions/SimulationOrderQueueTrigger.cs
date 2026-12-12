@@ -274,6 +274,14 @@ public class SimulationOrderQueueTrigger
         {
             _logger.LogError(ex, "[ShoppingSimulator] Detailed activity evidence could not be saved.");
         }
+        if (evidence is ActivityEvidence reported)
+        {
+            entity.Model = reported.Model;
+            entity.InputTokens = reported.InputTokens;
+            entity.OutputTokens = reported.OutputTokens;
+            entity.CachedTokens = reported.CachedTokens;
+            entity.ReasoningTokens = reported.ReasoningTokens;
+        }
         // The recent index is deliberately compact; full text lives in chunk rows.
         entity.AiReasoning = entity.AiReasoning is { Length: > 1000 } summary ? summary[..1000] : entity.AiReasoning;
         entity.ErrorMessage = entity.ErrorMessage is { Length: > 1000 } error ? error[..1000] : entity.ErrorMessage;

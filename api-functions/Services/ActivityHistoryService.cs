@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Azure;
 using Azure.Data.Tables;
 using Azure.Identity;
@@ -9,7 +10,30 @@ using Microsoft.Extensions.Configuration;
 namespace api_functions.Services;
 
 public record ActivityHistoryItem(string Id, DateTimeOffset At, string Status, string Title,
-    string? Summary, double? DurationMs, bool HasDetails, string? Category);
+    string? Summary, double? DurationMs, bool HasDetails, string? Category)
+{
+    public ActivityUsage? Usage { get; init; }
+    public ModelCostEstimate? EstimatedCost { get; init; }
+}
+
+/// <summary>Reported token usage kept on the compact index row so lists can show cost without reading details.</summary>
+public record ActivityUsage(string? Model, int? InputTokens, int? OutputTokens, int? CachedTokens, int? ReasoningTokens)
+{
+    public static ActivityUsage? From(ActivityEvidence? evidence) =>
+        evidence is null || evidence.InputTokens is null && evidence.OutputTokens is null ? null
+            : new(evidence.Model, evidence.InputTokens, evidence.OutputTokens, evidence.CachedTokens, evidence.ReasoningTokens);
+
+    public void WriteTo(TableEntity row)
+    {
+        row["Model"] = Model; row["InputTokens"] = InputTokens; row["OutputTokens"] = OutputTokens;
+        row["CachedTokens"] = CachedTokens; row["ReasoningTokens"] = ReasoningTokens;
+    }
+
+    public static ActivityUsage? Read(TableEntity row) =>
+        row.GetInt32("InputTokens") is null && row.GetInt32("OutputTokens") is null ? null
+            : new(row.GetString("Model"), row.GetInt32("InputTokens"), row.GetInt32("OutputTokens"),
+                row.GetInt32("CachedTokens"), row.GetInt32("ReasoningTokens"));
+}
 public record ActivityHistoryPage(IReadOnlyList<ActivityHistoryItem> Items, string? NextCursor);
 
 public class ActivityHistoryService
@@ -17,9 +41,11 @@ public class ActivityHistoryService
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private readonly string _uri;
     private readonly WebPubSubService _publisher;
+    private readonly ModelPricingService _pricing;
 
-    public ActivityHistoryService(IConfiguration configuration, WebPubSubService publisher)
+    public ActivityHistoryService(IConfiguration configuration, WebPubSubService publisher, ModelPricingService pricing)
     {
+        _pricing = pricing;
         _uri = configuration["AzureWebJobsStorage:tableServiceUri"]
             ?? $"https://{configuration["AzureWebJobsStorage:accountName"]
                 ?? throw new InvalidOperationException("Storage account is not configured.")}.table.core.windows.net";
@@ -87,11 +113,13 @@ public class ActivityHistoryService
     public async Task SavePromotionAsync(ActivityHistoryItem item, object details)
     {
         await SaveDetailsAsync("promotions", item.Id, details);
-        await Table("promotions", notify: true).UpsertEntityAsync(new TableEntity("activities", item.Id)
+        var row = new TableEntity("activities", item.Id)
         {
             ["At"] = item.At, ["Status"] = item.Status, ["Title"] = item.Title,
             ["Summary"] = item.Summary, ["DurationMs"] = item.DurationMs, ["Category"] = item.Category,
-        }, TableUpdateMode.Replace);
+        };
+        item.Usage?.WriteTo(row);
+        await Table("promotions", notify: true).UpsertEntityAsync(row, TableUpdateMode.Replace);
     }
 
     public async Task<ActivityHistoryPage> ListAsync(string feature, int limit, string? cursor,
@@ -120,9 +148,28 @@ public class ActivityHistoryService
                     row.GetDouble("DurationMs"), row.GetBoolean("HasDetails") == true, row.GetString("OrderType"))
                 : new(row.RowKey, row.GetDateTimeOffset("At")!.Value, row.GetString("Status")!,
                     row.GetString("Title")!, row.GetString("Summary"), row.GetDouble("DurationMs"), true, row.GetString("Category")));
+            items[^1] = items[^1] with { Usage = ActivityUsage.Read(row) };
             if (items.Count > limit) break;
         }
-        return new(items.Take(limit).ToList(), items.Count > limit ? items[limit - 1].Id : null);
+        var page = new List<ActivityHistoryItem>();
+        foreach (var item in items.Take(limit))
+            page.Add(item.Usage is { } usage
+                ? item with { EstimatedCost = await _pricing.EstimateAsync(usage.Model, usage.InputTokens, usage.OutputTokens, usage.CachedTokens) }
+                : item);
+        return new(page, items.Count > limit ? items[limit - 1].Id : null);
+    }
+
+    /// <summary>Adds a read-time list-price estimate to recorded evidence, so older records are priced too.</summary>
+    private async Task<JsonNode?> WithEstimatedCostAsync(JsonElement details)
+    {
+        var root = JsonNode.Parse(details.GetRawText());
+        if (root?["evidence"] is not JsonObject evidence) return root;
+        static long? Count(JsonObject node, string key) =>
+            node[key] is JsonValue value && value.TryGetValue<long>(out var count) ? count : null;
+        var estimate = await _pricing.EstimateAsync(evidence["model"]?.GetValue<string>(),
+            Count(evidence, "inputTokens"), Count(evidence, "outputTokens"), Count(evidence, "cachedTokens"));
+        if (estimate != null) evidence["estimatedCost"] = JsonSerializer.SerializeToNode(estimate, JsonOptions);
+        return root;
     }
 
     public async Task<HttpResponseData> ReadAsync(HttpRequestData req, string feature)
@@ -138,7 +185,7 @@ public class ActivityHistoryService
                 await response.WriteAsJsonAsync(new { error = "Detailed evidence was not recorded for this activity." });
                 return response;
             }
-            await response.WriteAsJsonAsync(details.Value);
+            await response.WriteAsJsonAsync(await WithEstimatedCostAsync(details.Value));
             return response;
         }
         DateTimeOffset? ParseDate(string? value) => DateTimeOffset.TryParse(value, out var date) ? date.ToUniversalTime() : null;

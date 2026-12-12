@@ -4,7 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useLiveUpdates } from "@/hooks/useLiveUpdates";
-import { getActivityDetails, getActivityHistory, type ActivityHistoryItem, type ActivityHistoryPage } from "@/services/utilityService";
+import {
+  getActivityDetails, getActivityHistory, type ActivityHistoryItem, type ActivityHistoryPage, type ModelCostEstimate,
+} from "@/services/utilityService";
 
 type Feature = "shopping" | "promotions";
 
@@ -33,6 +35,55 @@ function EvidenceValue({ value }: { value: unknown }): React.ReactNode {
   );
 }
 
+function formatUsd(value: number) {
+  if (value > 0 && value < 0.0001) return "<$0.0001";
+  return `$${value.toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: value < 1 ? 4 : 2 })}`;
+}
+
+const rate = (value: number) => `$${value.toLocaleString(undefined, { maximumFractionDigits: 4 })}`;
+const count = (value: unknown) => typeof value === "number" ? value.toLocaleString() : "—";
+const USAGE_KEYS = ["model", "inputTokens", "outputTokens", "cachedTokens", "reasoningTokens", "durationMs", "estimatedCost"];
+
+/** Compact one-row usage table: model, token counts, duration and list-price estimate. */
+function UsageTable({ usage }: { usage: Record<string, unknown> }) {
+  const cost = usage.estimatedCost as ModelCostEstimate | undefined;
+  const input = typeof usage.inputTokens === "number" ? usage.inputTokens : undefined;
+  const output = typeof usage.outputTokens === "number" ? usage.outputTokens : undefined;
+  const total = input != null || output != null ? (input ?? 0) + (output ?? 0) : undefined;
+  const cells: [string, React.ReactNode][] = [
+    ["Model", cost && cost.pricedModel !== usage.model ? `${String(usage.model ?? "—")} (${cost.pricedModel})` : String(usage.model ?? "—")],
+    ["Input", count(input)],
+    ["Cached", count(usage.cachedTokens)],
+    ["Output", count(output)],
+    ["Reasoning", count(usage.reasoningTokens)],
+    ["Total", count(total)],
+    ["Duration", typeof usage.durationMs === "number" ? `${(usage.durationMs / 1000).toFixed(1)}s` : "—"],
+    ["Est. cost", cost ? formatUsd(cost.estimatedUsd) : "Price unavailable"],
+  ];
+  return (
+    <div className="space-y-1">
+      <div className="overflow-x-auto">
+        <table aria-label="Reported model usage" className="text-xs border rounded w-full">
+          <thead className="bg-muted/50">
+            <tr>{cells.map(([name]) => <th key={name} scope="col" className="px-2 py-1 text-left font-semibold whitespace-nowrap">{name}</th>)}</tr>
+          </thead>
+          <tbody>
+            <tr>{cells.map(([name, value]) => <td key={name} className="px-2 py-1 whitespace-nowrap tabular-nums">{value}</td>)}</tr>
+          </tbody>
+        </table>
+      </div>
+      {cost && (
+        <p className="text-xs text-muted-foreground">
+          Estimated from current Azure list prices per 1M tokens ({cost.basis}): input {rate(cost.inputPerMillion)}
+          {cost.cachedInputPerMillion != null && ` · cached input ${rate(cost.cachedInputPerMillion)}`}
+          {` · output ${rate(cost.outputPerMillion)}`}
+          {cost.routerFeePerMillion != null && ` · Model Router ${rate(cost.routerFeePerMillion)}`}. Not an invoice amount.
+        </p>
+      )}
+    </div>
+  );
+}
+
 function ActivityDetails({ feature, id }: { feature: Feature; id: string }) {
   const [data, setData] = React.useState<unknown>();
   const [error, setError] = React.useState<string>();
@@ -46,7 +97,18 @@ function ActivityDetails({ feature, id }: { feature: Feature; id: string }) {
   }, [feature, id]);
   if (error) return <p role="alert" className="text-destructive">{error}</p>;
   if (data === undefined) return <p role="status"><Loader2 className="inline h-4 w-4 animate-spin" /> Loading evidence…</p>;
-  return <div className="bg-muted/30 rounded p-4 text-sm"><EvidenceValue value={data} /></div>;
+  const evidence = data && typeof data === "object" && !Array.isArray(data)
+    ? (data as Record<string, unknown>).evidence : undefined;
+  if (!evidence || typeof evidence !== "object" || Array.isArray(evidence))
+    return <div className="bg-muted/30 rounded p-4 text-sm"><EvidenceValue value={data} /></div>;
+  const usage = evidence as Record<string, unknown>;
+  const rest = Object.fromEntries(Object.entries(usage).filter(([key]) => !USAGE_KEYS.includes(key)));
+  return (
+    <div className="bg-muted/30 rounded p-4 text-sm space-y-3">
+      <UsageTable usage={usage} />
+      <EvidenceValue value={{ ...(data as Record<string, unknown>), evidence: rest }} />
+    </div>
+  );
 }
 
 function HistoryEntry({ item, feature }: { item: ActivityHistoryItem; feature: Feature }) {
@@ -60,6 +122,8 @@ function HistoryEntry({ item, feature }: { item: ActivityHistoryItem; feature: F
       <p className="text-xs text-muted-foreground">
         {new Date(item.at).toLocaleString()} · {item.category ?? "AI activity"}
         {item.durationMs != null && ` · ${(item.durationMs / 1000).toFixed(1)}s`}
+        {item.usage && ` · ${count((item.usage.inputTokens ?? 0) + (item.usage.outputTokens ?? 0))} tokens`}
+        {item.estimatedCost && ` · est. ${formatUsd(item.estimatedCost.estimatedUsd)}`}
       </p>
       {item.summary && <p className="text-sm whitespace-pre-wrap break-words">{item.summary}</p>}
       {item.hasDetails ? (

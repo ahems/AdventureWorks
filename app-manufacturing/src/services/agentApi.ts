@@ -68,6 +68,19 @@ export interface AgentRun {
     result?: unknown;
   }[] | null;
   metrics?: Record<string, number | string> | null;
+  estimatedCost?: ModelCostEstimate | null;
+}
+
+/** Read-time estimate from Azure retail list prices; not an invoice amount. */
+export interface ModelCostEstimate {
+  pricedModel: string;
+  deployment: string | null;
+  estimatedUsd: number;
+  inputPerMillion: number;
+  cachedInputPerMillion: number | null;
+  outputPerMillion: number;
+  routerFeePerMillion: number | null;
+  basis: string;
 }
 
 export interface AgentHistoryFilters {

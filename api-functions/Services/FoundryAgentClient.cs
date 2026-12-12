@@ -1101,7 +1101,7 @@ public class FoundryAgentClient
         }
 
         // Token usage → App Insights metrics
-        int? inputTokens = null, outputTokens = null;
+        int? inputTokens = null, outputTokens = null, cachedTokens = null, reasoningTokens = null;
         var usageReported = root.TryGetProperty("usage", out var usageProp) && usageProp.ValueKind == JsonValueKind.Object;
         if (usageReported)
         {
@@ -1111,6 +1111,8 @@ public class FoundryAgentClient
             if (usageProp.TryGetProperty("output_tokens", out var ot) &&
                 ot.ValueKind == JsonValueKind.Number && ot.TryGetInt32(out var outputCount) && outputCount >= 0)
                 outputTokens = outputCount;
+            cachedTokens = UsageDetail(usageProp, "input_tokens_details", "cached_tokens");
+            reasoningTokens = UsageDetail(usageProp, "output_tokens_details", "reasoning_tokens");
         }
         var outputItemTypes = outputShape.Count > 0 ? string.Join(",", outputShape.Distinct()) : "none";
         // With Model Router the response names the underlying model that served the request.
@@ -1161,9 +1163,16 @@ public class FoundryAgentClient
             ToolsUsed = toolsUsed.Distinct().ToList(),
             ToolCalls = toolCalls,
             InputTokens = inputTokens,
-            OutputTokens = outputTokens
+            OutputTokens = outputTokens,
+            CachedTokens = cachedTokens,
+            ReasoningTokens = reasoningTokens
         };
     }
+
+    private static int? UsageDetail(JsonElement usage, string group, string key) =>
+        usage.TryGetProperty(group, out var details) && details.ValueKind == JsonValueKind.Object &&
+        details.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.Number &&
+        value.TryGetInt32(out var count) && count >= 0 ? count : null;
 
     // ── Agent definition fetching ─────────────────────────────────────────────
 
@@ -1837,4 +1846,10 @@ public class FoundryAgentResponse
 
     /// <summary>Completion token count (App Insights).</summary>
     public int? OutputTokens { get; set; }
+
+    /// <summary>Input tokens served from the prompt cache (subset of <see cref="InputTokens"/>).</summary>
+    public int? CachedTokens { get; set; }
+
+    /// <summary>Reasoning tokens (subset of <see cref="OutputTokens"/>); counts only, never reasoning text.</summary>
+    public int? ReasoningTokens { get; set; }
 }

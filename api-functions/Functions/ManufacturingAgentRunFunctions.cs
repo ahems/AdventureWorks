@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Http;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using api_functions.Models;
 using api_functions.Services;
@@ -25,15 +26,22 @@ public class ManufacturingAgentRunFunctions
     private readonly ILogger<ManufacturingAgentRunFunctions> _logger;
     private readonly ManufacturingAgentRunService _runService;
     private readonly WebPubSubService _webPubSub;
+    private readonly ModelPricingService? _pricing;
+    private readonly string? _agentDeployment;
 
     public ManufacturingAgentRunFunctions(
         ILogger<ManufacturingAgentRunFunctions> logger,
         ManufacturingAgentRunService runService,
-        WebPubSubService webPubSub)
+        WebPubSubService webPubSub,
+        ModelPricingService? pricing = null,
+        IConfiguration? configuration = null)
     {
         _logger     = logger;
         _runService = runService;
         _webPubSub  = webPubSub;
+        _pricing    = pricing;
+        // The hosted agent runs on the chat deployment (azure.yaml AZURE_AI_MODEL_DEPLOYMENT_NAME).
+        _agentDeployment = configuration?["chatGptDeploymentName"];
     }
 
     // ── GET /api/manufacturing/agent-runs ─────────────────────────────────────
@@ -61,6 +69,9 @@ public class ManufacturingAgentRunFunctions
         }
         var runs = page?.Items ?? await _runService.ListRecentAsync(limit);
         var response = req.CreateResponse(HttpStatusCode.OK);
+        var costs = new Dictionary<string, ModelCostEstimate?>();
+        foreach (var run in runs)
+            costs[run.RunId] = await EstimateCostAsync(DeserializeDetail(run.MetricsJson));
         object ToDto(ManufacturingAgentRunEntity r) => new
         {
             r.RunId,
@@ -78,6 +89,7 @@ public class ManufacturingAgentRunFunctions
             Steps           = DeserializeSteps(r.StepsJson),
             ToolEvidence    = DeserializeDetail(r.ToolEvidenceJson),
             Metrics         = DeserializeDetail(r.MetricsJson),
+            EstimatedCost   = costs.GetValueOrDefault(r.RunId),
             r.RetryCount,
             r.RetryAfterUtc,
             LastError = SafeText(r.LastError),
@@ -176,6 +188,16 @@ public class ManufacturingAgentRunFunctions
             System.Globalization.DateTimeStyles.AssumeUniversal, out var parsed)) return false;
         result = parsed.ToUniversalTime();
         return true;
+    }
+
+    private async Task<ModelCostEstimate?> EstimateCostAsync(JsonElement? metrics)
+    {
+        if (_pricing is null || metrics is not { ValueKind: JsonValueKind.Object } m) return null;
+        static long? Count(JsonElement e, string key) =>
+            e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var n) ? n : null;
+        var model = m.TryGetProperty("model", out var reported) && reported.ValueKind == JsonValueKind.String
+            ? reported.GetString() : _agentDeployment;
+        return await _pricing.EstimateAsync(model, Count(m, "input_tokens"), Count(m, "output_tokens"), Count(m, "cached_tokens"));
     }
 
     private static JsonElement? DeserializeDetail(string? json)

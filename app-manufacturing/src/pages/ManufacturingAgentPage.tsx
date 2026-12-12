@@ -53,6 +53,7 @@ import {
   type ManufacturingAgentMode,
   type AgentRun,
   type AgentStep,
+  type ModelCostEstimate,
   type AgentProposal,
 } from "@/services/agentApi";
 import { toast } from "sonner";
@@ -571,6 +572,50 @@ const statusConfig = {
   failed: { icon: X, colour: "text-destructive", label: "Failed" },
 } as const;
 
+function formatUsd(value: number) {
+  if (value > 0 && value < 0.0001) return "<$0.0001";
+  return `$${value.toLocaleString(undefined, { minimumFractionDigits: 4, maximumFractionDigits: value < 1 ? 4 : 2 })}`;
+}
+
+const formatRate = (value: number) => `$${value.toLocaleString(undefined, { maximumFractionDigits: 4 })}`;
+
+/** One-row usage table (model, token counts and list-price estimate) to save vertical space. */
+const UsageTable: React.FC<{ metrics: Record<string, number | string>; cost?: ModelCostEstimate | null }> = ({ metrics, cost }) => {
+  const count = (key: string) => typeof metrics[key] === "number" ? (metrics[key] as number).toLocaleString() : "—";
+  const model = typeof metrics.model === "string" ? metrics.model : cost?.deployment;
+  const cells: [string, React.ReactNode][] = [
+    ["Model", cost && cost.pricedModel !== model ? `${model ?? "—"} (${cost.pricedModel})` : model ?? cost?.pricedModel ?? "—"],
+    ["Input", count("input_tokens")],
+    ["Cached", count("cached_tokens")],
+    ["Output", count("output_tokens")],
+    ["Reasoning", count("reasoning_tokens")],
+    ["Total", count("total_tokens")],
+    ["Est. cost", cost ? formatUsd(cost.estimatedUsd) : "Price unavailable"],
+  ];
+  return (
+    <div className="space-y-1">
+      <div className="overflow-x-auto">
+        <table aria-label="Reported model usage" className="border rounded w-full">
+          <thead className="bg-muted/50">
+            <tr>{cells.map(([name]) => <th key={name} scope="col" className="px-2 py-1 text-left font-semibold whitespace-nowrap">{name}</th>)}</tr>
+          </thead>
+          <tbody>
+            <tr>{cells.map(([name, value]) => <td key={name} className="px-2 py-1 whitespace-nowrap tabular-nums">{value}</td>)}</tr>
+          </tbody>
+        </table>
+      </div>
+      {cost && (
+        <p className="text-muted-foreground">
+          Estimated from current Azure list prices per 1M tokens ({cost.basis}): input {formatRate(cost.inputPerMillion)}
+          {cost.cachedInputPerMillion != null && ` · cached input ${formatRate(cost.cachedInputPerMillion)}`}
+          {` · output ${formatRate(cost.outputPerMillion)}`}
+          {cost.routerFeePerMillion != null && ` · Model Router ${formatRate(cost.routerFeePerMillion)}`}. Not an invoice amount.
+        </p>
+      )}
+    </div>
+  );
+};
+
 const RunEntry: React.FC<{ run: AgentRun }> = ({ run }) => {
   const cfg = statusConfig[run.status] ?? statusConfig.pending;
   const Icon = cfg.icon;
@@ -609,6 +654,11 @@ const RunEntry: React.FC<{ run: AgentRun }> = ({ run }) => {
               );
             })()}
             <span className="text-xs text-muted-foreground ml-auto shrink-0">
+              {run.estimatedCost && (
+                <span className="mr-2 tabular-nums" title="Estimated from current Azure list prices; not an invoice amount">
+                  est. {formatUsd(run.estimatedCost.estimatedUsd)}
+                </span>
+              )}
               {formatRelative(run.enqueuedAt)}
             </span>
           </div>
@@ -667,7 +717,7 @@ const RunEntry: React.FC<{ run: AgentRun }> = ({ run }) => {
               ))}</ol>}
               {run.metrics && Object.keys(run.metrics).length > 0 && <div>
                 <h4 className="font-medium">Reported model / usage</h4>
-                <dl>{Object.entries(run.metrics).map(([key, value]) => <div key={key} className="flex gap-2"><dt>{key.replace(/_/g, " ")}:</dt><dd>{value}</dd></div>)}</dl>
+                <UsageTable metrics={run.metrics} cost={run.estimatedCost} />
               </div>}
               <div>
                 <h4 className="font-medium">Tool evidence</h4>

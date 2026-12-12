@@ -233,7 +233,8 @@ public class AutoPromotionQueueTrigger
                 await _history.SavePromotionAsync(new(activityId, startedAt, status,
                     createdId.HasValue ? $"Promotion #{createdId}" : $"Auto-promotion ({msg.OrderType})",
                     summary is { Length: > 1000 } ? summary[..1000] : summary,
-                    (completedAt - startedAt).TotalMilliseconds, true, msg.OrderType), new
+                    (completedAt - startedAt).TotalMilliseconds, true, msg.OrderType)
+                    { Usage = ActivityUsage.From(generation?.Evidence) }, new
                     {
                         startedAt, completedAt, status, error, triggerOrderType = msg.OrderType,
                         promotionType, offerCategory, specialOfferId = createdId,

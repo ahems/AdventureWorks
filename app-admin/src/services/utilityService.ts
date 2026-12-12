@@ -996,6 +996,28 @@ export interface ActivityHistoryItem {
   durationMs: number | null;
   hasDetails: boolean;
   category: string | null;
+  usage?: ActivityUsage | null;
+  estimatedCost?: ModelCostEstimate | null;
+}
+
+export interface ActivityUsage {
+  model: string | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  cachedTokens: number | null;
+  reasoningTokens: number | null;
+}
+
+/** Read-time estimate from Azure retail list prices; not an invoice amount. */
+export interface ModelCostEstimate {
+  pricedModel: string;
+  deployment: string | null;
+  estimatedUsd: number;
+  inputPerMillion: number;
+  cachedInputPerMillion: number | null;
+  outputPerMillion: number;
+  routerFeePerMillion: number | null;
+  basis: string;
 }
 
 export interface ActivityHistoryPage {
