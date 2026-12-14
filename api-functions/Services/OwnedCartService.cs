@@ -45,7 +45,6 @@ public interface IOwnedCartService
     Task DeleteAsync(CartActor actor, int? itemId, CancellationToken cancellationToken);
     Task RetireAsync(byte[] hash, CancellationToken cancellationToken);
     Task MergeAsync(int businessEntityId, byte[] hash, CancellationToken cancellationToken);
-    Task<bool> TryCleanupAsync(CancellationToken cancellationToken);
 }
 
 public class OwnedCartService(IConfiguration configuration, TimeProvider clock) : IOwnedCartService
@@ -164,11 +163,12 @@ public class OwnedCartService(IConfiguration configuration, TimeProvider clock) 
     public Task<GuestCartSession> CreateSessionAsync(CancellationToken cancellationToken) =>
         TransactionAsync(async (connection, transaction) =>
         {
+            var now = clock.GetUtcNow();
+            await CleanupExpiredSessionsAsync(connection, transaction, now.UtcDateTime, cancellationToken);
             await using var count = Command(connection, transaction,
                 "SELECT COUNT_BIG(*) FROM Sales.GuestCartSession WITH (UPDLOCK, HOLDLOCK);");
             if (Convert.ToInt64(await count.ExecuteScalarAsync(cancellationToken)) >= 10000)
                 throw new CartAccessException(HttpStatusCode.TooManyRequests, "guest_session_capacity_reached");
-            var now = clock.GetUtcNow();
             var session = new GuestCartSession(Convert.ToHexString(RandomNumberGenerator.GetBytes(32)),
                 "guest-" + Guid.NewGuid().ToString("N"), now.AddDays(1));
             await using var insert = Command(connection, transaction, """
@@ -312,26 +312,26 @@ public class OwnedCartService(IConfiguration configuration, TimeProvider clock) 
             return true;
         }, cancellationToken);
 
-    public Task<bool> TryCleanupAsync(CancellationToken cancellationToken) =>
-        TransactionAsync(async (connection, transaction) =>
+    private static async Task CleanupExpiredSessionsAsync(
+        DbConnection connection, DbTransaction transaction, DateTime now, CancellationToken cancellationToken)
+    {
+        while (true)
         {
-            await using (var schema = Command(connection, transaction,
-                "SELECT OBJECT_ID(N'Sales.GuestCartSession', N'U');"))
-            {
-                if (await schema.ExecuteScalarAsync(cancellationToken) is DBNull)
-                    return false;
-            }
-
             await using var cleanup = Command(connection, transaction, """
                 DECLARE @expired TABLE (CartID varchar(50) PRIMARY KEY);
+                DECLARE @removed int;
                 INSERT @expired SELECT TOP (500) CartID FROM Sales.GuestCartSession WITH (UPDLOCK, HOLDLOCK)
                     WHERE ExpiresUtc <= @now ORDER BY ExpiresUtc;
+                SET @removed = @@ROWCOUNT;
                 DELETE c FROM Sales.ShoppingCartItem c JOIN @expired e ON c.ShoppingCartID = e.CartID;
                 DELETE s FROM Sales.GuestCartSession s JOIN @expired e ON s.CartID = e.CartID;
-                """, ("@now", clock.GetUtcNow().UtcDateTime));
-            await cleanup.ExecuteNonQueryAsync(cancellationToken);
-            return true;
-        }, cancellationToken);
+                SELECT @removed;
+                """, ("@now", now));
+            var removed = Convert.ToInt32(await cleanup.ExecuteScalarAsync(cancellationToken));
+            if (removed < 500)
+                return;
+        }
+    }
 
     private static void ValidateQuantity(int quantity)
     {

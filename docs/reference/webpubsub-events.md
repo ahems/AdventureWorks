@@ -66,7 +66,7 @@ All three apps invalidate their caches when the connection opens or reconnects a
 |---|---|---|---|
 | `orders` | `order-placed` | `OrderPlacedProcessor` via `DatabaseChanges` (new `Sales.SalesOrderHeader` row, once per order); `PlaceStoreOrder` (`POST /api/store-orders`) | salesOrderId, customerId (sanitized) |
 | `orders` | `order-status-changed` | `ProcessSalesOrderStatus_QueueTrigger` (`sales-order-status` queue) | salesOrderId, newStatus (sanitized) |
-| `orders` | `orders-delivered` | `OrderDelivery_Timer` (hourly) and `OrderDelivery_HttpTrigger` | count (sanitized) |
+| `orders` | `orders-delivered` | `OrderDelivery_HttpTrigger` (user-initiated) | count (sanitized) |
 | `orders` | `database-changed` | `DatabaseChanges` (`SalesOrderHeader`, `ShoppingCartItem`, `SalesOrderDetail`) | entity, changeTypes (sanitized) |
 | `orders` | `state-changed` | `NotifyingTableClient` on `awOrderPipelineConfig` | entity, changeType (sanitized) |
 | `manufacturing-agent` | `run-created` | `OrderPlacedProcessor` via `DatabaseChanges` | runId, salesOrderId |

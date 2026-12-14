@@ -35,6 +35,14 @@ public class BankControlFunction
         _logger = logger;
     }
 
+    [Function("BankInitialize")]
+    public async Task<HttpResponseData> Initialize(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "bank/initialize")] HttpRequestData req)
+    {
+        await _bank.InitializeAsync();
+        return await OkAsync(req, new { initialized = true });
+    }
+
     // ── Status ────────────────────────────────────────────────────────────────
 
     /// <summary>

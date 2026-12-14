@@ -256,6 +256,7 @@ public class WorkforceService
     /// </summary>
     public async Task<WorkerAssignment?> AssignOperatorAsync(int locationId, int workOrderId, string operationDescription)
     {
+        await InitializeAsync();
         var candidates = new List<TableEntity>();
         await foreach (var e in _tableClient.QueryAsync<TableEntity>(
             filter: $"PartitionKey eq '{PART_WORKFORCE}' and LocationId eq {locationId}"))

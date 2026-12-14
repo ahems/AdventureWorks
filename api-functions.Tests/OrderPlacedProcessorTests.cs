@@ -104,6 +104,11 @@ internal sealed class RecordingOrderProcessor(WebPubSubService publisher, IOrder
 
 public class OrderPlacedProcessorTests
 {
+    private sealed class NoOpShortageCleanup : IWorkOrderShortageCleanup
+    {
+        public Task<int> RemoveShortagesForWorkOrderAsync(int workOrderId) => Task.FromResult(0);
+    }
+
     private sealed class Credential : TokenCredential
     {
         public override AccessToken GetToken(TokenRequestContext requestContext, CancellationToken cancellationToken) =>
@@ -248,7 +253,8 @@ public class OrderPlacedProcessorTests
     {
         var publisher = new Publisher();
         var processor = new RecordingOrderProcessor(publisher);
-        var trigger = new DatabaseChangeNotifications(publisher, processor, NullLogger<DatabaseChangeNotifications>.Instance);
+        var trigger = new DatabaseChangeNotifications(
+            publisher, processor, new NoOpShortageCleanup(), NullLogger<DatabaseChangeNotifications>.Instance);
         var row = """{"SalesOrderID":"75127","CustomerID":"29825","OnlineOrderFlag":"0"}""";
 
         await trigger.Run([Event(OrderEvent(row, "75127")), Event(OrderEvent(row, "75127")), Event(OrderEvent(row, "75127", "UPD"))]);

@@ -74,7 +74,7 @@ All routes are under `/api/plan/` and need `manufacturing.read`.
 | `shortage-forecast?days=` | `90` | Purchased components ranked by days until stockout, with affected products |
 | `reorder-recommendations?days=` | `60` | For each forecast stockout: a 30-day order quantity, the best vendor and all vendors by total cost |
 
-The shortage forecast's function name is `PlanShortageForeceast` (spelled that way in code); its route is `plan/shortage-forecast`. These reads are read-only; `SimulationMaintenance_Timer` initializes the supply chain simulation (on host start and every minute until done) so vendor stock is available.
+The shortage forecast's function name is `PlanShortageForeceast` (spelled that way in code); its route is `plan/shortage-forecast`. These reads are read-only. Supply-chain state is initialized only by a user-triggered `POST /api/supply/initialize` or the first write; the timer does not initialize SQL-backed simulation data.
 
 ### Signals
 

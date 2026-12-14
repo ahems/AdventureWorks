@@ -15,7 +15,7 @@ related:
 
 # Order lifecycle and pipeline
 
-Every new sales order, whether from the storefront, a B2B store order or the [shopping simulator](../simulators/shopping-simulator.md), is advanced automatically by Azure Functions. The pipeline simulates approval, warehouse picking, backorders, shipping and delivery, and pushes each change to the apps in real time.
+Every new sales order, whether from the storefront, a B2B store order or the [shopping simulator](../simulators/shopping-simulator.md), enters an event-driven Azure Functions pipeline. It simulates approval, warehouse picking, backorders and shipping, and pushes each change to the apps in real time. Delivery promotion remains a user-triggered action.
 
 ## What it does
 
@@ -59,7 +59,7 @@ stateDiagram-v2
   Approved --> Backordered: 10% (no warehouse)
   Approved --> Shipped: 90% (no warehouse)
   Backordered --> Shipped: after 2-4 days
-  Shipped --> Delivered: hourly timer within the min-max delivery window
+  Shipped --> Delivered: user-triggered processing after the min-max delivery threshold
   Pending --> Cancelled: admin cancel
   Approved --> Cancelled: admin cancel
   Backordered --> Cancelled: admin cancel
@@ -84,7 +84,7 @@ flowchart TD
   Proc -->|"Approved + pick delay"| WH["Warehouse retrieve operations"]
   WH -->|"Status 5 message"| Proc
   Proc -->|"Shipped"| Ship["Shipped email (if enabled) + bank credit"]
-  Timer["OrderDelivery_Timer (hourly)"] -->|"5 to 7"| Deliv["Delivered email (if enabled)"]
+  DeliveryRequest["POST /api/orders/delivery/trigger"] -->|"5 to 7 when eligible"| Deliv["Delivered email (if enabled)"]
 ```
 
 1. **`DatabaseChanges` / `OrderPlacedProcessor`** enqueues the receipt job, enqueues a Status 1 message on `sales-order-status` with a random visibility delay, creates a manufacturing-agent run unless the agent mode is Off, and updates the auto-promotion counter (see [Promotions](../promotions/promotions.md)). Event Hubs delivery is at-least-once, so the `awOrderPlacements` table records each completed step and a redelivered or retried event never repeats one. A failed step is retried with exponential backoff (5 retries).
@@ -93,7 +93,7 @@ flowchart TD
    - An approved order is re-queued after the approved-to-shipped delay and handed to the warehouse, which creates pick operations and enqueues Status 5 when every item is picked. See [Warehouse operations](../warehouse/warehouse-operations.md).
    - Without the warehouse service, Status 2 becomes 3 (10%) or 5 (90%); a backorder ships after 2–4 days.
    - On Shipped, it sends the shipped email (when enabled) and records the sale in the [bank simulator](../finance/bank-simulator.md).
-3. **`OrderDelivery_Timer`** (`0 0 * * * *`) promotes Shipped orders to Delivered, then sends the delivered email (when enabled). Each order gets a deterministic delivery threshold inside the configured window for its type: `min + (SalesOrderID mod (max − min + 1))` days after `ShipDate` (or `ModifiedDate`). Deliveries are therefore spread across the window, and no order waits longer than the maximum. If the stored maximum is below the minimum, the minimum is used for both.
+3. **User-triggered delivery processing** (`POST /api/orders/delivery/trigger`) promotes eligible Shipped orders to Delivered and sends the delivered email (when enabled). There is no background delivery timer: an order remains Shipped after its threshold until a user explicitly triggers processing. Each order gets a deterministic threshold inside the configured window for its type: `min + (SalesOrderID mod (max − min + 1))` days after `ShipDate` (or `ModifiedDate`). If the stored maximum is below the minimum, the minimum is used for both.
 
 ### Pipeline control routes
 
@@ -143,7 +143,7 @@ All events go to the `orders` group:
 | `database-changed` | `DatabaseChanges` (Change Event Streaming) |
 | `order-placed` | `OrderPlacedProcessor` (every inserted order, regardless of manufacturing agent mode) and `POST /api/store-orders` |
 | `order-status-changed` | `ProcessSalesOrderStatus` and `POST /api/orders/{id}/cancel` |
-| `orders-delivered` | `OrderDelivery_Timer` |
+| `orders-delivered` | User-triggered delivery processing |
 | `state-changed` | Pipeline config saves |
 
 `orders` payloads are reduced to a generic `orders-changed` invalidation signal with no identifiers or business values. Shipping also triggers a `finance` signal from the bank simulator. See [Web PubSub events](../../reference/webpubsub-events.md) and [real-time eventing](../../architecture/realtime-eventing.md).

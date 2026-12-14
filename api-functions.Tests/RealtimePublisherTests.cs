@@ -17,6 +17,17 @@ namespace ApiFunctions.Tests;
 
 public class RealtimePublisherTests
 {
+    private sealed class RecordingShortageCleanup : IWorkOrderShortageCleanup
+    {
+        public List<int> WorkOrderIds { get; } = [];
+
+        public Task<int> RemoveShortagesForWorkOrderAsync(int workOrderId)
+        {
+            WorkOrderIds.Add(workOrderId);
+            return Task.FromResult(1);
+        }
+    }
+
     private sealed class Publisher() : WebPubSubService(null, new DefaultAzureCredential(), NullLogger<WebPubSubService>.Instance)
     {
         public List<(string Group, JsonElement Payload)> Events { get; } = [];
@@ -308,6 +319,26 @@ public class RealtimePublisherTests
             """{"data":{"eventsource":{"schema":"Sales","tbl":"CurrencyRate"}}}""",
             new Dictionary<string, object> { ["ce_operation"] = "INS" }));
         Assert.Null(SqlChangeEventParser.Parse("""{"operation":"INS","data":{}}"""));
+        Assert.Equal(42, SqlChangeEventParser.ParseDeletedWorkOrderId(
+            """{"operation":"DEL","data":{"eventsource":{"schema":"Production","tbl":"WorkOrder","pkkey":[{"columnname":"WorkOrderID","value":"42"}]}}}"""));
+        Assert.Equal(43, SqlChangeEventParser.ParseDeletedWorkOrderId(
+            """{"operation":"DEL","data":"{\"eventsource\":{\"schema\":\"Production\",\"tbl\":\"WorkOrder\",\"pkkey\":[{\"columnname\":\"WorkOrderID\",\"value\":\"43\"}]},\"eventrow\":{\"old\":\"{}\"}}"}"""));
+        Assert.Null(SqlChangeEventParser.ParseDeletedWorkOrderId("""{"operation":"DEL","data":{}}"""));
+    }
+
+    [Fact]
+    public async Task Ces_work_order_deletes_clear_shortages_once_per_idempotent_batch()
+    {
+        var publisher = new Publisher();
+        var cleanup = new RecordingShortageCleanup();
+        var trigger = new DatabaseChangeNotifications(
+            publisher, new RecordingOrderProcessor(publisher), cleanup,
+            NullLogger<DatabaseChangeNotifications>.Instance);
+        var deleted = WorkOrderDeleteEvent(42);
+
+        await trigger.Run([deleted, deleted]);
+
+        Assert.Equal(new[] { 42 }, cleanup.WorkOrderIds);
     }
 
     [Theory]
@@ -325,7 +356,28 @@ public class RealtimePublisherTests
     }
 
     private static DatabaseChangeNotifications NewChangeTrigger(Publisher publisher) =>
-        new(publisher, new RecordingOrderProcessor(publisher), NullLogger<DatabaseChangeNotifications>.Instance);
+        new(publisher, new RecordingOrderProcessor(publisher), new RecordingShortageCleanup(),
+            NullLogger<DatabaseChangeNotifications>.Instance);
+
+    private static Azure.Messaging.EventHubs.EventData WorkOrderDeleteEvent(int workOrderId)
+    {
+        var cloudEvent = JsonSerializer.Serialize(new
+        {
+            operation = "DEL",
+            segmentindex = 0,
+            data = new
+            {
+                eventsource = new
+                {
+                    schema = "Production",
+                    tbl = "WorkOrder",
+                    pkkey = new[] { new { columnname = "WorkOrderID", value = workOrderId.ToString() } }
+                },
+                eventrow = new { old = "{}" }
+            }
+        });
+        return new Azure.Messaging.EventHubs.EventData(BinaryData.FromString(cloudEvent));
+    }
 
     private static Azure.Messaging.EventHubs.EventData ChangeEvent(string schema, string table, string operation, int segmentIndex = 0)
     {

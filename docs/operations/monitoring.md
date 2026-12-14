@@ -275,7 +275,7 @@ Help me choose, order generation and the manufacturing content and diagram agent
 
 This event answers a simple question: *did the database see the managed identity we expected?* Each service asks SQL Server who it is (`SELECT SUSER_SNAME(), SUSER_SID()`) and compares the answer with its configured managed identity client ID (`AZURE_CLIENT_ID`). Only SHA-256 hashes and categorical results are exported, never the client ID, login name or connection string.
 
-- **api-mcp and Functions** ([`SqlPrincipalTelemetry.cs`](../../api-mcp/AdventureWorks/Telemetry/SqlPrincipalTelemetry.cs), compiled into both). A background probe uses a separate connection built from the same connection string, so it uses the same credential as the pooled connections. The probe repeats every 10 minutes, or after 30 seconds if it fails. A listener on SqlClient connection-open events then emits the event once per trace and scope, using the latest probe result. The scope is `tool:<name>` for an MCP tool call and `function:<name>` for a Functions invocation (`none` outside those). Connections opened outside a trace are not reported.
+- **api-mcp and Functions** ([`SqlPrincipalTelemetry.cs`](../../api-mcp/AdventureWorks/Telemetry/SqlPrincipalTelemetry.cs), compiled into both). The first application SQL connection verifies its principal using that same open connection, then caches the result for the process lifetime. A listener on SqlClient connection-open events emits the result once per trace and scope. The scope is `tool:<name>` for an MCP tool call and `function:<name>` for a Functions invocation (`none` outside those). Connections opened outside a trace are not reported; no background SQL probe runs while the demo is idle.
 - **Seed job** ([`SeedTelemetry.psm1`](../../seed-job/SeedTelemetry.psm1)). The seed job sends one event after it connects to SQL, with scope `seed:<mode>`. Its expected identity is the seed managed identity.
 
 | Property | Values |
@@ -286,7 +286,7 @@ This event answers a simple question: *did the database see the managed identity
 | `ServerPrincipalHash`, `ExpectedClientHash` | SHA-256 of the observed and expected client IDs (`unknown` or `unconfigured` when not available) |
 | `PrincipalSource` | `login-name` (Entra login `clientId@tenantId`), `sid` (16-byte SID of a contained external user) or `none` |
 | `ConnectionMatchesProbe` | `true` when the opened connection targets the same server, database, authentication mode and user as the probe |
-| `VerifiedAgeSeconds` | Age of the probe result (`-1` before the first result; always `0` for the seed job) |
+| `VerifiedAgeSeconds` | Age of the cached application-connection verification (`-1` before the first result; always `0` for the seed job) |
 
 A non-`match` probe result is also logged as a warning (`SQL session principal comparison for {Service} is {Match}`).
 

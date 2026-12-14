@@ -782,12 +782,6 @@ Coverage:
   plus anonymous DAB `GET`/`POST`/`PATCH`/`DELETE` denials.
 - Browser: add while signed out, persist, reload, checkout redirects to sign-in,
   merge on sign-in and retirement (the retired capability returns 401).
-- `guest-cart:cleanup:timer-execution`: reads aggregate Application Insights
-  requests and cleanup logs for the `CleanupExpiredGuestCarts` timer over 24
-  hours. The timer logs a skip if `Sales.GuestCartSession` is unavailable during
-  asynchronous seeding. After the latest successful seed, a failed invocation
-  or logged skip fails the check. Without evidence of a completed cleanup
-  batch, the check is `BLOCKED` even if an invocation succeeded.
 
 ### Internal session-transition matrix
 
@@ -1329,7 +1323,7 @@ services or grant the runner broad roles to make a test pass.
 | MCP tools and tasks | `required:mcp-tool-http-dispatch`, `required:mcp-task-ownership-offline` | `required:mcp-task-ownership`; agent tool sweep |
 | Agent token targets | `required:agent-token-target-offline`, `required:mcp-functions-token-target-offline` | Hosted-agent canary; generation canaries |
 | Chat continuation | `required:chat-continuation-ownership-offline` | Customer/admin chat canaries |
-| Guest cart | `required:guest-cart-service-lifecycle` | Live cart and browser checks; `guest-cart:cleanup:timer-execution` |
+| Guest cart | `required:guest-cart-service-lifecycle` | Live cart and browser checks |
 | DAB | `contract:dab:write-decisions` | `required:dab-all-role-operation-decisions`; `dab:owner-rows:*` |
 | Portal sessions | `required:internal-session-transition-local` | `required:internal-session-transition-races`; `required:browser-real-login-all-sites` |
 | Inspector | `npm --prefix mcp-inspector test` | `browser:inspector:complete` |

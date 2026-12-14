@@ -39,6 +39,7 @@
     "BankGetStatus": "bank/status",
     "BankGetTransactions": "bank/transactions",
     "BankGetTransactionsByCurrency": "bank/transactions/{currencyCode}",
+    "BankInitialize": "bank/initialize",
     "CheckOrderReceipt": "orders/{salesOrderId:int}/receipt-status",
     "DownloadOrderReceipt": "orders/{salesOrderId:int}/receipt",
     "ExportManufacturingIllustrations": {
@@ -80,6 +81,7 @@
     "ManufacturingGetVendorQuality": "manufacturing/vendor-quality",
     "ManufacturingGetVendorQualityById": "manufacturing/vendor-quality/{vendorId:int}",
     "ManufacturingStatus": "manufacturing/status",
+    "ManufacturingWorkforceInitialize": "manufacturing/workforce/initialize",
     "ManufacturingWorkforce": "manufacturing/workforce",
     "ManufacturingWorkforceDetail": "manufacturing/workforce/detail",
     "NegotiateWebPubSub": "webpubsub/negotiate",

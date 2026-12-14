@@ -11,9 +11,9 @@ namespace AdventureWorks.Telemetry;
 
 /// <summary>
 /// Records which SQL server principal served this workload's connections on each trace.
-/// The principal is read by SQL itself (SUSER_SNAME/SUSER_SID) over a dedicated connection built
-/// from the same connection string, so it shares the pooled connections' credential. Only hashes
-/// and categorical comparisons with the configured managed-identity client ID are exported.
+/// The principal is read from the application connection itself (SUSER_SNAME/SUSER_SID) when
+/// SQL is already being used. Only hashes and categorical comparisons with the configured
+/// managed-identity client ID are exported.
 /// This file is compiled into both api-mcp and api-functions.
 /// </summary>
 public sealed class SqlPrincipalTelemetry : IHostedService, IObserver<DiagnosticListener>, IDisposable
@@ -22,8 +22,6 @@ public sealed class SqlPrincipalTelemetry : IHostedService, IObserver<Diagnostic
     private const string ListenerName = "SqlClientDiagnosticListener";
     private const string OpenAfterEvent = "Microsoft.Data.SqlClient.WriteConnectionOpenAfter";
     private const int MaxTrackedKeys = 10_000;
-    private static readonly TimeSpan RefreshInterval = TimeSpan.FromMinutes(10);
-    private static readonly TimeSpan RetryInterval = TimeSpan.FromSeconds(30);
     private static readonly AsyncLocal<string?> CurrentScope = new();
 
     private readonly TelemetryClient _telemetry;
@@ -35,9 +33,8 @@ public sealed class SqlPrincipalTelemetry : IHostedService, IObserver<Diagnostic
     private readonly string _expectedClientHash;
     private readonly ConcurrentDictionary<string, byte> _seen = new(StringComparer.Ordinal);
     private readonly List<IDisposable> _subscriptions = new();
+    private readonly object _verificationLock = new();
     private IDisposable? _allListeners;
-    private CancellationTokenSource? _stopping;
-    private Task? _refreshLoop;
     private volatile PrincipalState? _state;
 
     public SqlPrincipalTelemetry(TelemetryClient telemetry, ILogger<SqlPrincipalTelemetry> logger,
@@ -102,54 +99,13 @@ public sealed class SqlPrincipalTelemetry : IHostedService, IObserver<Diagnostic
             return Task.CompletedTask;
         }
         _allListeners = DiagnosticListener.AllListeners.Subscribe(this);
-        _stopping = new CancellationTokenSource();
-        using (ExecutionContext.SuppressFlow())
-            _refreshLoop = Task.Run(() => RefreshLoopAsync(_stopping.Token));
         return Task.CompletedTask;
     }
 
-    public async Task StopAsync(CancellationToken cancellationToken)
+    public Task StopAsync(CancellationToken cancellationToken)
     {
-        _stopping?.Cancel();
-        if (_refreshLoop is not null)
-        {
-            try { await _refreshLoop.WaitAsync(cancellationToken); }
-            catch (OperationCanceledException) { }
-        }
-    }
-
-    private async Task RefreshLoopAsync(CancellationToken stopping)
-    {
-        while (!stopping.IsCancellationRequested)
-        {
-            var delay = RefreshInterval;
-            try
-            {
-                await using var connection = new SqlConnection(_connectionString);
-                await connection.OpenAsync(stopping);
-                await using var command = new SqlCommand("SELECT SUSER_SNAME(), SUSER_SID()", connection);
-                await using var reader = await command.ExecuteReaderAsync(stopping);
-                if (!await reader.ReadAsync(stopping))
-                    throw new InvalidOperationException("SQL returned no principal row");
-                var name = reader.IsDBNull(0) ? null : reader.GetString(0);
-                var sid = reader.IsDBNull(1) ? null : (byte[])reader.GetValue(1);
-                var state = Classify(name, sid, _expectedClientId, DateTimeOffset.UtcNow);
-                _state = state;
-                if (state.Match != "match")
-                    _logger.LogWarning("SQL session principal comparison for {Service} is {Match}", _service, state.Match);
-            }
-            catch (OperationCanceledException) when (stopping.IsCancellationRequested)
-            {
-                return;
-            }
-            catch (Exception ex)
-            {
-                delay = RetryInterval;
-                _logger.LogWarning("SQL principal verification for {Service} failed: {Error}", _service, ex.GetType().Name);
-            }
-            try { await Task.Delay(delay, stopping); }
-            catch (OperationCanceledException) { return; }
-        }
+        Dispose();
+        return Task.CompletedTask;
     }
 
     void IObserver<DiagnosticListener>.OnNext(DiagnosticListener listener)
@@ -165,17 +121,17 @@ public sealed class SqlPrincipalTelemetry : IHostedService, IObserver<Diagnostic
 
     internal void OnConnectionOpened(object? payload)
     {
+        if (payload?.GetType().GetProperty("Connection")?.GetValue(payload) is not SqlConnection connection)
+            return;
+        var state = _state ?? VerifyPrincipal(connection);
         var activity = Activity.Current;
         if (activity is null || activity.TraceId == default)
-            return;
-        if (payload?.GetType().GetProperty("Connection")?.GetValue(payload) is not SqlConnection connection)
             return;
         var scope = CurrentScope.Value ?? "none";
         if (_seen.Count >= MaxTrackedKeys)
             _seen.Clear();
         if (!_seen.TryAdd(activity.TraceId.ToHexString() + "|" + scope, 0))
             return;
-        var state = _state;
         _telemetry.TrackEvent(EventName, new Dictionary<string, string>
         {
             ["Service"] = _service,
@@ -188,6 +144,47 @@ public sealed class SqlPrincipalTelemetry : IHostedService, IObserver<Diagnostic
             ["VerifiedAgeSeconds"] = state is null ? "-1" :
                 ((long)Math.Max(0, (DateTimeOffset.UtcNow - state.VerifiedAt).TotalSeconds)).ToString(),
         });
+    }
+
+    private PrincipalState? VerifyPrincipal(SqlConnection connection)
+    {
+        lock (_verificationLock)
+        {
+            if (_state is not null)
+                return _state;
+
+            var verifiedAt = DateTimeOffset.UtcNow;
+            if (!TargetMatches(connection.ConnectionString))
+            {
+                var mismatch = new PrincipalState("mismatch", "unknown", "connection-string", verifiedAt);
+                _state = mismatch;
+                _logger.LogWarning("SQL session principal comparison for {Service} is {Match}", _service, mismatch.Match);
+                return mismatch;
+            }
+
+            try
+            {
+                using var command = new SqlCommand("SELECT SUSER_SNAME(), SUSER_SID()", connection)
+                {
+                    CommandTimeout = 5,
+                };
+                using var reader = command.ExecuteReader();
+                if (!reader.Read())
+                    throw new InvalidOperationException("SQL returned no principal row");
+                var name = reader.IsDBNull(0) ? null : reader.GetString(0);
+                var sid = reader.IsDBNull(1) ? null : (byte[])reader.GetValue(1);
+                var state = Classify(name, sid, _expectedClientId, verifiedAt);
+                _state = state;
+                if (state.Match != "match")
+                    _logger.LogWarning("SQL session principal comparison for {Service} is {Match}", _service, state.Match);
+                return state;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning("SQL principal verification for {Service} failed: {Error}", _service, ex.GetType().Name);
+                return null;
+            }
+        }
     }
 
     internal bool TargetMatches(string? connectionString)
@@ -217,7 +214,6 @@ public sealed class SqlPrincipalTelemetry : IHostedService, IObserver<Diagnostic
                 subscription.Dispose();
             _subscriptions.Clear();
         }
-        _stopping?.Dispose();
     }
 
     private sealed class OpenObserver(SqlPrincipalTelemetry owner) : IObserver<KeyValuePair<string, object?>>

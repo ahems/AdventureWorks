@@ -4094,8 +4094,6 @@ def infra(report, deployment):
                    lambda: mcp_sql_principal_readiness(report, d))
     report.guarded("infra:functions-readiness", "infra",
                    lambda: functions_dependency_readiness(report, d))
-    report.guarded("guest-cart:cleanup:telemetry", "infra",
-                   lambda: guest_cart_cleanup_telemetry(report, d))
     for check_id, detail in [
             ("effective-sql-grants", "Current ARM inspection is not SQL permission evidence. "
              "Standalone --sql-only verifies shared runtime effective grants privately; "
@@ -4104,94 +4102,6 @@ def infra(report, deployment):
             ("all-principal-edges", "Hosted/project/seed identities and assignment conditions need edge-by-edge verification"),
             ("local-auth-exceptions", "Mount/logging/deployment credentials need exact scoped exception verification")]:
         report.add("infra:" + check_id, "infra", "BLOCKED", detail)
-
-
-def latest_successful_seed_end(executions):
-    if not isinstance(executions, list):
-        raise EvidenceError("Seed execution list has an unsupported shape")
-    ends = []
-    for execution in executions:
-        properties = execution.get("properties") if isinstance(execution, dict) else None
-        if not isinstance(properties, dict) or properties.get("status") != "Succeeded":
-            continue
-        end = properties.get("endTime")
-        try:
-            parsed = datetime.fromisoformat(re.sub(r"(\.\d{6})\d+", r"\1", end).replace("Z", "+00:00"))
-        except (TypeError, ValueError) as error:
-            raise EvidenceError("Succeeded seed execution has an invalid end time") from error
-        if parsed.tzinfo is None:
-            raise EvidenceError("Succeeded seed execution end time has no timezone")
-        ends.append(parsed.astimezone(timezone.utc))
-    return max(ends, default=None)
-
-
-def guest_cart_cleanup_telemetry(report, deployment):
-    resources = deployment.azure("resource", "list", "--resource-group",
-                                 deployment.required("AZURE_RESOURCE_GROUP"),
-                                 "--resource-type", "Microsoft.Insights/components", "--query", "[].id")
-    if (not isinstance(resources, list) or len(resources) != 1 or
-            not isinstance(resources[0], str) or not resources[0]):
-        raise EvidenceError("A unique selected-environment telemetry resource is required")
-    seeded = latest_successful_seed_end(deployment.azure(
-        "containerapp", "job", "execution", "list", "-g", deployment.required("AZURE_RESOURCE_GROUP"),
-        "-n", deployment.required("SERVICE_SEED_JOB_NAME")))
-    if seeded is None:
-        report.add("guest-cart:cleanup:timer-execution", "infra", "BLOCKED",
-                   "No successful seed execution was found, so the guest-cart table may not exist yet; "
-                   "timer telemetry is not evaluated.")
-        return
-    boundary = seeded.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-    completed_message = "Expired guest-cart cleanup batch completed"
-    skipped_message = "Expired guest-cart cleanup skipped: Sales.GuestCartSession is not available"
-    # A tick can return successfully without running cleanup when the SQL table is missing.
-    result = deployment.azure(
-        "monitor", "app-insights", "query", "--app", resources[0], "--analytics-query",
-        "requests | where timestamp > ago(24h) | where name == 'CleanupExpiredGuestCarts' "
-        "| join kind=leftouter (traces | where timestamp > ago(24h) and isnotempty(operation_Id) "
-        f"| where message in ('{completed_message}', '{skipped_message}') "
-        f"| summarize completed=countif(message == '{completed_message}'), "
-        f"skipped=countif(message == '{skipped_message}') by operation_Id) on operation_Id "
-        f"| extend afterSeed = timestamp > datetime({boundary}) "
-        "| summarize invocations=countif(afterSeed), successes=countif(afterSeed and success == true), "
-        "failures=countif(afterSeed and success == false), latest=maxif(timestamp, afterSeed), "
-        "preSeedFailures=countif(not(afterSeed) and success == false), "
-        "completedBatches=countif(afterSeed and success == true and completed > 0), "
-        "postSeedSkips=countif(afterSeed and skipped > 0)")
-    try:
-        table, = result["tables"]
-        row, = table["rows"]
-        names = [column["name"] for column in table["columns"]]
-        if (names != ["invocations", "successes", "failures", "latest", "preSeedFailures",
-                      "completedBatches", "postSeedSkips"] or len(row) != 7):
-            raise ValueError("Unexpected aggregate columns")
-        total, succeeded, failed, latest, pre_seed, completed, skipped = row
-        if total == 0 and latest == "":
-            latest = None
-        if (any(type(value) is not int or value < 0
-                for value in [total, succeeded, failed, pre_seed, completed, skipped]) or
-                succeeded + failed > total or completed > succeeded or skipped > total or
-                (total == 0 and latest is not None)):
-            raise ValueError("Invalid aggregate values")
-        if total > 0:
-            if not isinstance(latest, str):
-                raise ValueError("Missing aggregate timestamp")
-            # Kusto emits 100-ns ticks; Python 3.10 accepts only microseconds.
-            normalized = re.sub(r"(\.\d{6})\d+(?=Z$)", r"\1", latest)
-            if datetime.fromisoformat(normalized.replace("Z", "+00:00")).tzinfo is None:
-                raise ValueError("Missing aggregate timezone")
-    except (KeyError, TypeError, ValueError) as error:
-        raise EvidenceError("Guest-cart timer telemetry has an unsupported aggregate shape") from error
-    report.inventory["guestCartCleanupTimer"] = {
-        **dict(zip(names, [total, succeeded, failed, latest, pre_seed, completed, skipped])),
-        "seedCompleted": boundary}
-    report.add("guest-cart:cleanup:timer-execution", "infra",
-               "FAIL" if failed or skipped else "PASS" if completed else "BLOCKED",
-               f"Sampled timer runs in the last 24h after the latest successful seed ({boundary}): "
-               f"total={total}, successful invocations={succeeded}, completed batches={completed}, "
-               f"skipped={skipped}, failed={failed}; {pre_seed} earlier failure(s) are excluded. "
-               "Only aggregate telemetry is read; no timer, SQL mutation or clock change is triggered. "
-               "A completed batch does not prove expired-row selection, batch size or deletion effects; "
-               "missing completion evidence is not proof the timer never ran.")
 
 
 def load_auth_helper():

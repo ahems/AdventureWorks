@@ -137,14 +137,44 @@ public sealed class OwnedCartLifecycleTests
 
         var session = await service.CreateSessionAsync(default);
 
-        var insert = Assert.Single(connection.Mutations);
+        var insert = Assert.Single(connection.Mutations, m => m.Sql.Contains(
+            "INSERT Sales.GuestCartSession", StringComparison.Ordinal));
         Assert.Equal(CreatedAt.UtcDateTime, insert.Parameters["@now"]);
         Assert.Equal(ExpiresAt.UtcDateTime, insert.Parameters["@expires"]);
         Assert.Equal(ExpiresAt, session.ExpiresAt);
         Assert.Equal(SHA256.HashData(Convert.FromHexString(session.Token)), insert.Parameters["@hash"]);
         Assert.DoesNotContain(session.Token, insert.Parameters.Values.OfType<string>());
+        Assert.Equal(new[] { "cleanup:0", "capacity", "insert" }, connection.Statements);
         Assert.True(connection.Transaction.Committed);
         Assert.Equal(IsolationLevel.Serializable, connection.Transaction.IsolationLevel);
+    }
+
+    [Fact]
+    public async Task Session_creation_cleans_expired_carts_in_bounded_batches_before_capacity_check()
+    {
+        var connection = new Connection(ExpiresAt) { SessionCount = 10000, ExpiredSessionsRemaining = 501 };
+        var service = new Service(connection, new Clock(CreatedAt));
+
+        await service.CreateSessionAsync(default);
+
+        Assert.Equal(new[] { "cleanup:500", "cleanup:1", "capacity", "insert" }, connection.Statements);
+        Assert.Equal(9499L, connection.SessionCount);
+        Assert.Equal(0, connection.ExpiredSessionsRemaining);
+        Assert.True(connection.Transaction.Committed);
+    }
+
+    [Fact]
+    public async Task Session_creation_still_enforces_capacity_when_no_sessions_are_expired()
+    {
+        var connection = new Connection(ExpiresAt) { SessionCount = 10000 };
+        var service = new Service(connection, new Clock(CreatedAt));
+
+        var error = await Assert.ThrowsAsync<CartAccessException>(() => service.CreateSessionAsync(default));
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, error.Status);
+        Assert.Equal("guest_session_capacity_reached", error.Message);
+        Assert.Equal(new[] { "cleanup:0", "capacity" }, connection.Statements);
+        Assert.False(connection.Transaction.Committed);
     }
 
     [Fact]
@@ -160,32 +190,6 @@ public sealed class OwnedCartLifecycleTests
         Assert.Empty(connection.Mutations);
         Assert.Equal(0, connection.LockCount);
         Assert.Equal(0, connection.CartReads);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Cleanup_only_runs_when_guest_cart_schema_exists(bool schemaExists)
-    {
-        var connection = new Connection(ExpiresAt) { GuestCartSchemaExists = schemaExists };
-        var service = new Service(connection, new Clock(ExpiresAt));
-
-        Assert.Equal(schemaExists, await service.TryCleanupAsync(default));
-        if (schemaExists)
-            Assert.Single(connection.Mutations);
-        else
-            Assert.Empty(connection.Mutations);
-    }
-
-    [Fact]
-    public async Task Cleanup_does_not_hide_mutation_timeout()
-    {
-        var connection = new Connection(ExpiresAt) { MutationTimeout = new TimeoutException() };
-        var service = new Service(connection, new Clock(ExpiresAt));
-
-        await Assert.ThrowsAsync<TimeoutException>(() => service.TryCleanupAsync(default));
-
-        Assert.False(connection.Transaction.Committed);
     }
 
     private static Task Invoke(OwnedCartService service, string operation) => operation switch
@@ -219,12 +223,13 @@ public sealed class OwnedCartLifecycleTests
         public DateTimeOffset ExpiresAt { get; } = expiresAt;
         public DateTimeOffset? RetiredAt { get; init; }
         public int? MergedOwner { get; init; }
-        public bool GuestCartSchemaExists { get; init; } = true;
-        public TimeoutException? MutationTimeout { get; init; }
+        public long SessionCount { get; set; }
+        public int ExpiredSessionsRemaining { get; set; }
         public Action? OnLock { get; set; }
         public int LockCount { get; private set; }
         public int CartReads { get; private set; }
         public List<Mutation> Mutations { get; } = [];
+        public List<string> Statements { get; } = [];
         public Transaction Transaction { get; } = new();
         [AllowNull]
         public override string ConnectionString { get; set; } = "";
@@ -271,17 +276,29 @@ public sealed class OwnedCartLifecycleTests
             }
             else
             {
-                if (MutationTimeout is not null)
-                    throw MutationTimeout;
                 Mutations.Add(new(sql, parameters));
+                if (sql.Contains("INSERT Sales.GuestCartSession", StringComparison.Ordinal))
+                    Statements.Add("insert");
             }
             return 1;
         }
 
-        public object ExecuteScalar(string sql)
+        public object ExecuteScalar(string sql, Dictionary<string, object?> parameters)
         {
-            if (sql.Contains("OBJECT_ID", StringComparison.Ordinal))
-                return GuestCartSchemaExists ? 1 : DBNull.Value;
+            if (sql.Contains("SELECT @removed", StringComparison.Ordinal))
+            {
+                var removed = Math.Min(500, ExpiredSessionsRemaining);
+                ExpiredSessionsRemaining -= removed;
+                SessionCount -= removed;
+                Mutations.Add(new(sql, parameters));
+                Statements.Add($"cleanup:{removed}");
+                return removed;
+            }
+            if (sql.Contains("COUNT_BIG", StringComparison.Ordinal))
+            {
+                Statements.Add("capacity");
+                return SessionCount;
+            }
             return 0L;
         }
     }
@@ -318,7 +335,8 @@ public sealed class OwnedCartLifecycleTests
         public override void Prepare() { }
         public override int ExecuteNonQuery() => connection.Execute(CommandText,
             Parameters.Cast<DbParameter>().ToDictionary(parameter => parameter.ParameterName, parameter => parameter.Value));
-        public override object ExecuteScalar() => connection.ExecuteScalar(CommandText);
+        public override object ExecuteScalar() => connection.ExecuteScalar(CommandText,
+            Parameters.Cast<DbParameter>().ToDictionary(parameter => parameter.ParameterName, parameter => parameter.Value));
         protected override DbDataReader ExecuteDbDataReader(CommandBehavior behavior) => connection.Read(CommandText);
     }
 }

@@ -49,6 +49,11 @@ public record RunWoItem(int WorkOrderId, int ProductId, int? ParentProductId, bo
 public record ManufacturingRunRecord(string RunId, int RootProductId, int RootWorkOrderId, DateTime StartedUtc, List<RunWoItem> WorkOrders);
 public record BeginManufacturingResult(string RunId, int RootWorkOrderId, int TotalWorkOrders, int LeafWorkOrders, List<InventoryWarning> Warnings);
 
+public interface IWorkOrderShortageCleanup
+{
+    Task<int> RemoveShortagesForWorkOrderAsync(int workOrderId);
+}
+
 internal class LocationSlot
 {
     public int SlotIndex { get; set; }
@@ -57,7 +62,7 @@ internal class LocationSlot
 
 // ── Service ──────────────────────────────────────────────────────────────────
 
-public class WorkOrderSimulationService
+public class WorkOrderSimulationService : IWorkOrderShortageCleanup
 {
     // Table Storage — one table, multiple logical partitions
     private const string TABLE_NAME = "awManufacturing";
@@ -977,62 +982,47 @@ public class WorkOrderSimulationService
         catch (Azure.RequestFailedException ex) when (ex.Status == 404) { /* Already gone */ }
     }
 
-    /// <summary>Returns shortages whose work order still exists. Read-only; stale rows are
-    /// removed by <see cref="PruneStaleShortagesAsync"/>.</summary>
+    /// <summary>Returns the current shortage rows from Table Storage.</summary>
     public async Task<List<ShortageData>> GetAllShortagesAsync()
     {
-        var (valid, _) = await SplitShortagesAsync();
-        return valid.Select(entity => new ShortageData(
+        var shortages = new List<ShortageData>();
+        await foreach (var entity in _tableClient.QueryAsync<TableEntity>(
+            filter: $"PartitionKey eq '{PART_SHORTAGE}'"))
+        {
+            shortages.Add(new ShortageData(
             entity.GetInt32("WorkOrderId") ?? 0,
             entity.GetInt32("ProductId") ?? 0,
             entity.GetString("ProductName") ?? "",
             entity.GetInt32("Needed") ?? 0,
             entity.GetInt32("Available") ?? 0,
             entity.GetInt32("Shortfall") ?? 0,
-            entity.GetDateTimeOffset("LastRetryUtc")?.UtcDateTime ?? DateTime.UtcNow)).ToList();
+            entity.GetDateTimeOffset("LastRetryUtc")?.UtcDateTime ?? DateTime.UtcNow));
+        }
+        return shortages;
     }
 
-    /// <summary>Deletes shortage rows that reference deleted work orders. Returns the number removed.</summary>
-    public async Task<int> PruneStaleShortagesAsync()
+    /// <summary>Deletes shortage rows when CES reports that their work order was deleted.</summary>
+    public async Task<int> RemoveShortagesForWorkOrderAsync(int workOrderId)
     {
-        var (_, stale) = await SplitShortagesAsync();
+        if (workOrderId <= 0)
+            throw new ArgumentOutOfRangeException(nameof(workOrderId));
+
+        var stale = new List<TableEntity>();
+        await foreach (var entity in _tableClient.QueryAsync<TableEntity>(
+            filter: $"PartitionKey eq '{PART_SHORTAGE}' and WorkOrderId eq {workOrderId}"))
+            stale.Add(entity);
+
+        var deleted = 0;
         foreach (var entity in stale)
         {
             try
             {
                 await _tableClient.DeleteEntityAsync(entity.PartitionKey, entity.RowKey);
+                deleted++;
             }
             catch (Azure.RequestFailedException ex) when (ex.Status == 404) { /* Already gone */ }
         }
-        return stale.Count;
-    }
-
-    private async Task<(List<TableEntity> Valid, List<TableEntity> Stale)> SplitShortagesAsync()
-    {
-        var entities = new List<TableEntity>();
-        await foreach (var entity in _tableClient.QueryAsync<TableEntity>(
-            filter: $"PartitionKey eq '{PART_SHORTAGE}'"))
-        {
-            entities.Add(entity);
-        }
-        if (entities.Count == 0) return (entities, new List<TableEntity>());
-
-        var woIds = entities.Select(e => e.GetInt32("WorkOrderId") ?? 0).Where(id => id > 0).Distinct().ToList();
-        var validIds = new HashSet<int>();
-        if (woIds.Count > 0)
-        {
-            using var conn = await GetConnectionAsync();
-            foreach (var batch in woIds.Chunk(500))
-            {
-                var rows = await conn.QueryAsync<int>(
-                    "SELECT WorkOrderID FROM Production.WorkOrder WHERE WorkOrderID IN @Ids", new { Ids = batch });
-                foreach (var id in rows) validIds.Add(id);
-            }
-        }
-
-        var valid = entities.Where(e => validIds.Contains(e.GetInt32("WorkOrderId") ?? 0)).ToList();
-        var stale = entities.Where(e => !validIds.Contains(e.GetInt32("WorkOrderId") ?? 0)).ToList();
-        return (valid, stale);
+        return deleted;
     }
 
     // ── Scrap events (Table Storage) ─────────────────────────────────────────

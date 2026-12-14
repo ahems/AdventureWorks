@@ -14,8 +14,7 @@ namespace api_functions.Functions;
 /// B2C orders (OnlineOrderFlag=1) and B2B store orders (OnlineOrderFlag=0) use
 /// separate, independently configurable minimum-day thresholds.
 ///
-/// Timer fires every hour.  An HTTP POST endpoint is also exposed for manual
-/// triggering during development or testing:
+/// Delivery promotion is user-initiated through the HTTP POST endpoint:
 ///   POST /api/orders/delivery/trigger
 ///
 /// Order notification emails are gated behind the ORDER_NOTIFICATIONS_EMAIL_ENABLED
@@ -51,17 +50,7 @@ public class OrderDeliveryTimerFunction
             "true", StringComparison.OrdinalIgnoreCase);
     }
 
-    // ── Timer trigger: every hour at :00 ─────────────────────────────────────
-
-    [Function("OrderDelivery_Timer")]
-    public async Task RunTimer(
-        [TimerTrigger("0 0 * * * *")] TimerInfo timer)
-    {
-        _logger.LogInformation("[OrderDelivery] Timer fired.");
-        await ProcessDeliveriesAsync();
-    }
-
-    // ── HTTP trigger: manual / test ───────────────────────────────────────────
+    // ── User-initiated HTTP trigger ───────────────────────────────────────────
 
     [Function("OrderDelivery_HttpTrigger")]
     public async Task<HttpResponseData> RunHttp(

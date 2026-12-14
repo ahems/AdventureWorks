@@ -383,6 +383,17 @@ public class ManufacturingControlFunction
 
     // ── GET /api/manufacturing/workforce ─────────────────────────────────────
 
+    [Function(nameof(ManufacturingWorkforceInitialize))]
+    public async Task<HttpResponseData> ManufacturingWorkforceInitialize(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "manufacturing/workforce/initialize")]
+        HttpRequestData req)
+    {
+        await _workforce.InitializeAsync();
+        var response = req.CreateResponse(HttpStatusCode.OK);
+        await response.WriteAsJsonAsync(new { initialized = true });
+        return response;
+    }
+
     [Function(nameof(ManufacturingWorkforce))]
     public async Task<HttpResponseData> ManufacturingWorkforce(
         [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "manufacturing/workforce")]

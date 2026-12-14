@@ -78,8 +78,7 @@ sequenceDiagram
 
 The storefront keeps the guest session in `localStorage` (`adventureworks_guest_cart`), caches the cart under the React Query key `["shoppingCart", id]` and serializes cart writes across tabs with `navigator.locks`. Adding an item sends the `Product_AddToCart` telemetry event.
 
-The `CleanupExpiredGuestCarts` timer runs every 10 minutes and deletes up to 500 expired guest sessions per run.
-If the seed job has not created `Sales.GuestCartSession` yet, the timer logs a warning, skips the batch, and checks again on its next scheduled run. Other database errors still fail the run.
+Guest sessions expire after 24 hours and are rejected on every cart access after expiry. Physical cleanup runs in bounded batches of up to 500 expired sessions inside the next guest-session creation transaction, before the 10,000-session capacity check. No cleanup timer runs while the demo is idle.
 
 ### Checkout
 

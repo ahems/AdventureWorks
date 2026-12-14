@@ -15,6 +15,7 @@ namespace api_functions.Functions;
 public sealed class DatabaseChangeNotifications(
     WebPubSubService publisher,
     OrderPlacedProcessor orders,
+    IWorkOrderShortageCleanup shortages,
     ILogger<DatabaseChangeNotifications> logger)
 {
     public const string OrderHeaderTable = "Sales.SalesOrderHeader";
@@ -60,6 +61,7 @@ public sealed class DatabaseChangeNotifications(
         attempt.Tag("causal.boundary", "sql-change-event-streaming");
         var changes = new List<SqlChangeEvent>(events.Length);
         var placedOrders = new List<OrderPlacedChange>();
+        var deletedWorkOrders = new HashSet<int>();
         foreach (var message in events)
         {
             BackgroundWorkTelemetry.RecordNotificationAge(message.EnqueuedTime.UtcDateTime);
@@ -76,6 +78,13 @@ public sealed class DatabaseChangeNotifications(
             {
                 if (SqlChangeEventParser.ParseOrderPlacement(body) is { } order) placedOrders.Add(order);
                 else logger.LogError("Sales.SalesOrderHeader insert event has no SalesOrderID primary key; order not processed.");
+            }
+            if (change is { Entity: "Production.WorkOrder", ChangeType: "Delete" })
+            {
+                if (SqlChangeEventParser.ParseDeletedWorkOrderId(body) is { } workOrderId)
+                    deletedWorkOrders.Add(workOrderId);
+                else
+                    logger.LogError("Production.WorkOrder delete event has no WorkOrderID primary key; stale shortages may remain.");
             }
         }
         BackgroundWorkTelemetry.RecordNotificationBatch(changes.Count);
@@ -94,6 +103,19 @@ public sealed class DatabaseChangeNotifications(
         attempt.Tag("publish.stage", "coalescing-call");
 
         var failures = new List<Exception>();
+        foreach (var workOrderId in deletedWorkOrders)
+        {
+            try
+            {
+                await shortages.RemoveShortagesForWorkOrderAsync(workOrderId);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Failed to remove shortage rows for deleted WorkOrderID={WorkOrderId}; the batch will be retried.",
+                    workOrderId);
+                failures.Add(ex);
+            }
+        }
         foreach (var order in placedOrders.GroupBy(o => o.SalesOrderId)
                      .Select(g => g.FirstOrDefault(o => o.CustomerId is not null && o.OnlineOrderFlag is not null) ?? g.First()))
         {
@@ -109,6 +131,7 @@ public sealed class DatabaseChangeNotifications(
             }
         }
         attempt.Tag("orders.placed", placedOrders.Count);
+        attempt.Tag("workorders.deleted", deletedWorkOrders.Count);
         if (failures.Count > 0)
         {
             attempt.SetOutcome("partial");
@@ -122,8 +145,8 @@ public sealed record SqlChangeEvent(string Entity, string ChangeType);
 
 /// <summary>
 /// Parses the CES CloudEvent envelope (type com.microsoft.SQL.CES.DML.V1). <see cref="Parse"/> reads
-/// only the table and operation; <see cref="ParseOrderPlacement"/> also reads the order key and the
-/// fields post-checkout processing needs. The live service numbers the first segment as 1, while documented
+/// only the table and operation; the specialized parsers also read event keys and the fields their
+/// downstream processing needs. The live service numbers the first segment as 1, while documented
 /// examples also use 0. Both are accepted; later segments are ignored. Truncated first
 /// segments fall back to a header scan.
 /// </summary>
@@ -209,6 +232,46 @@ public static partial class SqlChangeEventParser
         return salesOrderId is > 0 ? new OrderPlacedChange(salesOrderId.Value, customerId, onlineOrderFlag) : null;
     }
 
+    public static int? ParseDeletedWorkOrderId(string body)
+    {
+        int? workOrderId = null;
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            if (document.RootElement.TryGetProperty("data", out var data))
+            {
+                using var nested = data.ValueKind == JsonValueKind.String ? JsonDocument.Parse(data.GetString()!) : null;
+                var payload = nested?.RootElement ?? data;
+                if (payload.ValueKind == JsonValueKind.Object)
+                {
+                    if (payload.TryGetProperty("eventsource", out var source) && source.ValueKind == JsonValueKind.Object &&
+                        source.TryGetProperty("pkkey", out var keys) && keys.ValueKind == JsonValueKind.Array)
+                        foreach (var key in keys.EnumerateArray())
+                            if (string.Equals(ReadString(key, "columnname"), "WorkOrderID", StringComparison.OrdinalIgnoreCase))
+                                workOrderId = ReadInt(key, "value");
+
+                    if (workOrderId is null && payload.TryGetProperty("eventrow", out var row) &&
+                        row.ValueKind == JsonValueKind.Object && row.TryGetProperty("old", out var old))
+                    {
+                        using var oldDocument = old.ValueKind == JsonValueKind.String
+                            ? JsonDocument.Parse(old.GetString()!)
+                            : null;
+                        workOrderId = ReadInt(oldDocument?.RootElement ?? old, "WorkOrderID");
+                    }
+                }
+            }
+        }
+        catch (JsonException)
+        {
+        }
+
+        if (workOrderId is null && WorkOrderKeyPattern().Match(body.Replace("\\\"", "\"")) is { Success: true } match &&
+            int.TryParse(match.Groups[1].Value, System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+            workOrderId = parsed;
+        return workOrderId is > 0 ? workOrderId : null;
+    }
+
     private static int? ReadInt(JsonElement element, string name)
     {
         if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty(name, out var value)) return null;
@@ -272,6 +335,9 @@ public static partial class SqlChangeEventParser
 
     [GeneratedRegex("\"columnname\"\\s*:\\s*\"SalesOrderID\"\\s*,\\s*\"value\"\\s*:\\s*\"?([0-9]+)")]
     private static partial Regex OrderKeyPattern();
+
+    [GeneratedRegex("\"columnname\"\\s*:\\s*\"WorkOrderID\"\\s*,\\s*\"value\"\\s*:\\s*\"?([0-9]+)")]
+    private static partial Regex WorkOrderKeyPattern();
 
     [GeneratedRegex("\"operation\"\\s*:\\s*\"([A-Za-z]+)\"")]
     private static partial Regex OperationPattern();

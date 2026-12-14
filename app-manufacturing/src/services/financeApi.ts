@@ -57,7 +57,24 @@ export interface BankTransaction {
 
 // ── API calls ────────────────────────────────────────────────────────────────
 
+let bankInitialization: Promise<void> | undefined;
+
+async function ensureBankInitialized(): Promise<void> {
+  if (!bankInitialization) {
+    bankInitialization = fetch(`${BASE}/bank/initialize`, { method: "POST" })
+      .then((res) => {
+        if (!res.ok) throw new Error(`Bank initialization failed: ${res.status}`);
+      })
+      .catch((error: unknown) => {
+        bankInitialization = undefined;
+        throw error;
+      });
+  }
+  await bankInitialization;
+}
+
 export async function fetchBankStatus(): Promise<BankStatusResponse> {
+  await ensureBankInitialized();
   const res = await fetch(`${BASE}/bank/status`);
   if (!res.ok) throw new Error(`Bank status failed: ${res.status}`);
   return res.json();
@@ -72,6 +89,7 @@ export async function fetchFinancialSummary(): Promise<FinancialSummary> {
 export async function fetchRecentTransactions(
   maxCount = 50,
 ): Promise<BankTransaction[]> {
+  await ensureBankInitialized();
   const res = await fetch(`${BASE}/bank/transactions?maxCount=${maxCount}`);
   if (!res.ok) throw new Error(`Transactions failed: ${res.status}`);
   return res.json();

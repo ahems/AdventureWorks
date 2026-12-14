@@ -88,7 +88,7 @@ Source files: `CheckoutFunctions.cs`, `OrderDetailFunctions.cs`, `StoreOrderFunc
 
 ### Order pipeline, status processing and delivery
 
-Source files: `ProcessSalesOrderStatus.cs`, `OrderStatusFunctions.cs`, `OrderPipelineControlFunction.cs`, `OrderDeliveryTimerFunction.cs`, `OrderCancelFunctions.cs`. 11 functions. New orders are started by `DatabaseChanges` (below) through `OrderPlacedProcessor`.
+Source files: `ProcessSalesOrderStatus.cs`, `OrderStatusFunctions.cs`, `OrderPipelineControlFunction.cs`, `OrderDeliveryTimerFunction.cs`, `OrderCancelFunctions.cs`. 10 functions. New orders are started by `DatabaseChanges` (below) through `OrderPlacedProcessor`.
 
 | Function | Trigger | Method and route / source | Tier | Scope | Web PubSub push | Notes |
 |---|---|---|---|---|---|---|
@@ -101,12 +101,11 @@ Source files: `ProcessSalesOrderStatus.cs`, `OrderStatusFunctions.cs`, `OrderPip
 | `OrderPipeline_GetStatus` | HTTP | GET `/api/orders/pipeline/status` | Internal | `orders.read` | — | — |
 | `OrderPipeline_PromotePending` | HTTP | POST `/api/orders/pipeline/promote-pending` | Internal | `orders.write` | — | — |
 | `OrderPipeline_PromoteApproved` | HTTP | POST `/api/orders/pipeline/promote-approved` | Internal | `orders.write` | — | — |
-| `OrderDelivery_Timer` | Timer | `0 0 * * * *` | — | — | — | — |
-| `OrderDelivery_HttpTrigger` | HTTP | POST `/api/orders/delivery/trigger` | Internal | `orders.write` | orders:orders-delivered | Promotes Status 5→7, sends delivered emails (flag-gated), pushes orders event |
+| `OrderDelivery_HttpTrigger` | HTTP | POST `/api/orders/delivery/trigger` | Internal | `orders.write` | orders:orders-delivered | User-initiated promotion of Status 5→7, sends delivered emails (flag-gated), pushes orders event |
 
 ### Carts and cart recovery
 
-Source files: `OwnedCartFunctions.cs`, `CartRecoveryAnalysisFunction.cs`. 6 functions.
+Source files: `OwnedCartFunctions.cs`, `CartRecoveryAnalysisFunction.cs`. 5 functions.
 
 | Function | Trigger | Method and route / source | Tier | Scope | Web PubSub push | Notes |
 |---|---|---|---|---|---|---|
@@ -114,7 +113,6 @@ Source files: `OwnedCartFunctions.cs`, `CartRecoveryAnalysisFunction.cs`. 6 func
 | `OwnedCartItems` | HTTP | GET,POST,DELETE `/api/cart/items` | Public | — | — | — |
 | `OwnedCartItem` | HTTP | PATCH,DELETE `/api/cart/items/{id:int}` | Public | — | — | — |
 | `MergeGuestCart` | HTTP | POST `/api/cart/merge` | Consumer | `orders.write` | — | Ownership: consumer + guest session |
-| `CleanupExpiredGuestCarts` | Timer | `0 */10 * * * *` | — | — | — | — |
 | `AnalyzeCartRecovery` | HTTP | POST `/api/carts/analyze-recovery` | Internal | `admin.read` | — | — |
 
 ### Customers, addresses, passwords and payment methods
@@ -304,7 +302,8 @@ Source files: `ManufacturingControlFunction.cs`, `ManufacturingPlanningFunction.
 | `GetLocationConfig` | HTTP | GET `/api/manufacturing/location-config` | Internal | `manufacturing.read` | — | Also called by api-mcp (MCP tool proxy) |
 | `PutLocationConfig` | HTTP | PUT `/api/manufacturing/location-config/{locationId:int}` | Internal | `manufacturing.write` | manufacturing-ops:config-changed | Also called by api-mcp (MCP tool proxy) |
 | `ManufacturingWorkforce` | HTTP | GET `/api/manufacturing/workforce` | Internal | `manufacturing.read` | — | Also called by api-mcp (MCP tool proxy) |
-| `ManufacturingWorkforceDetail` | HTTP | GET `/api/manufacturing/workforce/detail` | Internal | `manufacturing.read` | — | Read-only; seeded by `SimulationMaintenance_Timer` |
+| `ManufacturingWorkforceDetail` | HTTP | GET `/api/manufacturing/workforce/detail` | Internal | `manufacturing.read` | — | Read-only; frontend initializes workforce through the explicit POST route |
+| `ManufacturingWorkforceInitialize` | HTTP | POST `/api/manufacturing/workforce/initialize` | Internal | `manufacturing.write` | — | Explicitly initializes workforce data from `HumanResources` |
 | `ManufacturingGetScrapEvents` | HTTP | GET `/api/manufacturing/scrap-events` | Internal | `manufacturing.read` | — | Also called by api-mcp (MCP tool proxy) |
 | `ManufacturingGetVendorQuality` | HTTP | GET `/api/manufacturing/vendor-quality` | Internal | `manufacturing.read` | — | Also called by api-mcp (MCP tool proxy) |
 | `ManufacturingGetVendorQualityById` | HTTP | GET `/api/manufacturing/vendor-quality/{vendorId:int}` | Internal | `manufacturing.read` | — | Also called by api-mcp (MCP tool proxy) |
@@ -318,7 +317,7 @@ Source files: `ManufacturingControlFunction.cs`, `ManufacturingPlanningFunction.
 | `PlanShortageForeceast` | HTTP | GET `/api/plan/shortage-forecast` | Internal | `manufacturing.read` | — | Also called by api-mcp (MCP tool proxy) |
 | `PlanReorderRecommendations` | HTTP | GET `/api/plan/reorder-recommendations` | Internal | `manufacturing.read` | — | Also called by api-mcp (MCP tool proxy) |
 | `WorkOrderOperationProcessor` | Queue | `production-wo-queue` | — | — | manufacturing-ops:shortage-updated; manufacturing-ops:routing-updated; manufacturing-ops:scrap-event; manufacturing-ops:wo-completed; warehouse:inventory-updated; manufacturing-ops:state-changed (table) | — |
-| `SimulationMaintenance_Timer` | Timer | `0 * * * * *` (also on startup) | — | — | manufacturing-agent, manufacturing-ops, warehouse, supply-chain, finance (table writes) | Idempotently seeds bank, warehouse, workforce and supply-chain state; persists the agent auto-shutoff; rejects expired or over-cap proposals; prunes shortages for deleted work orders. Keeps those GET routes read-only |
+| `SimulationMaintenance_Timer` | Timer | `0 * * * * *` (also on startup) | — | — | manufacturing-agent (table writes) | Table-backed agent auto-shutoff and proposal expiry; no SQL simulator initialization or SQL pruning |
 
 ### Manufacturing agent and proposals
 
@@ -361,17 +360,17 @@ Source files: `WarehouseFunction.cs`, `WarehouseOperationProcessorFunction.cs`. 
 | Function | Trigger | Method and route / source | Tier | Scope | Web PubSub push | Notes |
 |---|---|---|---|---|---|---|
 | `WarehouseInitialize` | HTTP | POST `/api/warehouse/initialize` | Internal | `manufacturing.write` | — | — |
-| `WarehouseStatus` | HTTP | GET `/api/warehouse/status` | Internal | `manufacturing.read` | — | Read-only; seeded by `SimulationMaintenance_Timer` |
+| `WarehouseStatus` | HTTP | GET `/api/warehouse/status` | Internal | `manufacturing.read` | — | Read-only; frontend initializes warehouse through `WarehouseInitialize` |
 | `WarehouseActiveOperations` | HTTP | GET `/api/warehouse/active` | Internal | `manufacturing.read` | — | — |
-| `WarehouseWorkforce` | HTTP | GET `/api/warehouse/workforce` | Internal | `manufacturing.read` | — | Read-only; seeded by `SimulationMaintenance_Timer` |
+| `WarehouseWorkforce` | HTTP | GET `/api/warehouse/workforce` | Internal | `manufacturing.read` | — | Read-only; frontend initializes warehouse through `WarehouseInitialize` |
 | `WarehouseWorkforceDetail` | HTTP | GET `/api/warehouse/workforce/detail` | Internal | `manufacturing.read` | — | — |
 | `WarehouseMetrics` | HTTP | GET `/api/warehouse/metrics` | Internal | `manufacturing.read` | — | — |
 | `WarehouseDamageEvents` | HTTP | GET `/api/warehouse/damage-events` | Internal | `manufacturing.read` | — | — |
-| `WarehouseGetSubcategoryConfig` | HTTP | GET `/api/warehouse/subcategory-config` | Internal | `manufacturing.read` | — | Read-only; seeded by `SimulationMaintenance_Timer` |
+| `WarehouseGetSubcategoryConfig` | HTTP | GET `/api/warehouse/subcategory-config` | Internal | `manufacturing.read` | — | Read-only; frontend initializes warehouse through `WarehouseInitialize` |
 | `WarehouseUpdateSubcategoryConfig` | HTTP | PUT `/api/warehouse/subcategory-config/{id}` | Internal | `manufacturing.write` | warehouse:config-changed | — |
-| `WarehouseGetSupplierReceiveConfig` | HTTP | GET `/api/warehouse/supplier-receive-config` | Internal | `manufacturing.read` | — | Read-only; seeded by `SimulationMaintenance_Timer` |
+| `WarehouseGetSupplierReceiveConfig` | HTTP | GET `/api/warehouse/supplier-receive-config` | Internal | `manufacturing.read` | — | Read-only; frontend initializes warehouse through `WarehouseInitialize` |
 | `WarehouseUpdateSupplierReceiveConfig` | HTTP | PUT `/api/warehouse/supplier-receive-config/{id}` | Internal | `manufacturing.write` | — | — |
-| `WarehouseGetDamageConfig` | HTTP | GET `/api/warehouse/damage-config` | Internal | `manufacturing.read` | — | Read-only; seeded by `SimulationMaintenance_Timer` |
+| `WarehouseGetDamageConfig` | HTTP | GET `/api/warehouse/damage-config` | Internal | `manufacturing.read` | — | Read-only; frontend initializes warehouse through `WarehouseInitialize` |
 | `WarehouseUpdateDamageConfig` | HTTP | PUT `/api/warehouse/damage-config/{operationType}` | Internal | `manufacturing.write` | — | — |
 | `WarehouseOperationProcessor` | Queue | `warehouse-ops-queue` | — | — | warehouse:operation-completed; warehouse:state-changed (table) | — |
 
@@ -402,7 +401,8 @@ Source files: `BankControlFunction.cs`, `SimulatorControlFunction.cs`, `Transact
 | Function | Trigger | Method and route / source | Tier | Scope | Web PubSub push | Notes |
 |---|---|---|---|---|---|---|
 | `BankGetStatus` | HTTP | GET `/api/bank/status` | Internal | `manufacturing.read` | — | Also called by api-mcp (MCP tool proxy) |
-| `BankGetAccounts` | HTTP | GET `/api/bank/accounts` | Internal | `sales.read` | — | Read-only; seeded by `SimulationMaintenance_Timer` |
+| `BankInitialize` | HTTP | POST `/api/bank/initialize` | Internal | `manufacturing.write` | — | Initializes bank accounts on demand; manufacturing finance screen invokes it before bank reads |
+| `BankGetAccounts` | HTTP | GET `/api/bank/accounts` | Internal | `sales.read` | — | Read-only |
 | `BankGetAccount` | HTTP | GET `/api/bank/accounts/{currencyCode}` | Internal | `sales.read` | — | Also called by api-mcp (MCP tool proxy) |
 | `BankGetTransactions` | HTTP | GET `/api/bank/transactions` | Internal | `manufacturing.read` | — | Also called by api-mcp (MCP tool proxy) |
 | `BankGetTransactionsByCurrency` | HTTP | GET `/api/bank/transactions/{currencyCode}` | Internal | `sales.read` | — | Also called by api-mcp (MCP tool proxy) |
@@ -410,8 +410,7 @@ Source files: `BankControlFunction.cs`, `SimulatorControlFunction.cs`, `Transact
 | `BankWithdraw` | HTTP | POST `/api/bank/withdraw` | Internal | `admin.write` | finance:state-changed / transaction (service) | Also called by api-mcp (MCP tool proxy) |
 | `BankGetCurrencies` | HTTP | GET `/api/bank/currencies` | Internal | `sales.read` | — | Also called by api-mcp (MCP tool proxy) |
 | `SimulatorsReset` | HTTP | POST `/api/simulators/reset` | Internal | `admin.write` | supply-chain/finance/shopping-simulator:state-changed (svc resets) | Also called by api-mcp (MCP tool proxy) |
-| `ArchiveTransactionHistoryTimer` | Timer | `0 0 2 * * 0` | — | — | — | — |
-| `ArchiveTransactionHistoryHttp` | HTTP | POST `/api/archive/trigger` | Internal | `admin.write` | — | INSERTs TransactionHistory >1 yr into archive and DELETEs originals |
+| `ArchiveTransactionHistoryHttp` | HTTP | POST `/api/archive/trigger` | Internal | `admin.write` | — | User-initiated: INSERTs TransactionHistory >1 yr into archive and DELETEs originals |
 
 ### Help Me Choose and AI chat
 

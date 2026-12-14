@@ -35,11 +35,12 @@ Every function, with its route, authorization tier, scope and Web PubSub event, 
 | Function | Schedule (UTC) | Does |
 |---|---|---|
 | `ShoppingSimulator_Timer` | every minute | Runs simulator ticks and stops the simulator after its configured duration |
-| `SimulationMaintenance_Timer` | every minute and on host start | Seeds missing simulator state, persists agent auto-shutoff, expires agent proposals and prunes stale shortages (see [GET routes are read-only](#get-routes-are-read-only)) |
+| `SimulationMaintenance_Timer` | every minute and on host start | Table-backed agent auto-shutoff and proposal expiry only |
 | `ExpireAbandonedReviewJobs` | every minute | Marks abandoned review generation jobs as expired |
-| `CleanupExpiredGuestCarts` | every 10 minutes | Deletes expired guest carts |
-| `OrderDelivery_Timer` | hourly | Moves Shipped (5) orders to Delivered (7) after the configured delivery window |
-| `ArchiveTransactionHistoryTimer` | Sundays 02:00 | Archives old `Production.TransactionHistory` rows |
+
+Guest-cart cleanup runs in bounded batches during guest-session creation. Delivery promotion
+and transaction-history archival are user-initiated through their explicit `POST` routes;
+neither runs on a timer while the demo is idle.
 
 ### Durable Functions
 
@@ -102,9 +103,15 @@ Use `--identity admin` for orders, customers and reporting routes. See [authenti
 
 ### GET routes are read-only
 
-HTTP `GET` routes never change state. On-demand jobs use `POST`: `POST /api/orders/delivery/trigger` (promote shipped orders to delivered), `POST /api/archive/trigger` (transaction history archive) and `POST /api/TranslateLanguageFile_Terminate?instanceId=…`.
+HTTP `GET` routes never change state. On-demand jobs use `POST`: `POST /api/orders/delivery/trigger` (promote shipped orders to delivered), `POST /api/archive/trigger` (transaction history archive), `POST /api/TranslateLanguageFile_Terminate?instanceId=…`, and explicit simulator initialization routes such as `POST /api/bank/initialize`, `POST /api/warehouse/initialize` and `POST /api/manufacturing/workforce/initialize`.
 
-Upkeep that used to run inside reads is done by `SimulationMaintenance_Timer` (every minute and on host start). It seeds bank, warehouse, workforce and supply-chain state when it is missing, persists the manufacturing agent auto-shutoff, rejects expired or over-cap agent proposals and prunes shortage rows for deleted work orders. Until the first run seeds a simulator, its reads return empty state. `GET /api/manufacturing/agent-config` already reports `Off` once the shutoff time has passed. The offline auth gate requires every protected `GET` to be listed in `safeFunctionReadRoutes` in [`tests/auth/contracts.json`](../../tests/auth/contracts.json).
+SQL-backed simulators initialize on explicit user operations rather than from a timer:
+warehouse and supply-chain writes can initialize their state, workforce has an explicit
+`POST /api/manufacturing/workforce/initialize`, and bank writes initialize the bank before
+processing. Their `GET` routes remain read-only. The remaining `SimulationMaintenance_Timer`
+work is table-backed agent auto-shutoff and proposal expiry; it does not initialize SQL
+simulators or prune SQL-backed data. The offline auth gate requires every protected `GET`
+to be listed in `safeFunctionReadRoutes` in [`tests/auth/contracts.json`](../../tests/auth/contracts.json).
 
 ## Real-time push
 

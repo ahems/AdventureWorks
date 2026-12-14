@@ -206,6 +206,7 @@ public static class FunctionAuthorizationRegistry
         new("BankGetStatus", AccessTier.Internal, FunctionScopes.ManufacturingRead, AccessMode.InternalOnly, null),  // /api/bank/status
         new("BankGetTransactions", AccessTier.Internal, FunctionScopes.ManufacturingRead, AccessMode.InternalOnly, null),  // /api/bank/transactions
         new("BankGetTransactionsByCurrency", AccessTier.Internal, FunctionScopes.SalesRead, AccessMode.InternalOnly, null),  // /api/bank/transactions/{currencyCode}
+        new("BankInitialize", AccessTier.Internal, FunctionScopes.ManufacturingWrite, AccessMode.InternalOnly, null),  // POST /api/bank/initialize
         new("BankWithdraw", AccessTier.Internal, FunctionScopes.AdminWrite, AccessMode.InternalOnly, null),  // /api/bank/withdraw
         new("CreateManufacturingProposal", AccessTier.Internal, FunctionScopes.ManufacturingWrite, AccessMode.InternalOnly, null),  // /api/manufacturing/proposals
         new("FinancialManufacturing", AccessTier.Internal, FunctionScopes.ManufacturingRead, AccessMode.InternalOnly, null),  // /api/financials/manufacturing
@@ -219,6 +220,7 @@ public static class FunctionAuthorizationRegistry
         new("ManufacturingGetVendorQualityById", AccessTier.Internal, FunctionScopes.ManufacturingRead, AccessMode.InternalOnly, null),  // /api/manufacturing/vendor-quality/{vendorId:int}
         new("ManufacturingStatus", AccessTier.Internal, FunctionScopes.ManufacturingRead, AccessMode.InternalOnly, null),  // /api/manufacturing/status
         new("ManufacturingStop", AccessTier.Internal, FunctionScopes.ManufacturingWrite, AccessMode.InternalOnly, null),  // /api/manufacturing/stop
+        new("ManufacturingWorkforceInitialize", AccessTier.Internal, FunctionScopes.ManufacturingWrite, AccessMode.InternalOnly, null),  // /api/manufacturing/workforce/initialize
         new("ManufacturingWorkforce", AccessTier.Internal, FunctionScopes.ManufacturingRead, AccessMode.InternalOnly, null),  // /api/manufacturing/workforce
         new("PlanCatalog", AccessTier.Internal, FunctionScopes.ManufacturingRead, AccessMode.InternalOnly, null),  // /api/plan/catalog
         new("PlanCostAnalysis", AccessTier.Internal, FunctionScopes.ManufacturingRead, AccessMode.InternalOnly, null),  // /api/plan/cost/{productId:int}

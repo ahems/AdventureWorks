@@ -833,69 +833,6 @@ class ContractTests(unittest.TestCase):
                     auth.receipt_ownership_evidence(report)
                 self.assertEqual(report.checks[0]["status"], expected)
 
-    def test_guest_cleanup_telemetry_distinguishes_execution_absence_failures_and_invalid_evidence(self):
-        executions = [
-            {"properties": {"status": "Failed", "endTime": "2026-11-14T03:00:00+00:00"}},
-            {"properties": {"status": "Succeeded", "endTime": "2026-11-14T01:01:20+00:00"}},
-            {"properties": {"status": "Running", "endTime": None}}]
-        latest = "2026-11-14T01:50:00Z"
-        for scenario, values, expected in [
-                ("success", [6, 6, 0, latest, 0, 6, 0], "PASS"),
-                ("pre-seed-failure-excluded", [6, 6, 0, latest, 1, 6, 0], "PASS"),
-                ("fractional-ticks", [6, 6, 0, "2026-11-14T01:50:00.0071013Z", 0, 6, 0], "PASS"),
-                ("failure", [6, 5, 1, latest, 0, 5, 0], "FAIL"),
-                ("post-seed-skip", [6, 6, 0, latest, 0, 5, 1], "FAIL"),
-                ("request-without-cleanup-evidence", [1, 1, 0, latest, 0, 0, 0], "BLOCKED"),
-                ("absent", [0, 0, 0, None, 0, 0, 0], "BLOCKED"),
-                ("absent-empty-max", [0, 0, 0, "", 2, 0, 0], "BLOCKED"),
-                ("unknown-status", [1, 0, 0, latest, 0, 0, 0], "BLOCKED"),
-                ("inconsistent", [1, 2, 0, latest, 0, 1, 0], None),
-                ("inconsistent-completed", [1, 1, 0, latest, 0, 2, 0], None),
-                ("boolean", [True, 1, 0, latest, 0, 1, 0], None),
-                ("negative-pre-seed", [1, 1, 0, latest, -1, 1, 0], None),
-                ("invalid-time", [1, 1, 0, "not-a-date", 0, 1, 0], None)]:
-            result = {"tables": [{"columns": [{"name": name} for name in
-                                             ["invocations", "successes", "failures", "latest",
-                                              "preSeedFailures", "completedBatches", "postSeedSkips"]],
-                                   "rows": [values]}]}
-            deployment = SimpleNamespace(
-                required=lambda _: "selected",
-                azure=unittest.mock.Mock(side_effect=[["/selected/insights"], executions, result]))
-            report = auth.Report(Path("."))
-            with self.subTest(scenario=scenario):
-                if expected is None:
-                    with self.assertRaises(auth.EvidenceError):
-                        auth.guest_cart_cleanup_telemetry(report, deployment)
-                    self.assertEqual(report.checks, [])
-                else:
-                    auth.guest_cart_cleanup_telemetry(report, deployment)
-                    self.assertEqual(report.checks[0]["status"], expected)
-                    inventory = report.inventory["guestCartCleanupTimer"]
-                    self.assertEqual(inventory["invocations"], values[0])
-                    self.assertEqual(inventory["preSeedFailures"], values[4])
-                    self.assertEqual(inventory["completedBatches"], values[5])
-                    self.assertEqual(inventory["postSeedSkips"], values[6])
-                    self.assertEqual(inventory["seedCompleted"], "2026-11-14T01:01:20.000000Z")
-                query = deployment.azure.call_args_list[-1].args[-1]
-                self.assertIn("ago(24h)", query)
-                self.assertIn("name == 'CleanupExpiredGuestCarts'", query)
-                self.assertIn("datetime(2026-11-14T01:01:20.000000Z)", query)
-                self.assertNotIn("customDimensions", query)
-
-    def test_guest_cleanup_telemetry_is_blocked_until_a_seed_execution_succeeds(self):
-        for executions in [[], [{"properties": {"status": "Running", "endTime": None}}]]:
-            deployment = SimpleNamespace(
-                required=lambda _: "selected",
-                azure=unittest.mock.Mock(side_effect=[["/selected/insights"], executions]))
-            report = auth.Report(Path("."))
-            auth.guest_cart_cleanup_telemetry(report, deployment)
-            self.assertEqual(report.checks[0]["status"], "BLOCKED")
-            self.assertEqual(deployment.azure.call_count, 2)
-        bad = SimpleNamespace(required=lambda _: "selected", azure=unittest.mock.Mock(side_effect=[
-            ["/selected/insights"], [{"properties": {"status": "Succeeded", "endTime": "2026-11-14T01:01:20"}}]]))
-        with self.assertRaises(auth.EvidenceError):
-            auth.guest_cart_cleanup_telemetry(auth.Report(Path(".")), bad)
-
     def test_cart_lifecycle_gate_requires_every_current_run_case_exactly_once(self):
         prefix = "ApiFunctions.Tests.OwnedCartLifecycleTests."
         names = {
@@ -2599,8 +2536,6 @@ class ContractTests(unittest.TestCase):
              "Policy": {"IsAnonymous": False}},
             {"Name": "SimulatorsReset", "Route": "simulators/reset", "Methods": ["POST"],
              "Policy": {"IsAnonymous": False}},
-            {"Name": "CleanupExpiredGuestCarts", "Route": None, "Methods": None,
-             "Policy": {"IsAnonymous": True}},
         ]
         with tempfile.TemporaryDirectory() as directory:
             report = auth.Report(Path(directory))

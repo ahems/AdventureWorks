@@ -57,7 +57,7 @@ flowchart LR
     P --> EV["Web PubSub: warehouse"]
 ```
 
-1. `SimulationMaintenance_Timer` on host start, the first operation or `POST warehouse/initialize` seeds the worker pool from `HumanResources` department 5 and default handling, receiving and damage configuration.
+1. When a user opens a warehouse view, the frontend calls `POST /api/warehouse/initialize`; the first operation also initializes the worker pool from `HumanResources` department 5 and default handling, receiving and damage configuration. `GET` routes remain read-only.
 2. Handling time is drawn from the product subcategory's minimum and maximum minutes. Items heavier than 5 kg take proportionally longer. Supplier receipts add inspection time.
 3. Damage is rolled per operation. Damaged units are removed from the quantity, recorded as a damage event and written off at standard cost.
 4. Inventory changes apply to location 7. Quantities are clamped to 32,767 per SKU.

@@ -129,7 +129,7 @@ Use `{"failureRatePct": 0.0, "scrapReasonIds": []}` to turn scrap off for a stat
 
 ### Workforce
 
-On host start, `SimulationMaintenance_Timer` has `WorkforceService` load the active employees of the Manufacturing department group (Production and Production Control) from the `HumanResources` tables, with name, shift and current pay rate. Workers are spread round-robin across the seven production locations:
+When a user opens the workforce view, the frontend calls `POST /api/manufacturing/workforce/initialize`; `WorkforceService` loads active employees of the Manufacturing department group (Production and Production Control) from the `HumanResources` tables, with name, shift and current pay rate. Workforce assignment also initializes the data before assigning a worker. Workers are spread round-robin across the seven production locations:
 
 | LocationID | Name |
 |---|---|

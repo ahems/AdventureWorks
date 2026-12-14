@@ -460,7 +460,7 @@ client-supplied; this ownership guard is not a pricing or inventory guarantee.
 | `POST /api/manufacturing/proposals/{id}/approve` | I | `manufacturing.write` | Internal-only | — |
 | `POST /api/manufacturing/proposals/{id}/reject` | I | `manufacturing.write` | Internal-only | — |
 
-### Manufacturing control (12)
+### Manufacturing control (13)
 
 | Method / route | Tier | Required scope | Access mode | Ownership key |
 | -------------- | ---- | -------------- | ----------- | ------------- |
@@ -476,6 +476,7 @@ client-supplied; this ownership guard is not a pricing or inventory guarantee.
 | `GET /api/manufacturing/vendor-quality/{vendorId:int}` | I | `manufacturing.read` | Internal-only (MCP-proxied) | — |
 | `GET /api/manufacturing/workforce` | I | `manufacturing.read` | Internal-only (MCP-proxied) | — |
 | `GET /api/manufacturing/workforce/detail` | I | `manufacturing.read` | Internal-only | — |
+| `POST /api/manufacturing/workforce/initialize` | I | `manufacturing.write` | Internal-only | — |
 
 ### Manufacturing planning (9)
 
@@ -508,13 +509,14 @@ client-supplied; this ownership guard is not a pricing or inventory guarantee.
 | `GET /api/supply/vendors` | I | `manufacturing.read` | Internal-only (MCP-proxied) | — |
 | `GET /api/supply/vendors/{vendorId}` | I | `manufacturing.read` | Internal-only (MCP-proxied) | — |
 
-### Bank & financials (11)
+### Bank & financials (12)
 
 | Method / route | Tier | Required scope | Access mode | Ownership key |
 | -------------- | ---- | -------------- | ----------- | ------------- |
 | `GET /api/bank/accounts` | I | `sales.read` | Internal-only | — |
 | `GET /api/bank/accounts/{currencyCode}` | I | `sales.read` | Internal-only (MCP-proxied) | — |
 | `GET /api/bank/currencies` | I | `sales.read` | Internal-only (MCP-proxied) | — |
+| `POST /api/bank/initialize` | I | `manufacturing.write` | Internal-only (manufacturing Finance page) | — |
 | `POST /api/bank/deposit` | I | `admin.write` | Internal-only (MCP-proxied) | — |
 | `GET /api/bank/status` | I | `manufacturing.read` | Internal-only (MCP-proxied; manufacturing Finance page) | — |
 | `GET /api/bank/transactions` | I | `manufacturing.read` | Internal-only (MCP-proxied; manufacturing Finance page) | — |

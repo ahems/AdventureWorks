@@ -234,13 +234,31 @@ export async function fetchReorderRecommendations(days = 60): Promise<ReorderRec
   return res.json();
 }
 
+let workforceInitialization: Promise<void> | undefined;
+
+async function ensureWorkforceInitialized(): Promise<void> {
+  if (!workforceInitialization) {
+    workforceInitialization = fetch(`${BASE}/manufacturing/workforce/initialize`, { method: 'POST' })
+      .then((res) => {
+        if (!res.ok) throw new Error(`Workforce initialization error: ${res.status}`);
+      })
+      .catch((error: unknown) => {
+        workforceInitialization = undefined;
+        throw error;
+      });
+  }
+  await workforceInitialization;
+}
+
 export async function fetchWorkforce(): Promise<WorkforceSnapshot> {
+  await ensureWorkforceInitialized();
   const res = await fetch(`${BASE}/manufacturing/workforce`);
   if (!res.ok) throw new Error(`Workforce error: ${res.status}`);
   return res.json();
 }
 
 export async function fetchWorkforceDetail(): Promise<WorkerStatus[]> {
+  await ensureWorkforceInitialized();
   const res = await fetch(`${BASE}/manufacturing/workforce/detail`);
   if (!res.ok) throw new Error(`Workforce detail error: ${res.status}`);
   return res.json();

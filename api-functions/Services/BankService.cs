@@ -100,7 +100,7 @@ public class BankService
     private readonly ILogger<BankService> _logger;
     private readonly TelemetryClient _telemetry;
 
-    // Initialization guard – ensures tables and seed run only once per process lifetime
+    // Initialization guard – 2 means complete; the semaphore serializes initialization attempts.
     private int _initialized = 0;
     private readonly SemaphoreSlim _initLock = new(1, 1);
 
@@ -128,17 +128,16 @@ public class BankService
     // ── Initialization ───────────────────────────────────────────────────────
 
     /// <summary>
-    /// Idempotently creates tables and seeds the USD account if not already initialised.
-    /// Safe to call on every request.
+    /// Idempotently seeds the USD account if it does not exist.
     /// </summary>
     public async Task InitializeAsync()
     {
-        if (Interlocked.CompareExchange(ref _initialized, 1, 0) == 1) return;
+        if (Volatile.Read(ref _initialized) == 2) return;
 
         await _initLock.WaitAsync();
         try
         {
-            if (_initialized == 2) return; // already seeded
+            if (_initialized == 2) return;
 
             // Only seed if the USD account does not yet exist
             try
@@ -151,7 +150,7 @@ public class BankService
                 await SeedInitialBalancesAsync();
             }
 
-            _initialized = 2;
+            Volatile.Write(ref _initialized, 2);
         }
         finally
         {

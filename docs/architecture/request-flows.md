@@ -89,7 +89,7 @@ sequenceDiagram
   participant Q as Storage queues
   participant WPS as Web PubSub
   participant ST as ProcessSalesOrderStatus
-  participant TMR as OrderDelivery_Timer
+  participant USR as Admin
 
   SPA->>FN: POST /api/orders/checkout (Functions token, orders.write)
   Note over FN: Customer IDs from signed claims; prices, discount, tax, freight computed server-side
@@ -107,8 +107,9 @@ sequenceDiagram
   ST->>SQL: 1 → 2 Approved (or 4 Rejected)
   ST->>SQL: 2 → 5 Shipped (or 3 Backordered, then 5)
   ST->>WPS: orders: order-status-changed
-  TMR->>SQL: Hourly: 5 Shipped → 7 Delivered after delivery window
-  TMR->>WPS: orders: orders-delivered
+  USR->>FN: POST /api/orders/delivery/trigger
+  FN->>SQL: User-initiated: 5 Shipped → 7 Delivered after delivery window
+  FN->>WPS: orders: orders-delivered
 ```
 
 Order statuses: 1 Pending, 2 Approved, 3 Backordered, 4 Rejected, 5 Shipped,

@@ -535,6 +535,8 @@ builder.Services.AddScoped<WorkOrderSimulationService>(sp =>
     var warehouse = sp.GetRequiredService<WarehouseService>();
     return new WorkOrderSimulationService(connectionString, tableServiceUri, simulationTimeScale, defaultScrapRate, logger, bank, warehouse, sp.GetRequiredService<WebPubSubService>());
 });
+builder.Services.AddScoped<IWorkOrderShortageCleanup>(sp =>
+    sp.GetRequiredService<WorkOrderSimulationService>());
 
 // Register SupplyChainService for the procurement simulation
 builder.Services.AddScoped<SupplyChainService>(sp =>

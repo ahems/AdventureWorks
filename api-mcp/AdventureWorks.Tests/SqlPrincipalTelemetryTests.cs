@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using AdventureWorks.Telemetry;
 using Microsoft.ApplicationInsights;
 using Microsoft.ApplicationInsights.Channel;
@@ -68,6 +69,22 @@ public class SqlPrincipalTelemetryTests
     }
 
     [Fact]
+    public async Task Start_does_not_create_connections_or_schedule_an_idle_probe()
+    {
+        var sent = new List<ITelemetry>();
+        using var sut = Create(sent);
+
+        await sut.StartAsync(CancellationToken.None);
+
+        var source = File.ReadAllText(Path.Combine(RepoRoot(), "api-mcp", "AdventureWorks",
+            "Telemetry", "SqlPrincipalTelemetry.cs"));
+        Assert.DoesNotContain("new SqlConnection(", source);
+        Assert.DoesNotContain("OpenAsync", source);
+        Assert.DoesNotContain("PeriodicTimer", source);
+        Assert.Empty(sent);
+    }
+
+    [Fact]
     public void EnterScope_RestoresPreviousScopeAndLabelsEvents()
     {
         var sent = new List<ITelemetry>();
@@ -118,4 +135,11 @@ public class SqlPrincipalTelemetryTests
             "api-mcp", ConnectionString, ClientId.ToString());
     }
 
+    private static string RepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "AdventureWorks.sln")))
+            dir = dir.Parent;
+        return dir?.FullName ?? throw new InvalidOperationException("Repository root not found");
+    }
 }

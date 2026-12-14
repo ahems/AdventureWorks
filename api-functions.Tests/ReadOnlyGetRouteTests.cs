@@ -8,7 +8,7 @@ using Xunit;
 
 namespace ApiFunctions.Tests;
 
-/// <summary>HTTP GET routes must be pure reads; state changes use POST or the maintenance timer.</summary>
+/// <summary>HTTP GET routes must be pure reads; state changes use POST or background maintenance.</summary>
 public class ReadOnlyGetRouteTests
 {
     private static readonly DateTimeOffset Now = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
@@ -16,6 +16,8 @@ public class ReadOnlyGetRouteTests
     [Theory]
     [InlineData(typeof(OrderDeliveryTimerFunction), "OrderDelivery_HttpTrigger")]
     [InlineData(typeof(TransactionHistoryArchiveFunction), "ArchiveTransactionHistoryHttp")]
+    [InlineData(typeof(BankControlFunction), "BankInitialize")]
+    [InlineData(typeof(ManufacturingControlFunction), "ManufacturingWorkforceInitialize")]
     [InlineData(typeof(TranslateLanguageFile), "TranslateLanguageFile_Terminate")]
     public void OnDemandJobsArePostOnly(Type type, string functionName)
     {
@@ -32,7 +34,7 @@ public class ReadOnlyGetRouteTests
     public void GetHandlersDoNotCallStateChangingHelpers()
     {
         var forbidden = new Regex(
-            @"\b(InitializeAsync|EnforceAutoShutoffAsync|ListPendingWithLimitAsync|ExpirePendingAsync|PruneStaleShortagesAsync|ResetIfStaleAsync)\s*\(");
+            @"\b(InitializeAsync|EnforceAutoShutoffAsync|ListPendingWithLimitAsync|ExpirePendingAsync|ResetIfStaleAsync)\s*\(");
         var getTrigger = new Regex(@"\[HttpTrigger\([^\]]*""get""", RegexOptions.IgnoreCase);
         var offenders = new List<string>();
 
@@ -50,6 +52,17 @@ public class ReadOnlyGetRouteTests
     }
 
     [Fact]
+    public void Shortage_reads_do_not_query_sql_to_validate_work_orders()
+    {
+        var source = File.ReadAllText(Path.Combine(RepoRoot(), "api-functions", "Services", "WorkOrderSimulationService.cs"));
+        var read = source.Split("public async Task<List<ShortageData>> GetAllShortagesAsync()", 2)[1]
+            .Split("public async Task<int> RemoveShortagesForWorkOrderAsync", 2)[0];
+
+        Assert.DoesNotContain("GetConnectionAsync", read);
+        Assert.DoesNotContain("Production.WorkOrder", read);
+    }
+
+    [Fact]
     public void MaintenanceTimerRunsEveryMinuteAndOnStartup()
     {
         var method = typeof(SimulationMaintenanceFunction).GetMethod(nameof(SimulationMaintenanceFunction.Run))!;
@@ -57,6 +70,14 @@ public class ReadOnlyGetRouteTests
         var timer = method.GetParameters().Select(p => p.GetCustomAttribute<TimerTriggerAttribute>()).Single(a => a is not null)!;
         Assert.Equal("0 * * * * *", timer.Schedule);
         Assert.True(timer.RunOnStartup);
+    }
+
+    [Fact]
+    public void MaintenanceTimerDoesNotInitializeOrPruneSqlBackedSimulators()
+    {
+        var source = File.ReadAllText(Path.Combine(RepoRoot(), "api-functions", "Functions", "SimulationMaintenanceFunction.cs"));
+        Assert.DoesNotContain("InitializeAsync", source);
+        Assert.DoesNotContain("RemoveShortagesForWorkOrderAsync", source);
     }
 
     [Theory]
