@@ -295,7 +295,8 @@ def selected_service_profile(deployment, identity):
             raise ValueError("MCP revision is not ready")
         environment = containers[0]["env"]
         keys = {"MCP_TRUSTED_SERVICE_PRINCIPAL_IDS", "MCP_FUNCTIONS_PRINCIPAL_ID",
-                "MCP_HOSTED_MANUFACTURING_PRINCIPAL_ID", "MCP_PUBLIC_BASE_URL", "MCP_RESOURCE_IDENTIFIER"}
+                "MCP_HOSTED_MANUFACTURING_PRINCIPAL_ID", "MCP_HOSTED_FINANCE_PRINCIPAL_ID",
+                "MCP_PUBLIC_BASE_URL", "MCP_RESOURCE_IDENTIFIER"}
         items = [item for item in environment if item.get("name") in keys]
         if len(items) != len({item["name"] for item in items}):
             raise ValueError("Duplicate MCP service configuration")
@@ -309,15 +310,24 @@ def selected_service_profile(deployment, identity):
                 url != origin + "/mcp" or auth.https_url(configured["MCP_PUBLIC_BASE_URL"]) != origin or
                 configured.get("MCP_RESOURCE_IDENTIFIER", origin + "/mcp").rstrip("/") != origin + "/mcp"):
             raise ValueError("MCP target or audience does not match the selected environment")
-        agent = auth.fetch_agents(deployment).get("manufacturing-agent", {})
-        latest = agent["versions"]["latest"]
+        agents = auth.fetch_agents(deployment)
+        latest = agents["manufacturing-agent"]["versions"]["latest"]
         hosted = latest["instance_identity"]["principal_id"]
+        finance = None
+        expected_trust = {str(uuid.UUID(identity["principalId"])), str(uuid.UUID(hosted))}
+        if "finance-agent" in agents:
+            finance_latest = agents["finance-agent"]["versions"]["latest"]
+            if finance_latest["definition"]["kind"] != "hosted":
+                raise ValueError("Finance agent is not a hosted agent")
+            finance = finance_latest["instance_identity"]["principal_id"]
+            expected_trust.add(str(uuid.UUID(finance)))
         if (latest["definition"]["kind"] != "hosted" or
-                not auth.mcp_service_profiles_match(configured, identity["principalId"], hosted) or
+                not auth.mcp_service_profiles_match(configured, identity["principalId"], hosted, finance) or
                 auth.parse_principal_id_allowlist(configured["MCP_TRUSTED_SERVICE_PRINCIPAL_IDS"]) !=
-                {str(uuid.UUID(identity["principalId"])), str(uuid.UUID(hosted))}):
+                expected_trust):
             raise ValueError("MCP service trust or profile does not match the deployed identities")
-        return {"origin": origin, "revision": revision, "hosted": str(uuid.UUID(hosted))}
+        return {"origin": origin, "revision": revision, "hosted": str(uuid.UUID(hosted)),
+                "finance": str(uuid.UUID(finance)) if finance is not None else None}
     except (KeyError, TypeError, ValueError, AttributeError) as error:
         raise auth.EvidenceError("Selected MCP revision and service identity profiles could not be confirmed") from error
 

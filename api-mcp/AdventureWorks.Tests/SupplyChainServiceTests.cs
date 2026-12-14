@@ -97,7 +97,7 @@ public class SupplyChainServiceTests(OAuthTestFactory factory) : IClassFixture<O
     [Theory]
     [InlineData(nameof(SupplyChainService))]
     [InlineData(nameof(ManufacturingService))]
-    [InlineData(nameof(BankService))]
+    [InlineData(nameof(FinanceService))]
     [InlineData(nameof(SimulatorService))]
     public async Task Real_functions_pipeline_allows_slow_reads_and_never_retries_mutations(string clientName)
     {
@@ -125,9 +125,9 @@ public class SupplyChainServiceTests(OAuthTestFactory factory) : IClassFixture<O
         var source = File.ReadAllText(Path.Combine(directory.FullName, "api-mcp/AdventureWorks/Program.cs"));
         Assert.Contains("AddFunctionsClient<ManufacturingService>(90);", source);
         Assert.Contains("AddFunctionsClient<SupplyChainService>(90);", source);
-        Assert.Contains("AddFunctionsClient<BankService>(90);", source);
+        Assert.Contains("AddFunctionsClient<FinanceService>(90);", source);
         Assert.Contains("AddFunctionsClient<SimulatorService>(200);", source);
-        Assert.DoesNotContain("AddHttpClient<BankService>", source);
+        Assert.DoesNotContain("AddHttpClient<FinanceService>", source);
         Assert.DoesNotContain("AddHttpClient<SimulatorService>", source);
         var registration = source.Split("void AddFunctionsClient<TService>(int timeoutSeconds)", 2)[1]
             .Split("#pragma warning restore EXTEXP0001", 2)[0];

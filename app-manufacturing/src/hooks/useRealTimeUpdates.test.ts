@@ -192,7 +192,6 @@ describe("manufacturing real-time refresh batching", () => {
     ["manufacturing-agent", ["agent-proposals", "manufacturing-agent-config", "agent-queue-status"]],
     ["warehouse", ["fg-catalog-dashboard", "all-cost-history", "product-inventory-all"]],
     ["orders", ["open-sales-orders", "open-demand", "historical-demand"]],
-    ["finance", ["all-cost-history", "cost-history", "price-history", "open-sales-orders"]],
   ])("covers generic database events for %s", async (group, keys) => {
     const { unmount, invalidateQueries } = setup();
     emit(group as string, "database-changed");

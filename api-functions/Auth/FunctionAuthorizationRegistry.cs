@@ -65,7 +65,7 @@ public static class FunctionAuthorizationRegistry
         new("VoteReviewHelpful", AccessTier.Consumer, FunctionScopes.CustomersWrite, AccessMode.SelfOrInternal, "business_entity_id(self; consumer only, one vote per review)"),  // POST /api/reviews/{productReviewId:int}/vote
         new("RemoveReviewHelpfulVote", AccessTier.Consumer, FunctionScopes.CustomersWrite, AccessMode.SelfOrInternal, "business_entity_id(self; consumer only, own vote)"),  // DELETE /api/reviews/{productReviewId:int}/vote
 
-        // ---- Tier I — internal-only (131) ----
+        // ---- Tier I — internal-only (159) ----
         new("MonitoringSummary", AccessTier.Internal, FunctionScopes.MonitoringRead, AccessMode.InternalOnly, null),
         new("MonitoringTrace", AccessTier.Internal, FunctionScopes.MonitoringRead, AccessMode.InternalOnly, null),
         new("MonitoringCaptureStatus", AccessTier.Internal, FunctionScopes.MonitoringRead, AccessMode.InternalOnly, null),
@@ -89,7 +89,35 @@ public static class FunctionAuthorizationRegistry
         new("AutoPromotion_GetConfig", AccessTier.Internal, FunctionScopes.AdminRead, AccessMode.InternalOnly, null),  // /api/auto-promotion/config
         new("AutoPromotion_ResetCounters", AccessTier.Internal, FunctionScopes.AdminWrite, AccessMode.InternalOnly, null),  // /api/auto-promotion/reset-counters
         new("AutoPromotion_UpdateConfig", AccessTier.Internal, FunctionScopes.AdminWrite, AccessMode.InternalOnly, null),  // /api/auto-promotion/config
-        new("BankGetAccounts", AccessTier.Internal, FunctionScopes.SalesRead, AccessMode.InternalOnly, null),  // /api/bank/accounts
+        new("FinanceAdjustment", AccessTier.Internal, FunctionScopes.FinanceWrite, AccessMode.InternalOnly, null),  // POST /api/finance/adjustments
+        new("FinanceAdjustPromotion", AccessTier.Internal, FunctionScopes.FinanceWrite, AccessMode.InternalOnly, null),  // POST /api/finance/actions/promotion
+        new("FinanceChangeListPrice", AccessTier.Internal, FunctionScopes.FinanceWrite, AccessMode.InternalOnly, null),  // POST /api/finance/actions/list-price
+        new("FinanceDiscontinueProduct", AccessTier.Internal, FunctionScopes.FinanceWrite, AccessMode.InternalOnly, null),  // POST /api/finance/actions/discontinue-product
+        new("FinancePayrollSummary", AccessTier.Internal, FunctionScopes.FinanceRead, AccessMode.InternalOnly, null),  // /api/finance/analytics/payroll
+        new("FinanceProductMargins", AccessTier.Internal, FunctionScopes.FinanceRead, AccessMode.InternalOnly, null),  // /api/finance/analytics/product-margins
+        new("FinancePromotionPerformance", AccessTier.Internal, FunctionScopes.FinanceRead, AccessMode.InternalOnly, null),  // /api/finance/analytics/promotions
+        new("FinanceSetStoreCreditHold", AccessTier.Internal, FunctionScopes.FinanceWrite, AccessMode.InternalOnly, null),  // POST /api/finance/actions/store-credit-hold
+        new("FinanceShipMethodCosts", AccessTier.Internal, FunctionScopes.FinanceRead, AccessMode.InternalOnly, null),  // /api/finance/analytics/ship-methods
+        new("FinanceStoreProfitability", AccessTier.Internal, FunctionScopes.FinanceRead, AccessMode.InternalOnly, null),  // /api/finance/analytics/stores
+        new("FinanceBreakdown", AccessTier.Internal, FunctionScopes.FinanceRead, AccessMode.InternalOnly, null),  // /api/finance/breakdown/{dimension}
+        new("FinanceCashFlow", AccessTier.Internal, FunctionScopes.FinanceRead, AccessMode.InternalOnly, null),  // /api/finance/cashflow
+        new("FinanceLedger", AccessTier.Internal, FunctionScopes.FinanceRead, AccessMode.InternalOnly, null),  // /api/finance/ledger
+        new("FinanceLedgerEntry", AccessTier.Internal, FunctionScopes.FinanceRead, AccessMode.InternalOnly, null),  // /api/finance/ledger/{entryId:long}
+        new("FinanceOverview", AccessTier.Internal, FunctionScopes.FinanceRead, AccessMode.InternalOnly, null),  // /api/finance/overview
+        new("FinanceWorkingCapital", AccessTier.Internal, FunctionScopes.FinanceRead, AccessMode.InternalOnly, null),  // /api/finance/working-capital
+        new("GetFinanceAgentConfig", AccessTier.Internal, FunctionScopes.FinanceRead, AccessMode.InternalOnly, null),  // GET /api/finance/agent-config
+        new("PutFinanceAgentConfig", AccessTier.Internal, FunctionScopes.FinanceWrite, AccessMode.InternalOnly, null),  // PUT /api/finance/agent-config
+        new("GetFinanceAgentRuns", AccessTier.Internal, FunctionScopes.FinanceRead, AccessMode.InternalOnly, null),  // GET /api/finance/agent-runs
+        new("StartFinanceAgentRun", AccessTier.Internal, FunctionScopes.FinanceWrite, AccessMode.InternalOnly, null),  // POST /api/finance/agent-runs
+        new("PostFinanceAgentStep", AccessTier.Internal, FunctionScopes.FinanceWrite, AccessMode.InternalOnly, null),  // POST /api/finance/agent-runs/{id}/step
+        new("GetFinanceAgentQueueStatus", AccessTier.Internal, FunctionScopes.FinanceRead, AccessMode.InternalOnly, null),  // GET /api/finance/agent-queue-status
+        new("ClearFinanceAgentQueue", AccessTier.Internal, FunctionScopes.FinanceWrite, AccessMode.InternalOnly, null),  // DELETE /api/finance/agent-queue
+        new("ClearFinanceAgentPoisonQueue", AccessTier.Internal, FunctionScopes.FinanceWrite, AccessMode.InternalOnly, null),  // DELETE /api/finance/agent-queue/poison
+        new("GetFinanceProposals", AccessTier.Internal, FunctionScopes.FinanceRead, AccessMode.InternalOnly, null),  // GET /api/finance/proposals
+        new("ApproveFinanceProposal", AccessTier.Internal, FunctionScopes.FinanceWrite, AccessMode.InternalOnly, null),  // POST /api/finance/proposals/{id}/approve
+        new("RejectFinanceProposal", AccessTier.Internal, FunctionScopes.FinanceWrite, AccessMode.InternalOnly, null),  // POST /api/finance/proposals/{id}/reject
+        new("ApproveAllFinanceProposals", AccessTier.Internal, FunctionScopes.FinanceWrite, AccessMode.InternalOnly, null),  // POST /api/finance/proposals/approve-all
+        new("RejectAllFinanceProposals", AccessTier.Internal, FunctionScopes.FinanceWrite, AccessMode.InternalOnly, null),  // POST /api/finance/proposals/reject-all
         new("BeginProcessingOrder", AccessTier.Internal, FunctionScopes.OrdersWrite, AccessMode.InternalOnly, null),  // /api/orders/begin-processing-order
         new("CancelOrder", AccessTier.Internal, FunctionScopes.OrdersWrite, AccessMode.InternalOnly, null),  // POST /api/orders/{salesOrderId:int}/cancel
         new("ClearManufacturingAgentPoisonQueue", AccessTier.Internal, FunctionScopes.ManufacturingWrite, AccessMode.InternalOnly, null),  // /api/manufacturing/agent-queue/poison
@@ -198,20 +226,9 @@ public static class FunctionAuthorizationRegistry
         new("WarehouseWorkforce", AccessTier.Internal, FunctionScopes.ManufacturingRead, AccessMode.InternalOnly, null),  // /api/warehouse/workforce
         new("WarehouseWorkforceDetail", AccessTier.Internal, FunctionScopes.ManufacturingRead, AccessMode.InternalOnly, null),  // /api/warehouse/workforce/detail
 
-        // ---- Tier I — internal-only, MCP-proxied (40). Called by api-mcp with its Functions-audience
+        // ---- Tier I — internal-only, MCP-proxied (31). Called by api-mcp with its Functions-audience
         //      service token (scopes mirror the MCP tool policy) and by the manufacturing portal. ----
-        new("BankDeposit", AccessTier.Internal, FunctionScopes.AdminWrite, AccessMode.InternalOnly, null),  // /api/bank/deposit
-        new("BankGetAccount", AccessTier.Internal, FunctionScopes.SalesRead, AccessMode.InternalOnly, null),  // /api/bank/accounts/{currencyCode}
-        new("BankGetCurrencies", AccessTier.Internal, FunctionScopes.SalesRead, AccessMode.InternalOnly, null),  // /api/bank/currencies
-        new("BankGetStatus", AccessTier.Internal, FunctionScopes.ManufacturingRead, AccessMode.InternalOnly, null),  // /api/bank/status
-        new("BankGetTransactions", AccessTier.Internal, FunctionScopes.ManufacturingRead, AccessMode.InternalOnly, null),  // /api/bank/transactions
-        new("BankGetTransactionsByCurrency", AccessTier.Internal, FunctionScopes.SalesRead, AccessMode.InternalOnly, null),  // /api/bank/transactions/{currencyCode}
-        new("BankInitialize", AccessTier.Internal, FunctionScopes.ManufacturingWrite, AccessMode.InternalOnly, null),  // POST /api/bank/initialize
-        new("BankWithdraw", AccessTier.Internal, FunctionScopes.AdminWrite, AccessMode.InternalOnly, null),  // /api/bank/withdraw
         new("CreateManufacturingProposal", AccessTier.Internal, FunctionScopes.ManufacturingWrite, AccessMode.InternalOnly, null),  // /api/manufacturing/proposals
-        new("FinancialManufacturing", AccessTier.Internal, FunctionScopes.ManufacturingRead, AccessMode.InternalOnly, null),  // /api/financials/manufacturing
-        new("FinancialProcurement", AccessTier.Internal, FunctionScopes.ManufacturingRead, AccessMode.InternalOnly, null),  // /api/financials/procurement
-        new("FinancialSummary", AccessTier.Internal, FunctionScopes.ManufacturingRead, AccessMode.InternalOnly, null),  // /api/financials/summary
         new("GetLocationConfig", AccessTier.Internal, FunctionScopes.ManufacturingRead, AccessMode.InternalOnly, null),  // /api/manufacturing/location-config
         new("GetScrapConfig", AccessTier.Internal, FunctionScopes.ManufacturingRead, AccessMode.InternalOnly, null),  // /api/manufacturing/scrap-config
         new("ManufacturingBegin", AccessTier.Internal, FunctionScopes.ManufacturingWrite, AccessMode.InternalOnly, null),  // /api/manufacturing/begin

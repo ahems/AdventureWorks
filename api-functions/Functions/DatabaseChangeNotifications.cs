@@ -16,9 +16,11 @@ public sealed class DatabaseChangeNotifications(
     WebPubSubService publisher,
     OrderPlacedProcessor orders,
     IWorkOrderShortageCleanup shortages,
-    ILogger<DatabaseChangeNotifications> logger)
+    ILogger<DatabaseChangeNotifications> logger,
+    IFinanceAgentTrigger? financeTrigger = null)
 {
     public const string OrderHeaderTable = "Sales.SalesOrderHeader";
+    public const string FinanceAccountTable = "Finance.Account";
 
     private static readonly Dictionary<string, string[]> Groups = new(StringComparer.Ordinal)
     {
@@ -44,7 +46,8 @@ public sealed class DatabaseChangeNotifications(
         ["Production.ProductReviewReply"] = ["reviews"],
         ["Sales.SpecialOffer"] = ["promotions"],
         ["Sales.CurrencyRate"] = ["finance"],
-        ["Sales.SpecialOfferProduct"] = ["promotions"]
+        ["Sales.SpecialOfferProduct"] = ["promotions"],
+        ["Finance.Account"] = ["finance"]
     };
 
     public static IReadOnlyCollection<string> StreamedTables => Groups.Keys;
@@ -128,6 +131,19 @@ public sealed class DatabaseChangeNotifications(
                 logger.LogError(ex, "Post-checkout processing failed for SalesOrderID={SalesOrderId}; the batch will be retried.",
                     order.SalesOrderId);
                 failures.Add(ex);
+            }
+        }
+        if (financeTrigger is not null && changes.Any(change => change.Entity == FinanceAccountTable))
+        {
+            // Advisory: a failed cash check must not retry the batch (orders and shortages are idempotent,
+            // but a review is not); the next Finance.Account change re-evaluates.
+            try
+            {
+                await financeTrigger.EvaluateAsync();
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Finance agent cash trigger evaluation failed; the next Finance.Account change re-evaluates.");
             }
         }
         attempt.Tag("orders.placed", placedOrders.Count);

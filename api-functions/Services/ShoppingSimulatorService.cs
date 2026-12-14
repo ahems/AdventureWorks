@@ -389,7 +389,9 @@ public class ShoppingSimulatorService
             const string sql = @"
                 SELECT DISTINCT s.BusinessEntityID
                 FROM Sales.Store s
-                INNER JOIN Sales.Customer c ON c.StoreID = s.BusinessEntityID";
+                INNER JOIN Sales.Customer c ON c.StoreID = s.BusinessEntityID
+                LEFT JOIN Finance.StoreAccountStatus sas ON sas.StoreID = s.BusinessEntityID
+                WHERE ISNULL(sas.CreditHold, 0) = 0";
 
             await using var conn = new SqlConnection(_connectionString);
             var ids = (await conn.QueryAsync<int>(sql)).ToArray();

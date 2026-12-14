@@ -56,7 +56,7 @@ On an empty database, the job:
 4. Imports the approved manufacturing instruction and illustration overlays ([`ManufacturingOverlays.psm1`](../../seed-job/ManufacturingOverlays.psm1)).
 5. Creates the demo sign-ins used by [authenticated scripts](../testing/AZURE_AUTHENTICATED_SCRIPTS.md) (Ken, `executive-admin`, and Peter, `manufacturing-engineer`).
 6. Shifts order and history dates forward so the data looks current.
-7. Enables Azure SQL Change Event Streaming ([`change-event-streaming.sql`](../../seed-job/sql/change-event-streaming.sql)) so changes on 23 tables, including new `Sales.SalesOrderHeader` rows for order processing, stream to the `sql-changes` Event Hub. It runs after the data load, so seeded rows are never streamed.
+7. Enables Azure SQL Change Event Streaming ([`change-event-streaming.sql`](../../seed-job/sql/change-event-streaming.sql)) so changes on 24 tables, including new `Sales.SalesOrderHeader` rows for order processing, stream to the `sql-changes` Event Hub. It runs after the data load, so seeded rows are never streamed.
 8. Creates the guest-cart schema and applies the runtime identity grants.
 
 Change Event Streaming setup is idempotent: it creates a database master key and the `SqlChangesEventHubCredential` managed-identity credential if missing, then fails closed unless every table is enrolled in the `RealtimeNotifications` stream group. It reads `SQL_CHANGES_EVENT_HUB_NAMESPACE` and `SQL_CHANGES_EVENT_HUB`. See [Web PubSub events](../reference/webpubsub-events.md) for the streamed tables and [data stores](../architecture/data-stores.md) for the schema.

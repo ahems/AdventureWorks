@@ -16,7 +16,6 @@ public class ReadOnlyGetRouteTests
     [Theory]
     [InlineData(typeof(OrderDeliveryTimerFunction), "OrderDelivery_HttpTrigger")]
     [InlineData(typeof(TransactionHistoryArchiveFunction), "ArchiveTransactionHistoryHttp")]
-    [InlineData(typeof(BankControlFunction), "BankInitialize")]
     [InlineData(typeof(ManufacturingControlFunction), "ManufacturingWorkforceInitialize")]
     [InlineData(typeof(TranslateLanguageFile), "TranslateLanguageFile_Terminate")]
     public void OnDemandJobsArePostOnly(Type type, string functionName)

@@ -169,7 +169,8 @@ public class ToolAuthorizationEvaluatorTests
     [InlineData("get_business_stats")]
     [InlineData("get_customer_orders")]
     [InlineData("get_top_customers")]
-    [InlineData("bank_deposit")]
+    [InlineData("record_cash_adjustment")]
+    [InlineData("get_finance_overview")]
     public void Manufacturing_cannot_touch_customer_sales_or_admin(string tool)
     {
         var d = _eval.Evaluate(Manufacturing(), tool, null, false);

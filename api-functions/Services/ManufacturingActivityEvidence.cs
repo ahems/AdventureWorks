@@ -37,7 +37,15 @@ public static class ManufacturingActivityEvidence
         return text;
     }
 
-    public static (string Evidence, string Metrics) Extract(JsonElement root)
+    public static (string Evidence, string Metrics) Extract(JsonElement root) =>
+        Extract(root, SafeResponseTools, SafeFields);
+
+    /// <summary>
+    /// Projects evidence for another hosted agent: <paramref name="tools"/> may keep wrapped operational
+    /// prose and <paramref name="fields"/> are the structured result fields that are kept.
+    /// </summary>
+    public static (string Evidence, string Metrics) Extract(
+        JsonElement root, IReadOnlySet<string> tools, IReadOnlySet<string> fields)
     {
         if (root.ValueKind != JsonValueKind.Object) return ("[]", "{}");
         var evidence = new List<Dictionary<string, object?>>();
@@ -56,8 +64,8 @@ public static class ManufacturingActivityEvidence
                 if (type.GetString() == "function_call_output" && callId != null &&
                     calls.TryGetValue(callId, out var call))
                 {
-                    call["result"] = ProjectPayload(item, "output",
-                        SafeResponseTools.Contains(call["name"] as string ?? ""));
+                    call["result"] = ProjectPayload(item, "output", fields,
+                        tools.Contains(call["name"] as string ?? ""));
                     continue;
                 }
                 var name = SafeIdentifier(item, "name");
@@ -67,8 +75,8 @@ public static class ManufacturingActivityEvidence
                     ["name"] = name,
                     ["callId"] = callId,
                     ["status"] = SafeIdentifier(item, "status"),
-                    ["inputs"] = ProjectPayload(item, "arguments"),
-                    ["result"] = ProjectPayload(item, "output", SafeResponseTools.Contains(name ?? "")),
+                    ["inputs"] = ProjectPayload(item, "arguments", fields),
+                    ["result"] = ProjectPayload(item, "output", fields, tools.Contains(name ?? "")),
                 };
                 evidence.Add(entry);
                 if (callId != null) calls[callId] = entry;
@@ -96,25 +104,25 @@ public static class ManufacturingActivityEvidence
         Regex.IsMatch(field.GetString()!, @"\A[A-Za-z0-9_.:/-]{1,160}\z")
             ? field.GetString() : null;
 
-    private static object? ProjectPayload(JsonElement item, string key, bool allowResponseText = false)
+    private static object? ProjectPayload(JsonElement item, string key, IReadOnlySet<string> fields, bool allowResponseText = false)
     {
         if (!item.TryGetProperty(key, out var payload)) return null;
-        if (payload.ValueKind != JsonValueKind.String) return Project(payload, 0, allowResponseText);
+        if (payload.ValueKind != JsonValueKind.String) return Project(payload, 0, fields, allowResponseText);
         try
         {
             using var doc = JsonDocument.Parse(payload.GetString()!);
-            return Project(doc.RootElement, 0, allowResponseText);
+            return Project(doc.RootElement, 0, fields, allowResponseText);
         }
         catch (JsonException) { return ProjectOperationalText(payload.GetString()!); }
     }
 
-    private static object? Project(JsonElement value, int depth, bool allowResponseText = false)
+    private static object? Project(JsonElement value, int depth, IReadOnlySet<string> fields, bool allowResponseText = false)
     {
         if (depth > 16) return null;
         return value.ValueKind switch
         {
-            JsonValueKind.Object => ProjectObject(value, depth, allowResponseText),
-            JsonValueKind.Array => value.EnumerateArray().Select(v => Project(v, depth + 1, allowResponseText)).ToArray(),
+            JsonValueKind.Object => ProjectObject(value, depth, fields, allowResponseText),
+            JsonValueKind.Array => value.EnumerateArray().Select(v => Project(v, depth + 1, fields, allowResponseText)).ToArray(),
             JsonValueKind.Number => value.Clone(),
             JsonValueKind.True => true,
             JsonValueKind.False => false,
@@ -129,31 +137,31 @@ public static class ManufacturingActivityEvidence
             "delivered", "in process", "backordered", "available", "unavailable", "started", "stopped" }
             .Contains(value, StringComparer.OrdinalIgnoreCase) ? value : null;
 
-    private static Dictionary<string, object?> ProjectObject(JsonElement value, int depth, bool allowResponseText)
+    private static Dictionary<string, object?> ProjectObject(JsonElement value, int depth, IReadOnlySet<string> fields, bool allowResponseText)
     {
-        var result = value.EnumerateObject().Where(p => SafeFields.Contains(p.Name))
+        var result = value.EnumerateObject().Where(p => fields.Contains(p.Name))
             .GroupBy(p => p.Name).Select(group => group.Last())
-            .ToDictionary(p => p.Name, p => Project(p.Value, depth + 1, allowResponseText));
+            .ToDictionary(p => p.Name, p => Project(p.Value, depth + 1, fields, allowResponseText));
         if (value.TryGetProperty("response", out var response))
-            result["response"] = ProjectResponse(response, depth + 1, allowResponseText);
+            result["response"] = ProjectResponse(response, depth + 1, fields, allowResponseText);
         // MCP text-content wrappers contain human-readable tool results. Preserve
         // only recognized numeric operational labels, never the entire text body.
         if (value.TryGetProperty("text", out var text) && text.ValueKind == JsonValueKind.String)
             result["operationalFields"] = ProjectOperationalText(text.GetString()!);
         if (value.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.Array)
-            result["content"] = Project(content, depth + 1, allowResponseText);
+            result["content"] = Project(content, depth + 1, fields, allowResponseText);
         return result;
     }
 
-    private static object? ProjectResponse(JsonElement response, int depth, bool allowText)
+    private static object? ProjectResponse(JsonElement response, int depth, IReadOnlySet<string> fields, bool allowText)
     {
         if (depth > 16) return null;
-        if (response.ValueKind != JsonValueKind.String) return Project(response, depth, allowText);
+        if (response.ValueKind != JsonValueKind.String) return Project(response, depth, fields, allowText);
         var text = response.GetString()!;
         try
         {
             using var doc = JsonDocument.Parse(text);
-            return Project(doc.RootElement, depth, allowText);
+            return Project(doc.RootElement, depth, fields, allowText);
         }
         catch (JsonException)
         {

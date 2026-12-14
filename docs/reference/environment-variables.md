@@ -141,14 +141,16 @@ environment switch or runtime table creation. See [monitoring](../operations/mon
 | `FOUNDRY_AGENT_CONFIG_HASH` | `postprovision.sh`, `postdeploy.sh` | Fingerprint of the agent definitions; `postdeploy` recreates agents only when it changes |
 | `AGENT_MANUFACTURING_AGENT_RESPONSES_ENDPOINT` | azd (`azure.ai.agent` service) | Responses endpoint of the hosted Manufacturing agent |
 | `MANUFACTURING_AGENT_ENDPOINT` | `postdeploy.sh` | Copy of the hosted agent endpoint that Functions uses; kept from the earlier deployment when a service-scoped deploy doesn't republish it |
+| `AGENT_FINANCE_AGENT_RESPONSES_ENDPOINT` | azd (`azure.ai.agent` service) | Responses endpoint of the hosted AI Finance Manager |
+| `FINANCE_AGENT_ENDPOINT` | `postdeploy.sh` | Copy of the hosted Finance agent endpoint that Functions uses; kept from the earlier deployment when a service-scoped deploy doesn't republish it |
 
 `postdeploy.sh` also sets these **api-mcp container settings** directly. They are not azd values:
 
 | Container setting | Purpose |
 |---|---|
 | `OAUTH_ESHOP_REDIRECT_URIS`, `OAUTH_ADMIN_REDIRECT_URIS`, `OAUTH_MANUFACTURING_REDIRECT_URIS`, `OAUTH_INSPECTOR_REDIRECT_URIS` | `<app URL>/oauth/callback` for each first-party client |
-| `MCP_TRUSTED_SERVICE_PRINCIPAL_IDS` | Service principals allowed to use the managed-identity grant (Functions and the hosted agent) |
-| `MCP_FUNCTIONS_PRINCIPAL_ID`, `MCP_HOSTED_MANUFACTURING_PRINCIPAL_ID` | Principal IDs that `ServicePrincipalPolicy` maps to the Functions and hosted-agent callers |
+| `MCP_TRUSTED_SERVICE_PRINCIPAL_IDS` | Service principals allowed to use the managed-identity grant (Functions and the hosted agents) |
+| `MCP_FUNCTIONS_PRINCIPAL_ID`, `MCP_HOSTED_MANUFACTURING_PRINCIPAL_ID`, `MCP_HOSTED_FINANCE_PRINCIPAL_ID` | Principal IDs that `ServicePrincipalPolicy` maps to the Functions, hosted Manufacturing and hosted Finance callers |
 
 ## Runtime settings by service
 
@@ -190,6 +192,7 @@ Set in [`infra/modules/flex-api-functions.bicep`](../../infra/modules/flex-api-f
 | `MCP_SERVICE_URL` | api-mcp `/mcp` endpoint (`api-functions-postdeploy.sh`) |
 | `APP_URL` | Storefront origin used for `sitemap.xml` URLs (falls back to the request origin) and password-reset email links (no email is sent without it) (`api-functions-postdeploy.sh`) |
 | `MANUFACTURING_AGENT_ENDPOINT` | Hosted Manufacturing agent endpoint (`api-functions-postdeploy.sh`) |
+| `FINANCE_AGENT_ENDPOINT` | Hosted AI Finance Manager endpoint (`api-functions-postdeploy.sh`) |
 | `WEB_PUBSUB_HOST_NAME` | Web PubSub host for negotiation and publishing |
 | `EventHubConnection__fullyQualifiedNamespace`, `EventHubConnection__credential` (`managedidentity`), `EventHubConnection__clientId` | Identity-based Event Hubs connection for the `DatabaseChanges` trigger |
 | `SQL_CHANGES_EVENT_HUB`, `SQL_CHANGES_CONSUMER_GROUP` | Hub (`sql-changes`) and consumer group (`functions`) read by `DatabaseChanges` |
@@ -209,7 +212,7 @@ Set in [`infra/modules/aca-api-mcp.bicep`](../../infra/modules/aca-api-mcp.bicep
 | `MCP_PUBLIC_BASE_URL` | Public base URL; the OAuth issuer |
 | `MCP_SIGNING_KEY_VAULT_URI`, `MCP_SIGNING_CERTIFICATE_NAME`, `MCP_KEYVAULT_MANAGED_IDENTITY_CLIENT_ID` | Signing certificate in Key Vault and the identity that reads it |
 | `MCP_ENTRA_TENANT_ID` | Tenant for validating managed-identity assertions |
-| `MCP_TRUSTED_SERVICE_PRINCIPAL_IDS`, `MCP_FUNCTIONS_PRINCIPAL_ID`, `MCP_HOSTED_MANUFACTURING_PRINCIPAL_ID` | Trusted service callers |
+| `MCP_TRUSTED_SERVICE_PRINCIPAL_IDS`, `MCP_FUNCTIONS_PRINCIPAL_ID`, `MCP_HOSTED_MANUFACTURING_PRINCIPAL_ID`, `MCP_HOSTED_FINANCE_PRINCIPAL_ID` | Trusted service callers |
 | `OAUTH_*_REDIRECT_URIS` | Redirect URIs for first-party clients |
 | `API_FUNCTIONS_URL` | Functions base URL for proxied tool calls |
 | `AZURE_OPENAI_ENDPOINT` | Model endpoint used by AI-backed tools |

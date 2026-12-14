@@ -47,7 +47,7 @@ Legend for **How it runs**: *Hook* = run by azd from `azure.yaml`; *Workflow* = 
 | [`azure-auth.py`](../../scripts/utilities/azure-auth.py) | Signs in to api-mcp with PKCE and calls DAB, Functions or MCP with a resource-bound token | Operator, tests |
 | [`list-app-urls.sh`](../../scripts/utilities/list-app-urls.sh) | Prints the deployed app and API URLs from the azd environment | Operator |
 | [`create-foundry-agents.sh`](../../scripts/utilities/create-foundry-agents.sh) | Creates or updates the 15 Foundry prompt agents (the hosted Manufacturing agent is deployed separately) | Called by `postprovision.sh` and `postdeploy.sh` |
-| [`hosted-agent-mcp-trust.py`](../../scripts/utilities/hosted-agent-mcp-trust.py) | Resolves the hosted Manufacturing agent's principal so api-mcp trusts it | Called by `postdeploy.sh` |
+| [`hosted-agent-mcp-trust.py`](../../scripts/utilities/hosted-agent-mcp-trust.py) | Resolves a hosted agent's principal (`--agent-name manufacturing-agent` or `finance-agent`) so api-mcp trusts it | Called by `postdeploy.sh` |
 | [`reconcile-runtime-rbac.py`](../../scripts/utilities/reconcile-runtime-rbac.py) | Reports (never deletes) legacy runtime role assignments that the current Bicep no longer grants; recreate an environment that has them | Called by `postprovision.sh` |
 | [`recover-azd-env.py`](../../scripts/utilities/recover-azd-env.py) | Rebuilds a local azd environment for a deployment created by GitHub Actions | Operator |
 | [`github-oidc-az.py`](../../scripts/utilities/github-oidc-az.py) | Keeps Azure CLI credentials fresh with GitHub OIDC during long workflow runs | Workflow |

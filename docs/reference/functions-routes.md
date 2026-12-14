@@ -1,6 +1,6 @@
 ---
 title: Azure Functions route and trigger reference
-summary: Complete catalog of the 239 Azure Functions in api-functions, with trigger, HTTP method and route, authorization tier, OAuth scope, Web PubSub push events and behaviour notes, grouped by feature area.
+summary: Complete catalog of the 260 Azure Functions in api-functions, with trigger, HTTP method and route, authorization tier, OAuth scope, Web PubSub push events and behaviour notes, grouped by feature area.
 audience: [developer, operator, security-reviewer, ai-agent]
 components: [api-functions]
 related:
@@ -10,7 +10,7 @@ related:
   - docs/reference/storage-resources.md
 ---
 
-# Azure Functions route and trigger reference (all 239 functions)
+# Azure Functions route and trigger reference (all 260 functions)
 
 This page lists every function in the `api-functions` Flex Consumption app: what triggers it, the HTTP route or trigger source, the OAuth tier and scope enforced by the Functions middleware, and the Web PubSub events it pushes.
 
@@ -27,36 +27,39 @@ If you add, rename or re-route a function, update this page and the route matrix
 
 | Trigger type | Count |
 |---|---|
-| HTTP | 207 |
+| HTTP | 231 |
 | Durable activity | 6 |
-| Queue | 16 |
-| Timer | 6 |
+| Queue | 17 |
+| Timer | 3 |
 | Durable orchestrator | 2 |
 | Event Hubs trigger | 1 |
-| **Total** | **238** |
+| **Total** | **260** |
 
 | HTTP authorization tier | Count | Meaning |
 |---|---|---|
 | Public | 20 | No token required: guest cart, sign-up, password reset, semantic search and Help Me Choose, AI chat entry points, health, OpenAPI, sitemap and seed status. Some of these routes apply their own checks when a token is present. |
 | Authenticated | 1 | Any valid Functions-audience token (`/api/webpubsub/negotiate`, which also requires `realtime.connect`). |
 | Consumer | 20 | Signed-in shopper; the registry adds an ownership check on the customer or business-entity identifier. |
-| Internal | 166 | Employee or manufacturing category plus the listed scope. |
+| Internal | 190 | Employee or manufacturing category plus the listed scope. |
 
 | Scope (HTTP functions) | Count |
 |---|---|
-| `manufacturing.read` | 43 |
-| `admin.write` | 42 |
-| `manufacturing.write` | 27 |
-| `sales.read` | 23 |
+| `manufacturing.read` | 38 |
+| `admin.write` | 40 |
+| `manufacturing.write` | 28 |
 | `admin.read` | 19 |
+| `sales.read` | 19 |
+| `finance.read` | 15 |
+| `finance.write` | 14 |
 | `orders.write` | 9 |
+| `customers.write` | 9 |
 | `orders.read` | 7 |
 | `customers.read` | 5 |
-| `customers.write` | 9 |
+| `monitoring.read` | 5 |
+| `monitoring.write` | 2 |
 | `realtime.connect` | 1 |
-| `monitoring.read` | 2 |
 
-Non-HTTP triggers have no tier or scope: they run inside the Functions host with the runtime managed identity. 40 of the internal HTTP routes are also reached by api-mcp tools through its Functions proxy (see [api-mcp](../services/api-mcp.md)).
+Non-HTTP triggers have no tier or scope: they run inside the Functions host with the runtime managed identity. 31 of the internal HTTP routes are also reached by api-mcp tools through its Functions proxy (see [api-mcp](../services/api-mcp.md)).
 
 ## Legend
 
@@ -92,7 +95,7 @@ Source files: `ProcessSalesOrderStatus.cs`, `OrderStatusFunctions.cs`, `OrderPip
 
 | Function | Trigger | Method and route / source | Tier | Scope | Web PubSub push | Notes |
 |---|---|---|---|---|---|---|
-| `ProcessSalesOrderStatus_QueueTrigger` | Queue | `sales-order-status` | — | — | orders:order-status-changed; finance:transaction (bank credit on ship) | — |
+| `ProcessSalesOrderStatus_QueueTrigger` | Queue | `sales-order-status` | — | — | orders:order-status-changed; finance:transaction (ledger Revenue on ship) | — |
 | `BeginProcessingOrder` | HTTP | POST `/api/orders/begin-processing-order` | Internal | `orders.write` | — | — |
 | `ShipOrder` | HTTP | POST `/api/orders/{salesOrderId:int}/ship` | Internal | `orders.write` | — | — |
 | `CancelOrder` | HTTP | POST `/api/orders/{salesOrderId:int}/cancel` | Internal | `orders.write` | orders:order-status-changed | Only Status 1, 2 or 3; 409 otherwise |
@@ -264,9 +267,6 @@ Source files: `ReportingFunctions.cs`, `FinancialReportingFunction.cs`, `Custome
 | `ReportSlowMovers` | HTTP | GET `/api/reporting/slow-movers` | Internal | `sales.read` | — | — |
 | `ReportSalesTrends` | HTTP | GET `/api/reporting/sales-trends` | Internal | `sales.read` | — | — |
 | `ReportProductPriceHistory` | HTTP | GET `/api/reporting/product-price-history` | Internal | `sales.read` | — | — |
-| `FinancialSummary` | HTTP | GET `/api/financials/summary` | Internal | `manufacturing.read` | — | Also called by api-mcp (MCP tool proxy) |
-| `FinancialProcurement` | HTTP | GET `/api/financials/procurement` | Internal | `manufacturing.read` | — | Also called by api-mcp (MCP tool proxy) |
-| `FinancialManufacturing` | HTTP | GET `/api/financials/manufacturing` | Internal | `manufacturing.read` | — | Also called by api-mcp (MCP tool proxy) |
 | `GetCustomerStats` | HTTP | GET `/api/customer-stats` | Internal | `sales.read` | — | — |
 | `GetCustomerCountryBreakdown` | HTTP | GET `/api/customer-country-breakdown` | Internal | `sales.read` | — | — |
 | `GetCustomerRegionBreakdown` | HTTP | GET `/api/customer-region-breakdown` | Internal | `sales.read` | — | — |
@@ -317,7 +317,7 @@ Source files: `ManufacturingControlFunction.cs`, `ManufacturingPlanningFunction.
 | `PlanShortageForeceast` | HTTP | GET `/api/plan/shortage-forecast` | Internal | `manufacturing.read` | — | Also called by api-mcp (MCP tool proxy) |
 | `PlanReorderRecommendations` | HTTP | GET `/api/plan/reorder-recommendations` | Internal | `manufacturing.read` | — | Also called by api-mcp (MCP tool proxy) |
 | `WorkOrderOperationProcessor` | Queue | `production-wo-queue` | — | — | manufacturing-ops:shortage-updated; manufacturing-ops:routing-updated; manufacturing-ops:scrap-event; manufacturing-ops:wo-completed; warehouse:inventory-updated; manufacturing-ops:state-changed (table) | — |
-| `SimulationMaintenance_Timer` | Timer | `0 * * * * *` (also on startup) | — | — | manufacturing-agent (table writes) | Table-backed agent auto-shutoff and proposal expiry; no SQL simulator initialization or SQL pruning |
+| `SimulationMaintenance_Timer` | Timer | `0 * * * * *` (also on startup) | — | — | manufacturing-agent, finance-agent (table writes) | Table-backed manufacturing and finance agent auto-shutoff and proposal expiry (finance proposals expire after 24 hours); no SQL simulator initialization or SQL pruning |
 
 ### Manufacturing agent and proposals
 
@@ -339,6 +339,27 @@ Source files: `ManufacturingAgentConfigFunctions.cs`, `ManufacturingAgentRunFunc
 | `CreateManufacturingProposal` | HTTP | POST `/api/manufacturing/proposals` | Internal | `manufacturing.write` | manufacturing-agent:state-changed (proposal table) | Also called by api-mcp (MCP tool proxy) |
 | `ApproveManufacturingProposal` | HTTP | POST `/api/manufacturing/proposals/{id}/approve` | Internal | `manufacturing.write` | manufacturing-agent:state-changed (proposal table) | — |
 | `RejectManufacturingProposal` | HTTP | POST `/api/manufacturing/proposals/{id}/reject` | Internal | `manufacturing.write` | manufacturing-agent:state-changed (proposal table) | — |
+
+### Finance agent and proposals
+
+Source files: `FinanceAgentConfigFunctions.cs`, `FinanceAgentRunFunctions.cs`, `FinanceAgentQueueTrigger.cs`, `FinanceProposalFunctions.cs`. 14 functions. The hosted AI Finance Manager is invoked at `FINANCE_AGENT_ENDPOINT`; reviews are queued by the `DatabaseChanges` `Finance.Account` trigger (cash below `cashFloorUsd`, or runway below `minRunwayDays`) or manually.
+
+| Function | Trigger | Method and route / source | Tier | Scope | Web PubSub push | Notes |
+|---|---|---|---|---|---|---|
+| `GetFinanceAgentConfig` | HTTP | GET `/api/finance/agent-config` | Internal | `finance.read` | — | Read-only: mode, auto-shutoff and trigger thresholds; reports Mode=Off once AutoShutoffAt has passed. Read by api-mcp's finance autonomy guard |
+| `PutFinanceAgentConfig` | HTTP | PUT `/api/finance/agent-config` | Internal | `finance.write` | finance-agent:config-changed; finance-agent:state-changed (table) | Body `{mode, autoShutoffHours?, cashFloorUsd?, minRunwayDays?, cooldownHours?}` |
+| `GetFinanceAgentRuns` | HTTP | GET `/api/finance/agent-runs` | Internal | `finance.read` | — | Same query parameters as the manufacturing activity feed (history, status, cursor, from, to, search, summary) |
+| `StartFinanceAgentRun` | HTTP | POST `/api/finance/agent-runs` | Internal | `finance.write` | finance-agent:run-queued; finance-agent:state-changed (run table) | Manual review: 202 `{runId}`; 409 when the mode is Off or a review is pending, running or retrying |
+| `PostFinanceAgentStep` | HTTP | POST `/api/finance/agent-runs/{id}/step` | Internal | `finance.write` | finance-agent:step-updated; finance-agent:state-changed (run table) | Hosted agent progress callback |
+| `GetFinanceAgentQueueStatus` | HTTP | GET `/api/finance/agent-queue-status` | Internal | `finance.read` | — | — |
+| `ClearFinanceAgentQueue` | HTTP | DELETE `/api/finance/agent-queue` | Internal | `finance.write` | finance-agent:queue-cleared | — |
+| `ClearFinanceAgentPoisonQueue` | HTTP | DELETE `/api/finance/agent-queue/poison` | Internal | `finance.write` | finance-agent:poison-queue-cleared | — |
+| `FinanceAgentQueue_QueueTrigger` | Queue | `finance-agent-queue` | — | — | finance-agent:run-started; finance-agent:proposal-created; finance-agent:proposal-decided (Guided skip); finance-agent:run-completed; finance-agent:state-changed (run/proposal tables) | Validated `recommendedActions` become proposals (ProposePending/Guided); unknown kinds or invalid parameters become advisory. Shared model-capacity backoff on throttling |
+| `GetFinanceProposals` | HTTP | GET `/api/finance/proposals` | Internal | `finance.read` | — | `?status=pending` (default, hides expired) or `all` |
+| `ApproveFinanceProposal` | HTTP | POST `/api/finance/proposals/{id}/approve` | Internal | `finance.write` | finance-agent:proposal-decided; finance-agent:state-changed (proposal table) | Executable proposals run through `FinanceActionService` as the approving user (executed/failed); advisory ones are acknowledged |
+| `RejectFinanceProposal` | HTTP | POST `/api/finance/proposals/{id}/reject` | Internal | `finance.write` | finance-agent:proposal-decided; finance-agent:state-changed (proposal table) | — |
+| `ApproveAllFinanceProposals` | HTTP | POST `/api/finance/proposals/approve-all` | Internal | `finance.write` | finance-agent:proposal-decided; finance-agent:state-changed (proposal table) | Up to 20 pending proposals: executes executable ones and acknowledges advisory ones |
+| `RejectAllFinanceProposals` | HTTP | POST `/api/finance/proposals/reject-all` | Internal | `finance.write` | finance-agent:proposal-decided; finance-agent:state-changed (proposal table) | — |
 
 ### Manufacturing content
 
@@ -394,22 +415,36 @@ Source files: `SupplyChainControlFunction.cs`, `PurchaseOrderProcessorFunction.c
 | `SupplyChainReorderAll` | HTTP | POST `/api/supply/reorder-all` | Internal | `manufacturing.write` | supply-chain:po-created | — |
 | `PurchaseOrderProcessor` | Queue | `supply-chain-orders-queue` | — | — | supply-chain:po-status-changed; supply-chain:state-changed (table); finance:transaction | — |
 
-### Bank simulator, simulator reset and transaction archive
+### Finance ledger, analytics and actions
 
-Source files: `BankControlFunction.cs`, `SimulatorControlFunction.cs`, `TransactionHistoryArchiveFunction.cs`. 11 functions.
+Source file: `FinanceFunctions.cs`. 16 functions. All require `finance.read` / `finance.write` (`finance-admin`, `executive-admin`). See [cash ledger](../features/finance/cash-ledger.md).
 
 | Function | Trigger | Method and route / source | Tier | Scope | Web PubSub push | Notes |
 |---|---|---|---|---|---|---|
-| `BankGetStatus` | HTTP | GET `/api/bank/status` | Internal | `manufacturing.read` | — | Also called by api-mcp (MCP tool proxy) |
-| `BankInitialize` | HTTP | POST `/api/bank/initialize` | Internal | `manufacturing.write` | — | Initializes bank accounts on demand; manufacturing finance screen invokes it before bank reads |
-| `BankGetAccounts` | HTTP | GET `/api/bank/accounts` | Internal | `sales.read` | — | Read-only |
-| `BankGetAccount` | HTTP | GET `/api/bank/accounts/{currencyCode}` | Internal | `sales.read` | — | Also called by api-mcp (MCP tool proxy) |
-| `BankGetTransactions` | HTTP | GET `/api/bank/transactions` | Internal | `manufacturing.read` | — | Also called by api-mcp (MCP tool proxy) |
-| `BankGetTransactionsByCurrency` | HTTP | GET `/api/bank/transactions/{currencyCode}` | Internal | `sales.read` | — | Also called by api-mcp (MCP tool proxy) |
-| `BankDeposit` | HTTP | POST `/api/bank/deposit` | Internal | `admin.write` | finance:state-changed / transaction (service) | Also called by api-mcp (MCP tool proxy) |
-| `BankWithdraw` | HTTP | POST `/api/bank/withdraw` | Internal | `admin.write` | finance:state-changed / transaction (service) | Also called by api-mcp (MCP tool proxy) |
-| `BankGetCurrencies` | HTTP | GET `/api/bank/currencies` | Internal | `sales.read` | — | Also called by api-mcp (MCP tool proxy) |
-| `SimulatorsReset` | HTTP | POST `/api/simulators/reset` | Internal | `admin.write` | supply-chain/finance/shopping-simulator:state-changed (svc resets) | Also called by api-mcp (MCP tool proxy) |
+| `FinanceOverview` | HTTP | GET `/api/finance/overview` | Internal | `finance.read` | — | Cash position by currency (USD-converted), period inflow/outflow, opening balance |
+| `FinanceCashFlow` | HTTP | GET `/api/finance/cashflow` | Internal | `finance.read` | — | `?from&to&bucket` (hour, day or week) cash in/out over time by category |
+| `FinanceBreakdown` | HTTP | GET `/api/finance/breakdown/{dimension}` | Internal | `finance.read` | — | Net cash grouped by category, sourceType, vendor, product, productCategory, productSubcategory, employee, department, location, territory, territoryGroup, store, channel or currency; optional drill filters |
+| `FinanceWorkingCapital` | HTTP | GET `/api/finance/working-capital` | Internal | `finance.read` | — | Receivables (unshipped orders), payables and open POs |
+| `FinanceLedger` | HTTP | GET `/api/finance/ledger` | Internal | `finance.read` | — | Filtered, cursor-paged attributed ledger (`Finance.vCashLedgerDetail`) |
+| `FinanceLedgerEntry` | HTTP | GET `/api/finance/ledger/{entryId:long}` | Internal | `finance.read` | — | Single attributed entry |
+| `FinanceAdjustment` | HTTP | POST `/api/finance/adjustments` | Internal | `finance.write` | finance:transaction | Manual Adjustment entry `{currencyCode,amount,description}`; human-only (not a hosted-agent tool) |
+| `FinanceProductMargins` | HTTP | GET `/api/finance/analytics/product-margins` | Internal | `finance.read` | — | `?from&to&sort&top&productCategoryId`; flags below-cost list prices |
+| `FinancePromotionPerformance` | HTTP | GET `/api/finance/analytics/promotions` | Internal | `finance.read` | — | Discount given away per promotion |
+| `FinanceShipMethodCosts` | HTTP | GET `/api/finance/analytics/ship-methods` | Internal | `finance.read` | — | Freight charged vs ship-method cost |
+| `FinanceStoreProfitability` | HTTP | GET `/api/finance/analytics/stores` | Internal | `finance.read` | — | Gross profit, unshipped value and credit-hold status per B2B store |
+| `FinancePayrollSummary` | HTTP | GET `/api/finance/analytics/payroll` | Internal | `finance.read` | — | Payroll by department |
+| `FinanceChangeListPrice` | HTTP | POST `/api/finance/actions/list-price` | Internal | `finance.write` | finance:finance-action | `{productId,newListPrice,reason}` via `FinanceActionService` |
+| `FinanceDiscontinueProduct` | HTTP | POST `/api/finance/actions/discontinue-product` | Internal | `finance.write` | finance:finance-action | `{productId,reason}`; storefront and generators then skip the product |
+| `FinanceAdjustPromotion` | HTTP | POST `/api/finance/actions/promotion` | Internal | `finance.write` | finance:finance-action | `{specialOfferId,newDiscountPct?,endNow,reason}` |
+| `FinanceSetStoreCreditHold` | HTTP | POST `/api/finance/actions/store-credit-hold` | Internal | `finance.write` | finance:finance-action | `{storeId,creditHold,reason}`; held stores cannot place new B2B orders |
+
+### Simulator reset and transaction archive
+
+Source files: `SimulatorControlFunction.cs`, `TransactionHistoryArchiveFunction.cs`. 2 functions.
+
+| Function | Trigger | Method and route / source | Tier | Scope | Web PubSub push | Notes |
+|---|---|---|---|---|---|---|
+| `SimulatorsReset` | HTTP | POST `/api/simulators/reset` | Internal | `admin.write` | supply-chain/shopping-simulator:state-changed (svc resets) | Also called by api-mcp (MCP tool proxy). Does not touch the cash ledger |
 | `ArchiveTransactionHistoryHttp` | HTTP | POST `/api/archive/trigger` | Internal | `admin.write` | — | User-initiated: INSERTs TransactionHistory >1 yr into archive and DELETEs originals |
 
 ### Help Me Choose and AI chat
@@ -446,6 +481,6 @@ Source files: `HealthCheckFunction.cs`, `OpenApiFunction.cs`, `SitemapFunction.c
 | `GetSitemap` | HTTP | GET `/api/sitemap.xml` | Public | — | — | — |
 | `SeedJobStatus` | HTTP | GET `/api/seed/status` | Public | — | — | — |
 | `NegotiateWebPubSub` | HTTP | GET `/api/webpubsub/negotiate` | Authenticated | `realtime.connect` | — | — |
-| `DatabaseChanges` | Event Hubs | `%SQL_CHANGES_EVENT_HUB%` (`sql-changes`), consumer group `functions` | — | — | mapped groups:database-changed (coalesced per entity); for `SalesOrderHeader` inserts: orders:order-placed; manufacturing-agent:run-created*; manufacturing-agent:state-changed (run table)*; promotions:state-changed (counter) | Azure SQL Change Event Streaming CloudEvents; reads table and operation, plus order key columns for header inserts; idempotent order steps via `awOrderPlacements`; exponential-backoff retry (5) |
+| `DatabaseChanges` | Event Hubs | `%SQL_CHANGES_EVENT_HUB%` (`sql-changes`), consumer group `functions` | — | — | mapped groups:database-changed (coalesced per entity); for `SalesOrderHeader` inserts: orders:order-placed; manufacturing-agent:run-created*; manufacturing-agent:state-changed (run table)*; promotions:state-changed (counter); for `Finance.Account` changes: finance-agent:state-changed (config/run tables)* | Azure SQL Change Event Streaming CloudEvents; a `Finance.Account` change evaluates the AI Finance Manager cash trigger (config table read first; SQL cash/runway read only when the mode is not Off and the cooldown has elapsed; ETag-claimed so at most one review is queued on `finance-agent-queue`); reads table and operation, plus order key columns for header inserts; idempotent order steps via `awOrderPlacements`; exponential-backoff retry (5) |
 | `RegisterUtilityLifecycle` | Durable activity | — | — | — | utilities:utility-status-changed | — |
 | `ObserveUtilityLifecycle` | Queue | `utility-status-queue` | — | — | utilities:utility-status-changed | — |

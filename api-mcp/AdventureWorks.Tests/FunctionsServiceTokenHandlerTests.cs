@@ -25,8 +25,8 @@ public sealed class FunctionsServiceTokenHandlerTests
 {
     private static readonly string[] ClientNames =
     [
-        nameof(ManufacturingService), nameof(SupplyChainService), nameof(BankService),
-        nameof(ManufacturingAutonomyGuard), nameof(SimulatorService),
+        nameof(ManufacturingService), nameof(SupplyChainService), nameof(FinanceService),
+        nameof(ManufacturingAutonomyGuard), nameof(FinanceAutonomyGuard), nameof(SimulatorService),
     ];
 
     [Fact]

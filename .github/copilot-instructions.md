@@ -344,7 +344,7 @@ await _webPubSub.SendToGroupAsync("manufacturing-ops", new { @event = "wo-comple
 ```
 
 Table-backed services also publish `state-changed` after successful persistence.
-Azure SQL Change Event Streaming (CES, preview) streams committed DML on the 23
+Azure SQL Change Event Streaming (CES, preview) streams committed DML on the 24
 realtime tables to the `sql-changes` Event Hub; the single `DatabaseChanges` Event Hubs
 trigger publishes `database-changed`. Extend its entity/group map and the table list in
 `seed-job/sql/change-event-streaming.sql` rather than adding per-table listeners.
@@ -381,7 +381,7 @@ It verifies batching, in-flight follow-ups, reconnect/focus recovery and cleanup
 and rejects recurring network polling across all three frontend source trees.
 
 **Groups**: `manufacturing-agent`, `manufacturing-ops`, `warehouse`, `supply-chain`,
-`orders`, `shopping-simulator`, `reviews`, `finance`, `promotions`, `utilities`.
+`orders`, `shopping-simulator`, `reviews`, `finance`, `finance-agent`, `promotions`, `utilities`.
 `WebPubSubService` derives group grants from signed `realtime.connect` and domain
 scopes; all groups except `orders` also require an internal category. Each app
 filters incoming events to its own subset. The `orders` payload is only a generic
@@ -602,7 +602,7 @@ and [monitoring](../docs/operations/monitoring.md).
 13. **Order notification emails disabled by default**: `ORDER_NOTIFICATIONS_EMAIL_ENABLED` must be explicitly set to `"true"` to send Shipped/Delivered emails via Azure Communication Services. When unset or `"false"`, the intended email content is logged at Info level instead (look for `[EmailNotifications disabled]` in Application Insights). This prevents the Shopping Simulator from generating email spam. The Flex Consumption template does not enable the flag; enabling it requires an explicit Function App setting via Azure Portal or CLI. See [order notifications](../docs/features/email/email-notifications.md).
 14. **Web PubSub Free tier limits**: 20 concurrent connections, 20K messages/day across all three apps. High-rate simulations can exhaust this; do not assume the Free tier is sufficient for sustained workloads. Failed negotiation reports live updates unavailable; it does not automatically install polling. Preserve the no-polling policy above.
 15. **No runtime infra creation**: Application code must not call `CreateIfNotExistsAsync` or `CreateIfNotExists` on storage resources (queues, tables, containers). All storage infrastructure is provisioned by `infra/modules/storage.bicep` via `azd up`. If you need a new queue or table, add it to the Bicep file. A startup health check in `Program.cs` logs App Insights warnings for any missing resources.
-16. **MCP tool count**: api-mcp exposes 63 MCP tools over Streamable HTTP at `/mcp`.
+16. **MCP tool count**: api-mcp exposes 69 MCP tools over Streamable HTTP at `/mcp`.
 17. **Idle cost**: Functions has no always-ready Flex instances, so it scales to zero and serverless SQL can auto-pause when idle. The Event Hubs Standard namespace for CES has a fixed hourly cost.
 18. **Functions routes**: every HTTP function must be classified in `api-functions/Auth/FunctionAuthorizationRegistry.cs` and `tests/auth/contracts.json`. HTTP `GET`s are pure reads (listed in `safeFunctionReadRoutes`); state changes use POST/PUT/DELETE or the `SimulationMaintenance_Timer`. Full list: [Functions routes](../docs/reference/functions-routes.md).
 19. **Server-side commerce**: storefront orders go through `POST /api/orders/checkout` (server prices, `Sales.DiscountCode` codes, tax and freight in one transaction; `/checkout/quote` previews). Never price or validate discount codes in the browser. Review helpful votes use `POST`/`DELETE /api/reviews/{id}/vote`, not DAB.

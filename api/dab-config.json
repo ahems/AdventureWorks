@@ -129,6 +129,21 @@
           ]
         },
         {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
           "role": "manufacturing-engineer",
           "actions": [
             "read"
@@ -212,6 +227,21 @@
           ]
         },
         {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
           "role": "manufacturing-engineer",
           "actions": [
             "read"
@@ -292,6 +322,21 @@
             "create",
             "update",
             "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
           ]
         },
         {
@@ -382,6 +427,21 @@
           ]
         },
         {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
           "role": "manufacturing-engineer",
           "actions": [
             "read"
@@ -465,6 +525,21 @@
           ]
         },
         {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
           "role": "manufacturing-engineer",
           "actions": [
             "read"
@@ -545,6 +620,21 @@
             "create",
             "update",
             "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
           ]
         },
         {
@@ -635,6 +725,21 @@
           ]
         },
         {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
           "role": "manufacturing-engineer",
           "actions": [
             "read"
@@ -715,6 +820,21 @@
             "read",
             "update",
             "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
           ]
         }
       ]
@@ -808,6 +928,21 @@
             "create",
             "update",
             "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
           ]
         },
         {
@@ -913,6 +1048,21 @@
             "create",
             "update",
             "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
           ]
         },
         {
@@ -1027,6 +1177,21 @@
           ]
         },
         {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
           "role": "manufacturing-engineer",
           "actions": [
             "read"
@@ -1119,6 +1284,21 @@
             "create",
             "update",
             "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
           ]
         },
         {
@@ -1222,6 +1402,21 @@
             "create",
             "update",
             "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
           ]
         },
         {
@@ -1340,6 +1535,21 @@
             "update",
             "delete"
           ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
         }
       ]
     },
@@ -1434,6 +1644,21 @@
             "read",
             "update",
             "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
           ]
         }
       ],
@@ -1610,6 +1835,21 @@
             "update",
             "delete"
           ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
@@ -1676,6 +1916,20 @@
       "permissions": [
         {
           "role": "executive-admin",
+          "actions": [
+            {
+              "action": "read",
+              "fields": {
+                "exclude": [
+                  "PasswordHash",
+                  "PasswordSalt"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "role": "it-admin",
           "actions": [
             {
               "action": "read",
@@ -1826,6 +2080,21 @@
             "update",
             "delete"
           ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
         }
       ]
     },
@@ -1953,6 +2222,21 @@
             "update",
             "delete"
           ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
@@ -2064,6 +2348,21 @@
             "update",
             "delete"
           ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
@@ -2169,6 +2468,21 @@
             "update",
             "delete"
           ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
@@ -2257,6 +2571,21 @@
             "read",
             "update",
             "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
           ]
         }
       ],
@@ -2415,6 +2744,21 @@
             "update",
             "delete"
           ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
@@ -2526,6 +2870,21 @@
           ]
         },
         {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
           "role": "manufacturing-engineer",
           "actions": [
             "read"
@@ -2593,6 +2952,18 @@
             "create",
             "update",
             "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
           ]
         },
         {
@@ -2683,6 +3054,21 @@
             "create",
             "update",
             "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
           ]
         },
         {
@@ -2786,6 +3172,21 @@
             "create",
             "update",
             "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
           ]
         },
         {
@@ -2906,6 +3307,21 @@
           ]
         },
         {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
           "role": "manufacturing-engineer",
           "actions": [
             "read",
@@ -3012,6 +3428,21 @@
           ]
         },
         {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
           "role": "manufacturing-engineer",
           "actions": [
             "read"
@@ -3096,6 +3527,21 @@
             "create",
             "update",
             "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
           ]
         },
         {
@@ -3232,6 +3678,18 @@
           ]
         },
         {
+          "role": "it-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
           "role": "manufacturing-engineer",
           "actions": [
             "read"
@@ -3312,6 +3770,21 @@
             "create",
             "update",
             "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
           ]
         },
         {
@@ -3538,6 +4011,21 @@
           ]
         },
         {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
           "role": "manufacturing-engineer",
           "actions": [
             "read",
@@ -3674,6 +4162,21 @@
           ]
         },
         {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
           "role": "manufacturing-engineer",
           "actions": [
             "read"
@@ -3744,6 +4247,21 @@
             "read",
             "update",
             "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
           ]
         },
         {
@@ -3847,6 +4365,21 @@
             "create",
             "update",
             "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
           ]
         },
         {
@@ -3982,6 +4515,21 @@
             "create",
             "update",
             "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
           ]
         },
         {
@@ -4125,6 +4673,21 @@
           ]
         },
         {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
           "role": "manufacturing-engineer",
           "actions": [
             "read"
@@ -4221,6 +4784,21 @@
             "create",
             "update",
             "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
           ]
         },
         {
@@ -4422,6 +5000,21 @@
           ]
         },
         {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
           "role": "manufacturing-engineer",
           "actions": [
             {
@@ -4602,6 +5195,21 @@
           ]
         },
         {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
           "role": "manufacturing-engineer",
           "actions": [
             {
@@ -4694,6 +5302,21 @@
             "read",
             "update",
             "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
           ]
         }
       ],
@@ -4798,6 +5421,18 @@
           "actions": [
             "read"
           ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
@@ -4886,6 +5521,21 @@
             "create",
             "update",
             "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
           ]
         },
         {
@@ -5010,6 +5660,21 @@
           ]
         },
         {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
           "role": "manufacturing-engineer",
           "actions": [
             "read"
@@ -5079,6 +5744,18 @@
             "update",
             "delete"
           ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
         }
       ]
     },
@@ -5141,6 +5818,21 @@
             "read",
             "update",
             "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
           ]
         },
         {
@@ -5214,6 +5906,21 @@
             "read",
             "update",
             "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
           ]
         },
         {
@@ -5292,6 +5999,21 @@
             "update",
             "delete"
           ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
@@ -5348,6 +6070,12 @@
       "permissions": [
         {
           "role": "executive-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "finance-admin",
           "actions": [
             "read"
           ]
@@ -5423,6 +6151,21 @@
             "read",
             "update",
             "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
           ]
         }
       ],
@@ -5527,6 +6270,21 @@
           ]
         },
         {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
           "role": "manufacturing-engineer",
           "actions": [
             "read"
@@ -5621,6 +6379,21 @@
             "read",
             "update",
             "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
           ]
         }
       ],
@@ -5742,6 +6515,21 @@
             "read",
             "update",
             "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
           ]
         },
         {
@@ -5874,6 +6662,21 @@
           ]
         },
         {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
           "role": "manufacturing-engineer",
           "actions": [
             "read"
@@ -5991,6 +6794,21 @@
           ]
         },
         {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
           "role": "manufacturing-engineer",
           "actions": [
             "read"
@@ -6075,6 +6893,21 @@
             "create",
             "update",
             "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
           ]
         },
         {
@@ -6176,6 +7009,18 @@
           ]
         },
         {
+          "role": "it-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
           "role": "manufacturing-engineer",
           "actions": [
             "read"
@@ -6272,6 +7117,18 @@
             "update",
             "delete"
           ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
@@ -6364,6 +7221,18 @@
             "read",
             "update",
             "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
           ]
         }
       ],
@@ -6486,6 +7355,18 @@
             "update",
             "delete"
           ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
@@ -6575,6 +7456,21 @@
             "update",
             "delete"
           ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
@@ -6657,6 +7553,21 @@
             "read",
             "update",
             "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
           ]
         }
       ]
@@ -6884,6 +7795,21 @@
             "update",
             "delete"
           ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
@@ -6995,6 +7921,21 @@
             "update",
             "delete"
           ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
@@ -7083,6 +8024,18 @@
             "read",
             "update",
             "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
           ]
         }
       ],
@@ -7266,6 +8219,18 @@
           "actions": [
             "read"
           ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
         }
       ]
     },
@@ -7382,6 +8347,18 @@
         },
         {
           "role": "executive-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "finance-admin",
           "actions": [
             "read"
           ]

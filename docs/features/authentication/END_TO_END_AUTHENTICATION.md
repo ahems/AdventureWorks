@@ -289,7 +289,7 @@ flowchart TD
   loopback.
 - Delegated requests retain user authority; failure never promotes a user to a
   service identity. Agent definitions do not store bearer tokens.
-- All 63 MCP tools are driven through the real in-process HTTP/OpenIddict/MCP SDK
+- All 69 MCP tools are driven through the real in-process HTTP/OpenIddict/MCP SDK
   pipeline (`required:mcp-tool-http-dispatch`): anonymous, wrong-audience and
   missing-scope denials, service-token allows, and two consumers for every
   owner-bound tool. An innermost sentinel records allowed dispatch without

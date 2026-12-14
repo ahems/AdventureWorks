@@ -165,7 +165,12 @@ export const GET_PRODUCTS = gql`
     products(
       first: $first
       after: $after
-      filter: { FinishedGoodsFlag: { eq: true } }
+      filter: {
+        and: [
+          { FinishedGoodsFlag: { eq: true } }
+          { DiscontinuedDate: { isNull: true } }
+        ]
+      }
     ) {
       hasNextPage
       endCursor

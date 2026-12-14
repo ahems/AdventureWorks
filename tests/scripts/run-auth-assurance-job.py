@@ -30,7 +30,7 @@ auth = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(auth)
 
 CONTEXT_ROOTS = {
-    "api", "api-functions", "api-functions.Tests", "api-mcp", "manufacturing-agent",
+    "api", "api-functions", "api-functions.Tests", "api-mcp", "manufacturing-agent", "finance-agent",
     "app", "app-admin", "app-manufacturing", "mcp-inspector", "tests", "scripts", "seed-job",
     "infra", "docs", "workflows", ".github",
 }

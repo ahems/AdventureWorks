@@ -14,7 +14,7 @@ const FLOW_COOKIE = "__Host-aw-inspector-flow";
 const SCOPES = "mcp.access products.read sales.read customers.read customers.write inventory.read orders.read " +
   "orders.write manufacturing.read manufacturing.write admin.read admin.write mcp.admin";
 const ROLES = new Set(["executive-admin", "sales-admin", "marketing-admin", "inventory-admin",
-  "operations-admin", "manufacturing-engineer"]);
+  "operations-admin", "it-admin", "finance-admin", "manufacturing-engineer"]);
 const opaque = () => randomBytes(32).toString("base64url");
 const escape = value => String(value).replace(/[&<>"']/g, char =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);

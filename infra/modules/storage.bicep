@@ -34,6 +34,7 @@ var applicationQueueDescriptions = {
   'review-moderation-queue': 'Background queue for review auto-moderation: analyze pending unreplied reviews with AI, create staff reply, and approve.'
   'verified-reviews-queue': 'Verified-review generation: one message per product of an admin-started job (job id, product, customer IDs); processed idempotently by the Functions queue trigger.'
   'manufacturing-agent-queue': 'Queue for manufacturing AI agent invocations triggered by new sales orders'
+  'finance-agent-queue': 'Queue for AI Finance Manager reviews triggered by a cash threshold breach or a manual review request'
   'auto-promotion-queue': 'Queue for automatic AI promotion generation triggered by order volume thresholds'
   'utility-status-queue': 'Bounded Durable utility status observers; messages stop when the registered instance is terminal'
 }
@@ -162,10 +163,13 @@ module storageAccount 'br/public:avm/res/storage/storage-account:0.33.0' = {
           name: 'awManufacturing'
         }
         {
-          name: 'awBankAccounts'
+          name: 'awFinanceAgentConfig'
         }
         {
-          name: 'awBankTransactions'
+          name: 'awFinanceAgentRuns'
+        }
+        {
+          name: 'awFinanceProposals'
         }
         {
           name: 'awWarehouse'

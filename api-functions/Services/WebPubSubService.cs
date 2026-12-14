@@ -30,7 +30,8 @@ public class WebPubSubService
         ["orders"] = new([FunctionScopes.OrdersRead, FunctionScopes.ManufacturingRead], InternalOnly: false),
         ["shopping-simulator"] = new([FunctionScopes.AdminRead, FunctionScopes.ManufacturingRead], InternalOnly: true),
         ["reviews"] = new([FunctionScopes.AdminRead], InternalOnly: true),
-        ["finance"] = new([FunctionScopes.SalesRead, FunctionScopes.ManufacturingRead], InternalOnly: true),
+        ["finance"] = new([FunctionScopes.FinanceRead], InternalOnly: true),
+        ["finance-agent"] = new([FunctionScopes.FinanceRead], InternalOnly: true),
         ["promotions"] = new([FunctionScopes.AdminRead], InternalOnly: true),
         ["utilities"] = new([FunctionScopes.AdminRead], InternalOnly: true),
     };

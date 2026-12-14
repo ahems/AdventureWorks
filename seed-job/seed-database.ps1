@@ -474,6 +474,31 @@ function Initialize-EmailAddressUniqueness {
     }
 }
 
+# Demo/AI extension: the Finance schema (cash ledger + AI Finance Manager tables) lives in its own
+# script so it is clearly separate from the OOB AdventureWorks schema. It must run after the sales
+# data load (the opening balance is derived from historical sales) and before Change Event Streaming
+# (Finance tables are streamed). Every batch is idempotent.
+function Initialize-FinanceLedger {
+    param([Parameter(Mandatory)] $Connection)
+    $sql = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'sql/AdventureWorks-Finance-AI.sql'))
+    $migration = $Connection.CreateCommand()
+    try {
+        $migration.CommandTimeout = 300
+        foreach ($batch in ($sql -split '(?mi)^\s*GO\s*$')) {
+            if ($batch.Trim().Length -eq 0) { continue }
+            $migration.CommandText = $batch
+            $null = $migration.ExecuteNonQuery()
+        }
+        $migration.CommandText = 'EXEC Finance.usp_SeedOpeningBalance'
+        $null = $migration.ExecuteNonQuery()
+        $migration.CommandText = "SELECT OpeningBalance FROM Finance.Account WHERE CurrencyCode = N'USD'"
+        $opening = $migration.ExecuteScalar()
+        Write-Log "Finance ledger schema verified; USD opening balance $opening."
+    } finally {
+        $migration.Dispose()
+    }
+}
+
 # ---------------------------------------------------------------------------
 # Acquire Azure AD access token for SQL (scope: https://database.windows.net/.default)
 # Using Managed Identity
@@ -544,6 +569,7 @@ try {
             throw 'RUNTIME_MANAGED_IDENTITY_NAME is required for the realtime migration.'
         }
         Import-Module (Join-Path $PSScriptRoot 'RuntimeDatabaseAccess.psm1') -Force -ErrorAction Stop
+        Initialize-FinanceLedger -Connection $conn
         Initialize-ChangeEventStreaming -Connection $conn -EventHubNamespace $env:SQL_CHANGES_EVENT_HUB_NAMESPACE -EventHubName $env:SQL_CHANGES_EVENT_HUB
         Write-Log 'Realtime and order-processing Change Event Streaming verified.'
         $script:seedSuccess = $true
@@ -594,6 +620,7 @@ IF NOT EXISTS (SELECT 1 FROM Production.Product)
             Initialize-PasswordResetTokenSchema -Connection $conn
             Initialize-ProductReviewVoteSchema -Connection $conn
             Initialize-EmailAddressUniqueness -Connection $conn
+            Initialize-FinanceLedger -Connection $conn
             $result = Import-ManufacturingOverlays -Connection $conn -SqlFolder (Join-Path $PSScriptRoot 'sql')
             Write-Log "Manufacturing overlays verified and committed: $($result | ConvertTo-Json -Compress -Depth 5)"
             if ($env:RUNTIME_MANAGED_IDENTITY_CLIENT_ID) {
@@ -2482,6 +2509,8 @@ INNER JOIN RankedPhotos rp ON pp.ProductID = rp.ProductID AND pp.ProductPhotoID 
     $demoSaltB64 = 'QVdEZW1v'  # base64([byte[]](0x41,0x57,0x44,0x65,0x6D,0x6F))
     $demoLogins = @(
         @{ Email = 'ken0@adventure-works.com';   Password = 'Admin1234!';   Label = 'admin portal (executive-admin)' },
+        @{ Email = 'jean0@adventure-works.com';  Password = 'ItAdmin1234!'; Label = 'admin portal (it-admin, no Finance)' },
+        @{ Email = 'wendy0@adventure-works.com'; Password = 'Finance1234!'; Label = 'admin portal (finance-admin)' },
         @{ Email = 'peter0@adventure-works.com'; Password = 'Factory1234!'; Label = 'manufacturing portal (manufacturing-engineer)' }
     )
     foreach ($demo in $demoLogins) {
@@ -2701,6 +2730,9 @@ WHERE e.EmailAddress = 'demo.admin@adventureworks.com';
         Write-Log "  PNG upload result was unexpected. Job state: $pngJobState. Result: $($pngResult | ConvertTo-Json -Compress -Depth 3)"
     }
     # Note: ProductProductPhoto-ai.csv mappings are loaded earlier in the CSV data loading section
+
+    # Finance ledger after the sales load/date shift (opening balance) and before CES (streamed tables).
+    Initialize-FinanceLedger -Connection $conn
 
     # ==========================================
     # Enable Change Event Streaming after the data load: CES streams only changes made after a table is

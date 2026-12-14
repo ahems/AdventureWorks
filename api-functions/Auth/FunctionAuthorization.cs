@@ -58,6 +58,8 @@ public static class FunctionScopes
     public const string RealtimeConnect = "realtime.connect";
     public const string MonitoringRead = "monitoring.read";
     public const string MonitoringWrite = "monitoring.write";
+    public const string FinanceRead = "finance.read";
+    public const string FinanceWrite = "finance.write";
 }
 
 /// <summary>

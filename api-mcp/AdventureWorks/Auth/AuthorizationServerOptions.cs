@@ -130,6 +130,9 @@ public sealed class AuthorizationServerOptions
     /// <summary>Principal ID of the deployed hosted manufacturing agent instance.</summary>
     public string? HostedManufacturingServicePrincipalId { get; set; }
 
+    /// <summary>Principal ID of the deployed hosted finance agent instance.</summary>
+    public string? HostedFinanceServicePrincipalId { get; set; }
+
     /// <summary>Whether the managed-identity assertion grant is configured.</summary>
     public bool ServiceGrantEnabled =>
         !string.IsNullOrWhiteSpace(EntraTenantId) && TrustedServicePrincipalIds.Count > 0;

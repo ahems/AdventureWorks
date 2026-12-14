@@ -538,21 +538,18 @@ public class WarehouseService
 
             if (_bank != null && writeOffValue > 0)
             {
-                try
-                {
-                    await _bank.InitializeAsync();
-                    await _bank.PostTransactionAsync(new BankTransactionRequest(
-                        CurrencyCode:    "USD",
-                        Amount:          -(decimal)writeOffValue,
-                        Description:     $"Warehouse damage ({msg.OperationType}): {msg.ProductName} " +
-                                         $"({damagedUnits} unit(s)) — {reasonName}",
-                        ReferenceId:     $"WH-DMG-{msg.OperationId}",
-                        TransactionType: "purchase"));
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "Failed to post damage write-off to bank for op {OperationId}", msg.OperationId);
-                }
+                await _bank.TryPostAsync(new BankTransactionRequest(
+                    CurrencyCode:    "USD",
+                    Amount:          -(decimal)writeOffValue,
+                    Description:     $"Warehouse damage ({msg.OperationType}): {msg.ProductName} " +
+                                     $"({damagedUnits} unit(s)) — {reasonName}",
+                    ReferenceId:     $"WH-DMG-{msg.OperationId}",
+                    Category:        CashCategories.WarehouseDamage,
+                    TransactionType: "write-off",
+                    SourceType:      "Warehouse",
+                    ProductId:       msg.ProductId,
+                    LocationId:      WAREHOUSE_LOCATION_ID,
+                    EmployeeId:      msg.AssignedEmployeeId));
             }
         }
 
@@ -564,25 +561,22 @@ public class WarehouseService
             // Payroll bank debit
             if (_bank != null && msg.AssignedHourlyRate > 0)
             {
-                try
+                double durationHours = (msg.ScheduledCompletionUtc - msg.ScheduledStartUtc).TotalHours;
+                double payroll = durationHours * msg.AssignedHourlyRate;
+                if (payroll > 0)
                 {
-                    double durationHours = (msg.ScheduledCompletionUtc - msg.ScheduledStartUtc).TotalHours;
-                    double payroll = durationHours * msg.AssignedHourlyRate;
-                    if (payroll > 0)
-                    {
-                        await _bank.InitializeAsync();
-                        await _bank.PostTransactionAsync(new BankTransactionRequest(
-                            CurrencyCode:    "USD",
-                            Amount:          -(decimal)payroll,
-                            Description:     $"Warehouse payroll ({msg.OperationType}): {msg.AssignedWorkerName} " +
-                                             $"— {msg.ProductName}",
-                            ReferenceId:     $"WH-{msg.OperationId}",
-                            TransactionType: "payroll"));
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "Failed to post warehouse payroll for op {OperationId}", msg.OperationId);
+                    await _bank.TryPostAsync(new BankTransactionRequest(
+                        CurrencyCode:    "USD",
+                        Amount:          -(decimal)payroll,
+                        Description:     $"Warehouse payroll ({msg.OperationType}): {msg.AssignedWorkerName} " +
+                                         $"— {msg.ProductName}",
+                        ReferenceId:     $"WH-{msg.OperationId}",
+                        Category:        CashCategories.Payroll,
+                        TransactionType: "payroll",
+                        SourceType:      "Warehouse",
+                        ProductId:       msg.ProductId,
+                        LocationId:      WAREHOUSE_LOCATION_ID,
+                        EmployeeId:      msg.AssignedEmployeeId));
                 }
             }
         }

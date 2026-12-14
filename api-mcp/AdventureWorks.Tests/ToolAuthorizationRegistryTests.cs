@@ -12,12 +12,12 @@ namespace AdventureWorks.Tests;
 public class ToolAuthorizationRegistryTests
 {
     // The authoritative count of MCP tools discovered by reflection over the built assembly:
-    // AdventureWorksMcpTools(20) + BankMcpTools(9) + CustomerGeneratorMcpTools(2)
-    // + SimulatorMcpTools(1) + ManufacturingMcpTools(20) + SupplyChainMcpTools(11) = 63.
-    private const int ExpectedToolCount = 63;
+    // AdventureWorksMcpTools(20) + FinanceMcpTools(15) + CustomerGeneratorMcpTools(2)
+    // + SimulatorMcpTools(1) + ManufacturingMcpTools(20) + SupplyChainMcpTools(11) = 69.
+    private const int ExpectedToolCount = 69;
 
     [Fact]
-    public void Registry_contains_all_63_tools()
+    public void Registry_contains_all_69_tools()
     {
         Assert.Equal(ExpectedToolCount, ToolAuthorizationRegistry.All.Count);
     }

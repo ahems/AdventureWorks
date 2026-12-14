@@ -21,6 +21,9 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="api-functions.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <Compile Include="../api-mcp/AdventureWorks/Telemetry/TelemetryPrivacyProcessor.cs" Link="Telemetry/TelemetryPrivacyProcessor.cs" />
     <Compile Include="../api-mcp/AdventureWorks/Telemetry/ExporterDiagnostics.cs" Link="Telemetry/ExporterDiagnostics.cs" />
     <Compile Include="../api-mcp/AdventureWorks/Telemetry/SafeConsoleFormatter.cs" Link="Telemetry/SafeConsoleFormatter.cs" />

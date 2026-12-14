@@ -47,6 +47,12 @@ public static class ApplicationRoles
     /// <summary>General internal administration (default employee role).</summary>
     public const string OperationsAdmin = "operations-admin";
 
+    /// <summary>Finance department: company cash ledger and AI Finance Manager; read-only elsewhere.</summary>
+    public const string FinanceAdmin = "finance-admin";
+
+    /// <summary>Information Services: broad e-shop administration without finance or MCP admin.</summary>
+    public const string ItAdmin = "it-admin";
+
     /// <summary>Executive: broad administration including sensitive MCP admin.</summary>
     public const string ExecutiveAdmin = "executive-admin";
 
@@ -61,6 +67,8 @@ public static class ApplicationRoles
         [15] = InventoryAdmin,
         [7] = ManufacturingEngineer,
         [8] = ManufacturingEngineer,
+        [10] = FinanceAdmin,
+        [11] = ItAdmin,
         [16] = ExecutiveAdmin,
     };
 
@@ -106,7 +114,19 @@ public static class ApplicationRoles
             OAuthScopes.McpAccess, OAuthScopes.RealtimeConnect, OAuthScopes.ProductsRead, OAuthScopes.SalesRead, OAuthScopes.CustomersRead,
             OAuthScopes.CustomersWrite, OAuthScopes.InventoryRead, OAuthScopes.ManufacturingRead, OAuthScopes.OrdersRead,
             OAuthScopes.OrdersWrite, OAuthScopes.AdminRead, OAuthScopes.AdminWrite, OAuthScopes.McpAdmin,
-            OAuthScopes.MonitoringRead, OAuthScopes.MonitoringWrite,
+            OAuthScopes.MonitoringRead, OAuthScopes.MonitoringWrite, OAuthScopes.FinanceRead, OAuthScopes.FinanceWrite,
+        },
+        [FinanceAdmin] = new[]
+        {
+            OAuthScopes.McpAccess, OAuthScopes.RealtimeConnect, OAuthScopes.ProductsRead, OAuthScopes.SalesRead, OAuthScopes.CustomersRead,
+            OAuthScopes.OrdersRead, OAuthScopes.InventoryRead, OAuthScopes.ManufacturingRead, OAuthScopes.AdminRead,
+            OAuthScopes.FinanceRead, OAuthScopes.FinanceWrite,
+        },
+        [ItAdmin] = new[]
+        {
+            OAuthScopes.McpAccess, OAuthScopes.RealtimeConnect, OAuthScopes.ProductsRead, OAuthScopes.SalesRead, OAuthScopes.CustomersRead,
+            OAuthScopes.CustomersWrite, OAuthScopes.InventoryRead, OAuthScopes.ManufacturingRead, OAuthScopes.OrdersRead,
+            OAuthScopes.OrdersWrite, OAuthScopes.AdminRead, OAuthScopes.AdminWrite,
         },
         [ManufacturingEngineer] = new[]
         {

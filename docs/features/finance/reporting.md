@@ -4,7 +4,7 @@ summary: Server-side aggregated sales, profitability, inventory and customer rep
 audience: [developer, demo-presenter]
 components: [api-functions, app-admin]
 related:
-  - docs/features/finance/bank-simulator.md
+  - docs/features/finance/cash-ledger.md
   - docs/apps/admin-portal.md
   - docs/reference/functions-routes.md
 ---
@@ -71,7 +71,7 @@ All are `GET` and need `sales.read`.
 
 ### Financial reports
 
-Simulation finances (procurement spend, manufacturing overhead, payroll and scrap) are served by `financials/summary`, `financials/procurement` and `financials/manufacturing` (`manufacturing.read`). They read the bank simulator's transactions rather than SQL; see [bank simulator](bank-simulator.md#routes).
+Simulation cash (procurement, manufacturing overhead, payroll, scrap, revenue) is recorded in the SQL cash ledger and analysed through the `finance/*` routes (`finance.read`); see [cash ledger and finance drill-downs](cash-ledger.md#drill-downs).
 
 ### Adding a report
 
@@ -107,4 +107,4 @@ Uses the Functions `SQL_CONNECTION_STRING`. No report-specific settings.
 - `api-functions/Functions/ReportingFunctions.cs`, `api-functions/Services/ReportingService.cs`
 - `api-functions/Functions/CustomerStatsFunction.cs`, `GetTopSpendersFunction.cs`
 - `app-admin/src/hooks/useReportingData.ts`, `app-admin/src/pages/ReportsPage.tsx`
-- [Bank simulator](bank-simulator.md) · [Admin portal](../../apps/admin-portal.md) · [Functions routes](../../reference/functions-routes.md)
+- [Cash ledger](cash-ledger.md) · [Admin portal](../../apps/admin-portal.md) · [Functions routes](../../reference/functions-routes.md)

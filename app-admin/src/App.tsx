@@ -40,6 +40,9 @@ import { LiveUpdatesNotice } from "./components/LiveUpdatesNotice";
 import RequireAuth from "./components/RequireAuth";
 import MonitoringPage from "./pages/MonitoringPage";
 import AiQualityPage from "./pages/AiQualityPage";
+import FinancePage from "./pages/FinancePage";
+import RequireScope from "./components/RequireScope";
+import { Scopes } from "./lib/permissions";
 
 const queryClient = new QueryClient({
   queryCache: new QueryCache({ onError: error => reportHandledFailure(error, "query") }),
@@ -97,6 +100,14 @@ const App = () => (
                   <Route
                     path="/inventory-transactions"
                     element={<InventoryTransactionsPage />}
+                  />
+                  <Route
+                    path="/finance"
+                    element={
+                      <RequireScope scope={Scopes.FinanceRead} roleName="Finance">
+                        <FinancePage />
+                      </RequireScope>
+                    }
                   />
                   <Route path="/reports" element={<ReportsPage />} />
                   <Route

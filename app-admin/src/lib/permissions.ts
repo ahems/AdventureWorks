@@ -18,6 +18,8 @@ export const Scopes = {
   McpAdmin: "mcp.admin",
   MonitoringRead: "monitoring.read",
   MonitoringWrite: "monitoring.write",
+  FinanceRead: "finance.read",
+  FinanceWrite: "finance.write",
 } as const;
 
 export type Scope = (typeof Scopes)[keyof typeof Scopes];

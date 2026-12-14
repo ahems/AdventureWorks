@@ -247,7 +247,7 @@ Group `manufacturing-agent`: `run-created`, `run-started`, `step-updated`, `run-
 ## Limits
 
 - Each order creates one run; a busy shopping simulator can build a long queue. Use the drain estimate and clear the queue if needed.
-- Mode 3 actions use real simulation resources (bank balance, inventory, vendor stock).
+- Mode 3 actions use real simulation resources (company cash in the [cash ledger](../finance/cash-ledger.md), inventory, vendor stock).
 
 ## Related code & docs
 

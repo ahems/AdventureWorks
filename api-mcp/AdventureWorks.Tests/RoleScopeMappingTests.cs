@@ -107,6 +107,21 @@ public class RoleScopeMappingTests
         }
     }
 
+    [Fact]
+    public void Finance_grants_are_limited_to_finance_and_executive_roles()
+    {
+        foreach (var (role, scopes) in ApplicationRoles.DefaultRoleScopes)
+        {
+            var expected = role is ApplicationRoles.FinanceAdmin or ApplicationRoles.ExecutiveAdmin;
+            Assert.Equal(expected, scopes.Contains(OAuthScopes.FinanceRead));
+            Assert.Equal(expected, scopes.Contains(OAuthScopes.FinanceWrite));
+        }
+
+        // The Finance persona is least-privilege outside finance: no business-data writes.
+        Assert.DoesNotContain(ApplicationRoles.DefaultRoleScopes[ApplicationRoles.FinanceAdmin],
+            scope => scope.EndsWith(".write", StringComparison.Ordinal) && scope != OAuthScopes.FinanceWrite);
+    }
+
     [Theory]
     [InlineData(ApplicationRoles.Consumer, UserCategories.Consumer)]
     [InlineData(ApplicationRoles.ManufacturingEngineer, UserCategories.Manufacturing)]
@@ -115,6 +130,8 @@ public class RoleScopeMappingTests
     [InlineData(ApplicationRoles.InventoryAdmin, UserCategories.Employee)]
     [InlineData(ApplicationRoles.OperationsAdmin, UserCategories.Employee)]
     [InlineData(ApplicationRoles.ExecutiveAdmin, UserCategories.Employee)]
+    [InlineData(ApplicationRoles.FinanceAdmin, UserCategories.Employee)]
+    [InlineData(ApplicationRoles.ItAdmin, UserCategories.Employee)]
     public void Role_maps_to_expected_category(string role, string expectedCategory)
     {
         Assert.Equal(expectedCategory, ApplicationRoles.CategoryFor(role));
@@ -136,6 +153,8 @@ public class RoleScopeMappingTests
     [InlineData(15, ApplicationRoles.InventoryAdmin)]
     [InlineData(7, ApplicationRoles.ManufacturingEngineer)]
     [InlineData(8, ApplicationRoles.ManufacturingEngineer)]
+    [InlineData(10, ApplicationRoles.FinanceAdmin)]
+    [InlineData(11, ApplicationRoles.ItAdmin)]
     [InlineData(16, ApplicationRoles.ExecutiveAdmin)]
     public void Department_maps_to_source_controlled_role(int departmentId, string expectedRole)
     {

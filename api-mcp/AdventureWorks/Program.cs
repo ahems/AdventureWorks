@@ -88,9 +88,10 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddTransient<AdventureWorks.Auth.FunctionsServiceTokenHandler>();
 AddFunctionsClient<ManufacturingService>(90);
 AddFunctionsClient<SupplyChainService>(90);
-AddFunctionsClient<BankService>(90);
+AddFunctionsClient<FinanceService>(90);
 AddFunctionsClient<ManufacturingAutonomyGuard>(10);
-// Reset runs manufacturing, supply, bank, and shopping resets sequentially; stay below the ~230s Functions HTTP limit.
+AddFunctionsClient<FinanceAutonomyGuard>(10);
+// Reset runs manufacturing, supply and shopping resets sequentially; stay below the ~230s Functions HTTP limit.
 AddFunctionsClient<SimulatorService>(200);
 
 void AddFunctionsClient<TService>(int timeoutSeconds) where TService : class
@@ -149,7 +150,8 @@ builder.Services
 		   // Task execution can begin after the pre-creation authorization check.
 		   filters.AddCallToolFilter(next => async (context, ct) =>
 		   {
-			   if (ManufacturingAutonomyGuard.IsAction(context.Params?.Name))
+			   if (ManufacturingAutonomyGuard.IsAction(context.Params?.Name) ||
+				   FinanceAutonomyGuard.IsAction(context.Params?.Name))
 			   {
 				   var denial = await McpToolAuthorizationFilter.AuthorizeAsync(context, ct);
 				   if (denial is not null) return denial;

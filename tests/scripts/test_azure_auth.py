@@ -74,6 +74,7 @@ class AuthenticationTests(unittest.TestCase):
                 else:
                     self.assertNotIn("monitoring.read", requested_scopes)
                     self.assertNotIn("monitoring.write", requested_scopes)
+                self.assertEqual(identity in {"admin", "finance"}, "finance.read" in requested_scopes)
                 self.assertEqual(authorize["resource"], BASE + "/dab")
                 verifier = exchange["code_verifier"]
                 self.assertGreaterEqual(len(verifier), 43)

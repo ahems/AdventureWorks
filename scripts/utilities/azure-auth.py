@@ -24,6 +24,12 @@ IDENTITIES = {
     "admin": ("ken0@adventure-works.com", "Admin1234!",
               "adventureworks-admin", "http://localhost:5174/oauth/callback",
               "executive-admin"),
+    "finance": ("wendy0@adventure-works.com", "Finance1234!",
+                "adventureworks-admin", "http://localhost:5174/oauth/callback",
+                "finance-admin"),
+    "it-admin": ("jean0@adventure-works.com", "ItAdmin1234!",
+                 "adventureworks-admin", "http://localhost:5174/oauth/callback",
+                 "it-admin"),
     "manufacturing": ("peter0@adventure-works.com", "Factory1234!",
                       "adventureworks-manufacturing", "http://localhost:5175/oauth/callback",
                       "manufacturing-engineer"),
@@ -31,7 +37,12 @@ IDENTITIES = {
 SCOPES = {
     "admin": "mcp.access realtime.connect products.read sales.read customers.read customers.write "
              "inventory.read orders.read orders.write manufacturing.read "
-             "manufacturing.write admin.read admin.write mcp.admin monitoring.read monitoring.write",
+             "manufacturing.write admin.read admin.write mcp.admin monitoring.read monitoring.write "
+             "finance.read finance.write",
+    "finance": "mcp.access realtime.connect products.read sales.read customers.read orders.read "
+               "inventory.read manufacturing.read admin.read finance.read finance.write",
+    "it-admin": "mcp.access realtime.connect products.read sales.read customers.read customers.write "
+                "inventory.read orders.read orders.write manufacturing.read admin.read admin.write",
     "manufacturing": "mcp.access realtime.connect products.read inventory.read "
                      "manufacturing.read manufacturing.write",
 }

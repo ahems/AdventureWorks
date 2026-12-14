@@ -446,13 +446,16 @@ public class WorkOrderSimulationService : IWorkOrderShortageCleanup
                 // totalActualCost already computed above when inserting TransactionHistory
                 if (totalActualCost > 0m)
                 {
-                    await _bank.InitializeAsync();
-                    await _bank.PostTransactionAsync(new BankTransactionRequest(
+                    await _bank.TryPostAsync(new BankTransactionRequest(
                         CurrencyCode:    "USD",
                         Amount:          -totalActualCost,
                         Description:     $"Manufacturing WO-{workOrderId}: {productName} ({stocked} units produced)",
                         ReferenceId:     $"WO-{workOrderId}",
-                        TransactionType: "purchase"));
+                        Category:        CashCategories.ManufacturingOverhead,
+                        TransactionType: "overhead",
+                        SourceType:      "WorkOrder",
+                        ProductId:       productId,
+                        WorkOrderId:     workOrderId));
                 }
             }
             catch (Exception ex)

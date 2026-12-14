@@ -56,7 +56,7 @@ public sealed class FunctionsEndpoint
 
 /// <summary>
 /// Attaches a short-lived, Functions-audience service token to every api-mcp → api-functions
-/// call (manufacturing, supply chain, bank/financials, simulators).
+/// call (manufacturing, supply chain, finance, simulators).
 ///
 /// api-mcp is itself the authorization server, so it signs the token with its own OpenIddict
 /// signing key; api-functions validates it exactly like any other token from this issuer. The
@@ -77,6 +77,8 @@ public sealed class FunctionsServiceTokenHandler : DelegatingHandler
         OAuthScopes.SalesRead,
         OAuthScopes.AdminRead,
         OAuthScopes.AdminWrite,
+        OAuthScopes.FinanceRead,
+        OAuthScopes.FinanceWrite,
     };
 
     private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(5);

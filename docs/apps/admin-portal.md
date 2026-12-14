@@ -21,11 +21,11 @@ The admin portal (`app-admin/`) is the back office for AdventureWorks employees.
 
 | Question | Answer |
 |---|---|
-| Who uses it | Employees with an internal admin role: `executive-admin`, `sales-admin`, `marketing-admin`, `inventory-admin` or `operations-admin`. Customers cannot sign in. |
+| Who uses it | Employees with an internal admin role: `executive-admin`, `it-admin`, `finance-admin`, `sales-admin`, `marketing-admin`, `inventory-admin` or `operations-admin`. Only roles with `finance.read` (`executive-admin`, `finance-admin`) can open **Finance**; for everyone else the header link is shown greyed out. Customers cannot sign in. |
 | What it demonstrates | Role-scoped OAuth tokens from a self-contained authorization server, DAB GraphQL and REST CRUD with role headers, AI content generation through Foundry agents (products, categories, customers, orders, promotions, reviews, emails), Durable Functions jobs, and push-driven page refreshes with Azure Web PubSub. |
 | Hosting | Azure Container App `app-admin` (0.25 vCPU / 0.5 GiB, 0–3 replicas, external ingress on port 80). The image is built remotely in Azure Container Registry and serves `dist/` with `serve -s`. |
 | Stack | React 18, TypeScript, Vite 5, React Router v6, React Query, shadcn/ui, `graphql-request`, `@azure/web-pubsub-client` and the Application Insights web SDK. |
-| Demo identity | `ken0@adventure-works.com` (Ken Sánchez, `executive-admin`); the login page can fill it in with one click. See [authenticated scripts](../testing/AZURE_AUTHENTICATED_SCRIPTS.md) for canned identities. |
+| Demo identities | `jean0@adventure-works.com` (Jean Trenary, Information Services Manager, `it-admin`: regular admin, no Finance), `wendy0@adventure-works.com` (Wendy Kahn, Finance Manager, `finance-admin`) and `ken0@adventure-works.com` (Ken Sánchez, CEO, `executive-admin`); the login page fills each in with one click. See [authenticated scripts](../testing/AZURE_AUTHENTICATED_SCRIPTS.md) for canned identities. |
 
 ## Page map
 
@@ -33,12 +33,13 @@ The admin portal (`app-admin/`) is the back office for AdventureWorks employees.
 flowchart TB
     Login["/login"] --> Dash["/ Dashboard + AI chat"]
     Dash --> Products["/products"]
-    Dash --> Reviews["/reviews"]
     Dash --> Customers["/customers"]
     Dash --> Orders["/orders"]
     Dash --> Stores["/stores"]
+    Dash --> Finance["/finance (finance.read)"]
     Dash --> Reports["/reports"]
     Dash --> Utilities["/utilities"]
+    Products --> Reviews["/reviews"]
     Products --> Product["/product/:productId"]
     Products --> Categories["/categories"]
     Categories --> Category["/category/:categoryId"]
@@ -62,7 +63,7 @@ flowchart TB
     Ops --> WH["/warehouse"]
 ```
 
-The header navigation has **Products, Reviews, Customers, Orders, Stores, Reports and Utilities**, a **Sales** menu (Product Profitability, Loss Makers, Slow Movers, Promotions), a **Data** group (Categories) and an **Operations** group (Inv. Transactions, Warehouse). It also has a product search box (`/search`) and a user menu with sign-out. Some pages, such as Cultures, Currencies, Stale Carts, Shopping Simulator, Order Pipeline, Auto-Promotions and Generate Order, are reached through links on other pages, mainly Utilities.
+The header navigation has a **Products** menu (All Products, Reviews), a **Sales** menu, **Customers, Orders, Stores, Finance, Reports and Utilities**. **Finance** sits between Stores and Reports; users without `finance.read` (for example Jean, `it-admin`) see it greyed out with the hint "Requires the Finance role". The **Sales** menu holds Product Profitability, Loss Makers, Slow Movers and Promotions; there is also a **Data** group (Categories) and an **Operations** group (Inv. Transactions, Warehouse). It also has a product search box (`/search`) and a user menu with sign-out. Some pages, such as Cultures, Currencies, Stale Carts, Shopping Simulator, Order Pipeline, Auto-Promotions and Generate Order, are reached through links on other pages, mainly Utilities.
 
 ## Sign-in and roles
 
@@ -158,6 +159,14 @@ The `App.tsx` route table has **30 routes plus a catch-all**: `/login` and `/oau
 | `/promotions` | Special offers and the products assigned to them. The AI **Generate promotion** wizard supports multi-turn refinement, and promotions can be translated. | DAB GraphQL `specialOffers`, `specialOfferProducts`; Functions `POST /api/GeneratePromotion`, `POST /api/TranslatePromotion` | `promotions` |
 | `/auto-promotions` | Settings for automatic promotions created after a number of consumer or store orders, with counters that can be reset. | Functions `GET/PUT /api/auto-promotion/config`, `POST /api/auto-promotion/reset-counters` | `promotions`, `orders` |
 
+### Finance (finance.read)
+
+| Route | What the admin sees and does | Backend calls | Live |
+|---|---|---|---|
+| `/finance` | Cash position, cash-flow chart, breakdowns by any dimension, working capital and a searchable attributed ledger; **Analysis** drill-downs for product margins, promotions, ship methods, stores and payroll by department, with reason-required actions (change list price, discontinue product, adjust/end promotion, store credit hold) for `finance.write`; and the **AI Finance Manager** tab (mode, cash-floor/runway trigger, manual review, run history with steps, evidence and cost, and proposals). | Functions `/api/finance/*`, `/api/finance/agent-*`, `/api/finance/proposals*` | `finance`, `finance-agent` |
+
+See [cash ledger and finance drill-downs](../features/finance/cash-ledger.md) and [AI Finance Manager](../features/finance/ai-finance-manager.md).
+
 ### Reports and operations
 
 | Route | What the admin sees and does | Backend calls | Live |
@@ -185,7 +194,7 @@ The `App.tsx` route table has **30 routes plus a catch-all**: `/login` and `/oau
 
 ## Live updates (Web PubSub)
 
-`useRealTimeUpdates` is mounted at the app root. It negotiates with `GET /api/webpubsub/negotiate` using the Functions token and handles **six groups**. For each event it invalidates React Query keys and dispatches a `webpubsub` DOM event so that pages showing job status can re-read it.
+`useRealTimeUpdates` is mounted at the app root. It negotiates with `GET /api/webpubsub/negotiate` using the Functions token and handles **eight groups**. For each event it invalidates React Query keys and dispatches a `webpubsub` DOM event so that pages showing job status can re-read it.
 
 | Group | Server grant (scope) | Refreshes |
 |---|---|---|
@@ -195,6 +204,8 @@ The `App.tsx` route table has **30 routes plus a catch-all**: `/login` and `/oau
 | `reviews` | `admin.read` | Reviews, moderation job status, verified-reviews wizard |
 | `promotions` | `admin.read` | Special offers, reporting, auto-promotion counters |
 | `utilities` | `admin.read` | Localization data |
+| `finance` | `finance.read` | Finance overview, cash flow, breakdowns, working capital, ledger and analytics |
+| `finance-agent` | `finance.read` | AI Finance Manager config, runs, proposals and queue status |
 
 The server chooses the groups for the token, so each role only receives the groups its scopes allow. For example, a `sales-admin` does not receive `warehouse` events. Status pages use `useLiveUpdates`, which:
 

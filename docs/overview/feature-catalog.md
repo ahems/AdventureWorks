@@ -109,7 +109,8 @@ route where you see it, the backend that implements it and the page that explain
 | --- | --- | --- | --- |
 | AI shopping simulator (1–72 h, auto-stop) | Admin `/shopping-simulator` | Fn `shopping-simulator/*`, timer, queue; Foundry order agent | [Shopping simulator](../features/simulators/shopping-simulator.md) |
 | Manufacturing and supply-chain simulation controls | Mfg `/settings` | Fn `manufacturing/stop`, `supply/initialize`, `supply/config`, `scrap-config`, `location-config` | [Simulator controls](../features/simulators/simulator-controls.md) |
-| Finance manager: bank balance, transactions, spend | Mfg `/plan/finance` | Fn `bank/*`, `financials/*` | [Bank simulator](../features/finance/bank-simulator.md) |
+| Finance: cash position, ledger, drill-downs, finance actions | Admin `/finance` (finance-admin, executive-admin) | Fn `finance/*` | [Cash ledger](../features/finance/cash-ledger.md) |
+| AI Finance Manager | Admin `/finance` → AI Finance Manager | Fn `finance/agent-*`, `finance/proposals*`; hosted `finance-agent` | [AI Finance Manager](../features/finance/ai-finance-manager.md) |
 | Dashboard KPIs and recent orders | Admin `/` | Fn `reporting/dashboard-counts`; DAB | [Reporting](../features/finance/reporting.md) |
 | Sales, category, territory and inventory reports | Admin `/reports` | Fn `reporting/*` | [Reporting](../features/finance/reporting.md) |
 | Product profitability, loss makers and slow movers | Admin `/product-profitability`, `/loss-makers`, `/slow-movers` | Fn `reporting/*`; DAB price updates | [Reporting](../features/finance/reporting.md) |

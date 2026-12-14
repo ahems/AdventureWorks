@@ -499,6 +499,13 @@ public class OrderGenerationService
             var storeInfo = await GetStoreInfoAsync(req.StoreBusinessEntityId)
                 ?? throw new InvalidOperationException($"No Customer record found for Store {req.StoreBusinessEntityId}");
 
+            var holdReason = await connection.ExecuteScalarAsync<string?>(
+                "SELECT Reason FROM Finance.StoreAccountStatus WHERE StoreID = @StoreId AND CreditHold = 1",
+                new { StoreId = req.StoreBusinessEntityId }, tx);
+            if (holdReason != null)
+                throw new OrderPlanValidationException(OrderPlanFailureCodes.StoreCreditHold,
+                    $"Store {req.StoreBusinessEntityId} is on a finance credit hold: {holdReason}");
+
             var pricedItems = PriceStoreOrderLines(req.Items, await CatalogPriceQuery.GetAsync(
                 connection, tx, req.Items.Select(i => i.ProductId).Distinct().ToArray(), CatalogPriceQuery.ResellerOffers));
 
@@ -657,6 +664,7 @@ public class OrderGenerationService
               AND p.ListPrice > 0
               AND p.FinishedGoodsFlag = 1
               AND p.SellEndDate IS NULL
+              AND p.DiscontinuedDate IS NULL
             GROUP BY p.ProductID, p.Name, p.ListPrice
             HAVING SUM(pi.Quantity) > 0
             ORDER BY NEWID()",

@@ -144,6 +144,11 @@ jobs:
         continue-on-error: true
         run: docker build ./manufacturing-agent/mcp-tools/src/mcp-tools
 
+      - name: finance-agent
+        id: finance-agent
+        continue-on-error: true
+        run: docker build ./finance-agent/src/finance-agent
+
       - name: .devcontainer
         id: devcontainer
         continue-on-error: true
@@ -160,6 +165,7 @@ jobs:
                 "${{ steps.app-manufacturing.outcome }}" == "failure" || \
                 "${{ steps.mcp-inspector.outcome }}" == "failure" || \
                 "${{ steps.manufacturing-agent.outcome }}" == "failure" || \
+                "${{ steps.finance-agent.outcome }}" == "failure" || \
                 "${{ steps.devcontainer.outcome }}" == "failure" ]]; then
             echo "One or more service builds failed."
             exit 1
@@ -241,6 +247,11 @@ jobs:
         continue-on-error: true
         run: dotnet build manufacturing-agent/mcp-tools/src/mcp-tools/mcp-tools.csproj --configuration Release
 
+      - name: finance-agent build
+        id: finance-agent-build
+        continue-on-error: true
+        run: dotnet build finance-agent/src/finance-agent/finance-agent.csproj --configuration Release
+
       - name: Frontend harness tests (tests/scripts)
         id: frontend-harness-tests
         continue-on-error: true
@@ -280,6 +291,7 @@ jobs:
             "app-manufacturing-tests=${{ steps.app-manufacturing-tests.outcome }}" \
             "mcp-inspector-tests=${{ steps.mcp-inspector-tests.outcome }}" \
             "manufacturing-agent-build=${{ steps.manufacturing-agent-build.outcome }}" \
+            "finance-agent-build=${{ steps.finance-agent-build.outcome }}" \
             "frontend-harness-tests=${{ steps.frontend-harness-tests.outcome }}" \
             "script-tests=${{ steps.script-tests.outcome }}" \
             "seed-job-tests=${{ steps.seed-job-tests.outcome }}" \

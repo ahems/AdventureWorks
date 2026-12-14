@@ -9,7 +9,7 @@ related: [docs/apps/mcp-inspector.md, docs/services/api-mcp.md, docs/features/mc
 # MCP Inspector gateway (`mcp-inspector/`)
 
 An internal test console for the two AdventureWorks MCP servers: the custom
-**api-mcp** server (63 tools) and the **DAB MCP** endpoint. It wraps the open-source
+**api-mcp** server (69 tools) and the **DAB MCP** endpoint. It wraps the open-source
 [`@modelcontextprotocol/inspector`](https://github.com/modelcontextprotocol/inspector) UI
 behind a small Node.js OAuth gateway, so employees sign in once and call tools over
 MCP Streamable HTTP while the access tokens stay on the server. For the full guide,

@@ -27,13 +27,15 @@ Microsoft Entra ID. It verifies email/password against `Person.EmailAddress` and
 Managed identity protects backend access to Azure SQL and other infrastructure;
 it is distinct from application-user authorization.
 
-The [seed job](../../seed-job/seed-database.ps1) creates two canned demo
+The [seed job](../../seed-job/seed-database.ps1) creates four canned demo
 identities. The helper already knows their sign-in details, so you only choose one:
 
 | Helper identity | Seeded user | Expected role | Use for |
 | --- | --- | --- | --- |
 | `manufacturing` | Peter | manufacturing-engineer | Manufacturing, work orders, inventory and supply-chain work |
 | `admin` | Ken | executive-admin | Administration, customers, orders, reporting and broader internal operations |
+| `finance` | Wendy | finance-admin | Finance ledger, drill-downs, finance actions and the AI Finance Manager |
+| `it-admin` | Jean | it-admin | Regular admin work without Finance (use to prove Finance routes return 403) |
 
 Prefer Peter when his permissions suffice; do not automatically escalate a denied
 request to Ken. Ken has broad internal permissions but not `manufacturing.write`,

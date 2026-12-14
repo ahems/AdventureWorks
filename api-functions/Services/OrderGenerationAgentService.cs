@@ -797,6 +797,7 @@ public static class OrderPlanFailureCodes
     public const string NoValidAiPlannedItems = "no_valid_ai_planned_items";
     public const string DuplicateCustomerEmail = "duplicate_customer_email";
     public const string CheckoutRejected = "checkout_rejected";
+    public const string StoreCreditHold = "store_credit_hold";
     public const string ModelCapacity = "model_capacity";
     public const string UnhandledError = "unhandled_error";
 }

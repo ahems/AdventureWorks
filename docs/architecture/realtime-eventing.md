@@ -25,7 +25,7 @@ flowchart LR
   subgraph producers["Producers (Azure Functions)"]
     explicit["Explicit sends<br/>SendToGroupAsync"]
     notify["NotifyingTableClient<br/>state-changed (11 tables)"]
-    ces["DatabaseChanges Event Hubs trigger<br/>database-changed (23 tables)<br/>+ new-order processing"]
+    ces["DatabaseChanges Event Hubs trigger<br/>database-changed (24 tables)<br/>+ new-order processing"]
     util["Utility lifecycle observer<br/>utility-status-changed"]
   end
 
@@ -96,7 +96,8 @@ sequenceDiagram
 | `manufacturing-agent` | `manufacturing.read` | Yes | Manufacturing |
 | `warehouse` | `inventory.read`, `manufacturing.read` | Yes | Admin, manufacturing |
 | `supply-chain` | `inventory.read`, `manufacturing.read` | Yes | Manufacturing |
-| `finance` | `sales.read`, `manufacturing.read` | Yes | Manufacturing |
+| `finance` | `finance.read` | Yes | Admin |
+| `finance-agent` | `finance.read` | Yes | Admin |
 | `shopping-simulator` | `admin.read`, `manufacturing.read` | Yes | Admin, manufacturing |
 | `reviews` | `admin.read` | Yes | Admin |
 | `promotions` | `admin.read` | Yes | Admin |
@@ -128,7 +129,7 @@ every successful write:
 | -------- | ----- |
 | `shoppingSimulator` | `shopping-simulator` |
 | `awManufacturingAgentConfig`, `awManufacturingAgentRuns`, `awManufacturingProposals` | `manufacturing-agent` |
-| `awBankAccounts`, `awBankTransactions` | `finance` |
+| `awFinanceAgentConfig`, `awFinanceAgentRuns`, `awFinanceProposals` | `finance-agent` |
 | `awWarehouse` | `warehouse` |
 | `awSupplyChain` | `supply-chain` |
 | `awOrderPipelineConfig` | `orders` |
@@ -139,7 +140,7 @@ every successful write:
 
 DAB writes straight to SQL, so Functions code never sees those changes. To catch them,
 the seed job enables **Azure SQL Change Event Streaming** (CES, public preview) and adds
-23 tables to the `RealtimeNotifications` stream group
+24 tables to the `RealtimeNotifications` stream group
 ([`change-event-streaming.sql`](../../seed-job/sql/change-event-streaming.sql)). CES reads
 committed DML from the transaction log and sends one CloudEvent per row change to the
 `sql-changes` Event Hub, authenticating as the SQL server's managed identity (the runtime
@@ -191,6 +192,7 @@ sequenceDiagram
 | `ProductReview`, `ProductReviewReply` | reviews |
 | `SpecialOffer`, `SpecialOfferProduct` | promotions |
 | `CurrencyRate` | finance |
+| `Finance.Account` | finance |
 
 `Sales.SalesOrderHeader` is also streamed to `orders`. For each **insert**, `DatabaseChanges`
 hands the order to `OrderPlacedProcessor`, which drives the order pipeline: receipt job,
@@ -245,8 +247,8 @@ Each app mounts a `useRealTimeUpdates` dispatcher at its root, built on a shared
 | App | Groups | Behaviour |
 | --- | ------ | --------- |
 | Storefront | `orders` | Any event (and every connect) triggers one batched invalidation of the `["shoppingCart"]` and `["orders"]` (prefix, covers order history) queries after 250 ms. The socket re-negotiates after storefront sign-in and sign-out so the server re-selects groups for the new token |
-| Admin portal | `orders`, `warehouse`, `shopping-simulator`, `reviews`, `promotions`, `utilities` | Invalidates the mapped React Query keys and dispatches a `webpubsub` DOM event; status pages use `useLiveUpdates` |
-| Manufacturing portal | `manufacturing-agent`, `manufacturing-ops`, `warehouse`, `supply-chain`, `orders`, `shopping-simulator`, `finance` | Collects events for a fixed 2-second window, then invalidates the mapped query keys once |
+| Admin portal | `orders`, `warehouse`, `shopping-simulator`, `reviews`, `promotions`, `utilities`, `finance`, `finance-agent` | Invalidates the mapped React Query keys and dispatches a `webpubsub` DOM event; status pages use `useLiveUpdates` |
+| Manufacturing portal | `manufacturing-agent`, `manufacturing-ops`, `warehouse`, `supply-chain`, `orders`, `shopping-simulator` | Collects events for a fixed 2-second window, then invalidates the mapped query keys once |
 
 ### Batching rules
 

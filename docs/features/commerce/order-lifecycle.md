@@ -8,7 +8,7 @@ related:
   - receipts.md
   - ../email/email-notifications.md
   - ../warehouse/warehouse-operations.md
-  - ../finance/bank-simulator.md
+  - ../finance/cash-ledger.md
   - ../simulators/shopping-simulator.md
   - ../../reference/storage-resources.md
 ---
@@ -83,7 +83,7 @@ flowchart TD
   Status --> Proc["ProcessSalesOrderStatus"]
   Proc -->|"Approved + pick delay"| WH["Warehouse retrieve operations"]
   WH -->|"Status 5 message"| Proc
-  Proc -->|"Shipped"| Ship["Shipped email (if enabled) + bank credit"]
+  Proc -->|"Shipped"| Ship["Shipped email (if enabled) + cash-ledger revenue"]
   DeliveryRequest["POST /api/orders/delivery/trigger"] -->|"5 to 7 when eligible"| Deliv["Delivered email (if enabled)"]
 ```
 
@@ -92,7 +92,7 @@ flowchart TD
    - Status 1 becomes 4 (5%) or 2 (95%). Each status update is conditional on the status the message expects, so a message never overwrites an order that an admin has cancelled or that has already moved on.
    - An approved order is re-queued after the approved-to-shipped delay and handed to the warehouse, which creates pick operations and enqueues Status 5 when every item is picked. See [Warehouse operations](../warehouse/warehouse-operations.md).
    - Without the warehouse service, Status 2 becomes 3 (10%) or 5 (90%); a backorder ships after 2–4 days.
-   - On Shipped, it sends the shipped email (when enabled) and records the sale in the [bank simulator](../finance/bank-simulator.md).
+   - On Shipped, it sends the shipped email (when enabled) and records the sale as `Revenue` in the [cash ledger](../finance/cash-ledger.md).
 3. **User-triggered delivery processing** (`POST /api/orders/delivery/trigger`) promotes eligible Shipped orders to Delivered and sends the delivered email (when enabled). There is no background delivery timer: an order remains Shipped after its threshold until a user explicitly triggers processing. Each order gets a deterministic threshold inside the configured window for its type: `min + (SalesOrderID mod (max − min + 1))` days after `ShipDate` (or `ModifiedDate`). If the stored maximum is below the minimum, the minimum is used for both.
 
 ### Pipeline control routes
@@ -146,7 +146,7 @@ All events go to the `orders` group:
 | `orders-delivered` | User-triggered delivery processing |
 | `state-changed` | Pipeline config saves |
 
-`orders` payloads are reduced to a generic `orders-changed` invalidation signal with no identifiers or business values. Shipping also triggers a `finance` signal from the bank simulator. See [Web PubSub events](../../reference/webpubsub-events.md) and [real-time eventing](../../architecture/realtime-eventing.md).
+`orders` payloads are reduced to a generic `orders-changed` invalidation signal with no identifiers or business values. Shipping also triggers a `finance` signal through Change Event Streaming on `Finance.Account`. See [Web PubSub events](../../reference/webpubsub-events.md) and [real-time eventing](../../architecture/realtime-eventing.md).
 
 ## Security
 

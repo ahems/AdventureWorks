@@ -145,8 +145,8 @@ flowchart TB
   Authenticated group-scoped 1 (Web PubSub negotiate), Consumer 20, Internal 164.
   Unclassified functions are denied. See
   [ROUTE_SCOPE_MATRIX.md](../features/functions-oauth/ROUTE_SCOPE_MATRIX.md).
-- **MCP** — each of the 63 tools has a required scope and access mode (Public 7,
-  SelfOrInternal 3, InternalOnly 53). Self-or-internal tools replace a consumer's
+- **MCP** — each of the 69 tools has a required scope and access mode (Public 7,
+  SelfOrInternal 3, InternalOnly 59). Self-or-internal tools replace a consumer's
   `customerId` with the caller's own. See
   [TOOL_SCOPE_MATRIX.md](../features/mcp-oauth/TOOL_SCOPE_MATRIX.md).
 - **Web PubSub** — group grants are computed from scopes at negotiate time; see

@@ -884,6 +884,8 @@ class ContractTests(unittest.TestCase):
 
     def test_mcp_dispatch_evidence_requires_exact_current_registry_cases(self):
         prefix = "AdventureWorks.Tests.McpToolDispatchTests."
+        actions = ["begin_manufacturing_run", "place_supply_order", "change_product_list_price",
+                   "discontinue_product", "adjust_promotion", "set_store_credit_hold"]
         expected = {
             prefix + "Every_tool_denial_stops_real_http_dispatch" +
             f'(name: "get_customer_orders", reason: "{reason}")'
@@ -893,7 +895,7 @@ class ContractTests(unittest.TestCase):
                      '(name: "get_customer_orders")')
         expected.update(prefix + "Each_service_profile_enforces_its_tool_boundary" +
                         f'(name: "get_customer_orders", profile: "{profile}")'
-                        for profile in ["functions", "hosted"])
+                        for profile in ["functions", "hosted", "finance"])
         expected.add(prefix + "Denied_task_opt_in_returns_authorization_error_not_a_background_task" +
                      '(name: "get_customer_orders")')
         expected.add(prefix + "Authorized_task_opt_in_preserves_background_dispatch")
@@ -902,28 +904,31 @@ class ContractTests(unittest.TestCase):
             "Human_manufacturing_actions_are_not_bound_to_agent_autonomy",
             "Existing_service_token_stops_dispatching_when_principal_trust_is_removed",
             "Existing_hosted_token_stops_dispatching_when_the_instance_profile_rotates",
+            "Existing_hosted_finance_token_stops_dispatching_when_the_instance_profile_rotates",
+            "Human_finance_actions_are_not_bound_to_agent_autonomy",
             "Service_task_handlers_deny_an_existing_token_after_principal_trust_is_removed",
         ])
         expected.update(
             prefix + "Service_actions_require_the_persisted_autonomy_mode" +
             f'(tool: "{tool}", mode: {mode}, allowed: {allowed})'
-            for tool in ["begin_manufacturing_run", "place_supply_order"]
+            for tool in actions
             for mode, allowed in [(0, "False"), (1, "False"), (2, "False"), (3, "True"), (4, "False")]
         )
         expected.update(
-            prefix + f'Service_actions_fail_closed_when_autonomy_cannot_be_confirmed(condition: "{condition}")'
+            prefix + f'{name}_fail_closed_when_autonomy_cannot_be_confirmed(condition: "{condition}")'
+            for name in ["Service_actions", "Finance_service_actions"]
             for condition in ["expired", "inconsistent", "malformed", "unavailable"]
         )
         expected.update(
             prefix + "Service_action_rechecks_autonomy_before_tool_dispatch" +
             f'(tool: "{tool}", task: {task})'
-            for tool in ["begin_manufacturing_run", "place_supply_order"]
+            for tool in actions
             for task in ["False", "True"]
         )
         expected.update(
             prefix + "Autonomous_service_action_task_reaches_dispatch_when_mode_remains_enabled" +
             f'(tool: "{tool}")'
-            for tool in ["begin_manufacturing_run", "place_supply_order"]
+            for tool in actions
         )
         expected.update(prefix + "Catalogue_only_service_cannot_dispatch_purchase_history_recommendations" +
                         f"(task: {task})" for task in ["False", "True"])
@@ -2496,7 +2501,7 @@ class ContractTests(unittest.TestCase):
             ("ArchiveTransactionHistoryHttp", "archive/trigger", ["GET"]),
             ("OrderDelivery_HttpTrigger", "orders/delivery/trigger", ["GET"]),
             ("ManufacturingStatus", "manufacturing/status/stale", ["GET"]),
-            ("BankGetStatus", "bank/status", ["GET", "POST"]),
+            ("FinanceOverview", "finance/overview", ["GET", "POST"]),
             ("TranslateLanguageFile_Terminate", "TranslateLanguageFile_Terminate", ["GET", "POST"]),
             ("MergeGuestCart", "cart/merge", ["POST"]),
             ("GetAddresses", "addresses", ["GET", "POST"]),
@@ -7785,6 +7790,28 @@ trigger:
         ]:
             with self.subTest(configuration=invalid, runtime=runtime, hosted=agent):
                 self.assertFalse(auth.mcp_service_profiles_match(invalid, runtime, agent))
+
+    def test_mcp_service_profiles_bind_the_optional_hosted_finance_principal(self):
+        functions = "b2b35cbf-5e15-4f4a-a2c2-7f450bb88b39"
+        hosted = "46d650b8-8ee8-44aa-a7ba-5b917737fa5b"
+        finance = "8f0e7c4a-1d2b-4c3d-9e8f-0a1b2c3d4e5f"
+        configuration = {
+            "MCP_FUNCTIONS_PRINCIPAL_ID": functions,
+            "MCP_HOSTED_MANUFACTURING_PRINCIPAL_ID": hosted,
+            "MCP_HOSTED_FINANCE_PRINCIPAL_ID": finance.upper(),
+        }
+        self.assertTrue(auth.mcp_service_profiles_match(configuration, functions, hosted, finance))
+        for invalid, agent in [
+                ({**configuration, "MCP_HOSTED_FINANCE_PRINCIPAL_ID": hosted}, finance),
+                ({**configuration, "MCP_HOSTED_FINANCE_PRINCIPAL_ID": functions}, finance),
+                ({**configuration, "MCP_HOSTED_FINANCE_PRINCIPAL_ID": "invalid"}, finance),
+                ({**configuration, "MCP_HOSTED_FINANCE_PRINCIPAL_ID": ""}, finance),
+                (configuration, hosted),
+                (configuration, functions),
+                (configuration, None),
+        ]:
+            with self.subTest(configuration=invalid, finance=agent):
+                self.assertFalse(auth.mcp_service_profiles_match(invalid, functions, hosted, agent))
 
     def test_seed_identity_edges_require_exact_acr_pull_and_sql_admin_binding(self):
         principal = "b2b35cbf-5e15-4f4a-a2c2-7f450bb88b39"

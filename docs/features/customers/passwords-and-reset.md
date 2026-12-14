@@ -103,7 +103,7 @@ The public reset request responds identically whether or not the email exists. O
 
 ## Limits
 
-- AdventureWorks sample people do not share a known password. The seeded demo employees Ken (`ken0@adventure-works.com`) and Peter (`peter0@adventure-works.com`) are the identities with a documented demo password; see [authenticated scripts](../../testing/AZURE_AUTHENTICATED_SCRIPTS.md).
+- AdventureWorks sample people do not share a known password. The seeded demo employees Ken (`ken0@adventure-works.com`), Jean (`jean0@adventure-works.com`), Wendy (`wendy0@adventure-works.com`) and Peter (`peter0@adventure-works.com`) are the identities with a documented demo password; see [authenticated scripts](../../testing/AZURE_AUTHENTICATED_SCRIPTS.md).
 - Sample email addresses on reserved domains are suppressed, so reset emails only reach real addresses you add.
 
 ## Related code & docs

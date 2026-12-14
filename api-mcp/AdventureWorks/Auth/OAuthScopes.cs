@@ -65,6 +65,12 @@ public static class OAuthScopes
     public const string MonitoringRead = "monitoring.read";
     public const string MonitoringWrite = "monitoring.write";
 
+    /// <summary>Company cash ledger, finance drill-downs and AI Finance Manager runs/proposals (read).</summary>
+    public const string FinanceRead = "finance.read";
+
+    /// <summary>Finance adjustments, AI Finance Manager configuration and proposal decisions.</summary>
+    public const string FinanceWrite = "finance.write";
+
     /// <summary>Human-readable descriptions surfaced in metadata and the inspection UI.</summary>
     public static readonly IReadOnlyDictionary<string, string> Descriptions = new Dictionary<string, string>
     {
@@ -84,6 +90,8 @@ public static class OAuthScopes
         [McpAdmin] = "Administer the MCP server (sensitive operations)",
         [MonitoringRead] = "Read sanitized application monitoring snapshots",
         [MonitoringWrite] = "Start and stop bounded session/job diagnostic capture",
+        [FinanceRead] = "Read the company cash ledger and finance drill-downs",
+        [FinanceWrite] = "Post finance adjustments and decide AI Finance Manager proposals",
     };
 
     /// <summary>All scopes in advertisement order.</summary>
@@ -105,6 +113,8 @@ public static class OAuthScopes
         McpAdmin,
         MonitoringRead,
         MonitoringWrite,
+        FinanceRead,
+        FinanceWrite,
     };
 
     public static bool IsKnown(string scope) => Descriptions.ContainsKey(scope);

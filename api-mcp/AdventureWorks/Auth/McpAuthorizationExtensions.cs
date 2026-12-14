@@ -344,6 +344,7 @@ public static class McpAuthorizationExtensions
         options.EntraTenantId = Get("MCP_ENTRA_TENANT_ID");
         options.FunctionsServicePrincipalId = Get("MCP_FUNCTIONS_PRINCIPAL_ID");
         options.HostedManufacturingServicePrincipalId = Get("MCP_HOSTED_MANUFACTURING_PRINCIPAL_ID");
+        options.HostedFinanceServicePrincipalId = Get("MCP_HOSTED_FINANCE_PRINCIPAL_ID");
         var trustedPrincipals = Get("MCP_TRUSTED_SERVICE_PRINCIPAL_IDS");
         if (!string.IsNullOrWhiteSpace(trustedPrincipals))
         {

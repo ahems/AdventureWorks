@@ -37,7 +37,7 @@ flowchart LR
 3. Open three browser windows side by side: storefront, admin portal and manufacturing portal. Load
    the admin and manufacturing portals once beforehand — Container Apps scale to zero and the first
    request takes a few seconds.
-4. Sign in to the admin portal as **Ken** (`ken0@adventure-works.com`, executive-admin) and to the
+4. Sign in to the admin portal as **Jean** (`jean0@adventure-works.com`, it-admin) and to the
    manufacturing portal as **Peter** (`peter0@adventure-works.com`, manufacturing-engineer) using the
    click-to-fill demo identity on each login page.
 
@@ -54,7 +54,7 @@ flowchart LR
 | 7 | Check out and view the order confirmation, then **Account** → orders. | The order is written through Functions; a SQL change trigger starts the simulated order pipeline and generates a PDF receipt. |
 | 8 | Open the AI chat and ask "Where is my latest order?" or for accessories for the bike you bought. | The chat agent calls MCP tools on the customer's behalf with a token limited to their own data, behind a Responsible AI policy. |
 
-## Act 2 — Admin portal: the back office as Ken (5–10 minutes)
+## Act 2 — Admin portal: the back office as Jean (5–10 minutes)
 
 | Step | Do this | Point out |
 | --- | --- | --- |
@@ -62,10 +62,11 @@ flowchart LR
 | 2 | Open **Orders** and find the order placed in Act 1. | It advances on its own from Pending to Approved, Shipped and Delivered on simulated timings. |
 | 3 | Open **Order pipeline** (via Orders/Utilities) and shorten the timings or promote pending orders. | Pipeline settings live in Table Storage and changes push to every open window. |
 | 4 | Open **Shopping simulator**, set a low rate (for example 2 orders/minute) and a 1-hour duration, then start it. | An AI order agent places realistic consumer and B2B orders; the simulator always stops automatically. |
-| 5 | Open **Reviews** and run AI analysis/approval on pending reviews. | Review analysis agent writes moderation replies. |
+| 5 | Open **Products → Reviews** and run AI analysis/approval on pending reviews. | Review analysis agent writes moderation replies. |
 | 6 | Open **Promotions** and generate a promotion with the AI wizard; refine it with a follow-up prompt. | Multi-turn Foundry agent conversation. |
 | 7 | Open **Reports** and **Product profitability**. | Pre-aggregated SQL reporting through Functions, filtered by channel. |
-| 8 | Open **Utilities** and follow the MCP Inspector link. | Sign in through OAuth and list the 63 api-mcp tools, each with its own scope. |
+| 8 | Open **Utilities** and follow the MCP Inspector link. | Sign in through OAuth and list the api-mcp tools, each with its own scope. |
+| 9 | Hover the greyed-out **Finance** link. | Jean is a regular admin without `finance.read`; the UI hides nothing but the token, Functions and MCP all enforce the scope. |
 
 ## Act 3 — Manufacturing portal: the factory as Peter (5–10 minutes)
 
@@ -76,9 +77,25 @@ flowchart LR
 | 3 | **Engineer** → open a BOM and its routing. | Bills of materials and work-center routings from the original data. |
 | 4 | **Plan → Demand** or **Planning intelligence**: schedule a run for a product with open demand. | Feasibility checks explode the BOM and create sub-assembly work orders. |
 | 5 | **Execute → Shop floor**. | Operations progress live through work centers, with scrap and material shortages. |
-| 6 | **Supply** → open a vendor, get a quote and place a purchase order. | Simulated vendor lead times; receipt adds inventory and debits the simulated bank (**Plan → Finance**). |
+| 6 | **Supply** → open a vendor, get a quote and place a purchase order. | Simulated vendor lead times; receipt adds inventory and debits the company cash ledger (shown in the admin portal's **Finance** page). |
 | 7 | **Warehouse → Floor**. | Simulated store, retrieve and supplier-receive operations; retrieving stock ships approved orders. |
 | 8 | **AI Agent**: set mode **Propose + Approve**, place an order in the storefront, then approve or reject the proposal. Optionally try **Fully Autonomous** with a short auto-shutoff. | The hosted Manufacturing agent reacts to new orders via MCP tools; autonomous actions are allowed only in mode 3 and before auto-shutoff; proposals expire after five minutes. |
+
+## Act 4 — Finance: "why are we in the red?" as Wendy (10 minutes)
+
+Run the shopping simulator and let manufacturing and supply activity accumulate first, so that the
+ledger has a story to tell. Sign out of the admin portal and sign back in as **Wendy**
+(`wendy0@adventure-works.com`, finance-admin).
+
+| Step | Do this | Point out |
+| --- | --- | --- |
+| 1 | Open **Finance** (now enabled) and read the cash position and cash-flow chart. | Every simulator cash movement is posted once to an attributed SQL ledger, starting from a seeded opening balance. |
+| 2 | Break outflows down by category, then Procurement by vendor and product category. | Purchase orders are paid when approved, while revenue only lands when orders ship. |
+| 3 | Open working capital: paid-but-unreceived POs vs unshipped customer orders. | Much of the drop is timing (cash tied up in inventory and pipeline), not loss. |
+| 4 | Open the analysis drill-downs: product margins (sort by list margin), promotions, ship methods, stores and payroll by department. | Structural causes: products listed below standard cost, generous promotions, expensive freight, unprofitable or slow-paying stores. |
+| 5 | Fix one: raise a below-cost list price, end a promotion, or put a store on credit hold, giving a reason. | One audited action path; the storefront and simulators pick up the change immediately. |
+| 6 | Open **AI Finance Manager**, choose **Guided**, then **Run financial review**. | A hosted agent investigates through MCP finance tools, explains root causes with evidence, and proposes actions. A Decision model triages them; HR items are advisory with an `hr-agent` handoff. Proposals expire after 24 hours. |
+| 7 | Approve one executable proposal and acknowledge one advisory item. | Approval executes the same audited action service; the agent never gets write tools outside Fully Autonomous mode. |
 
 ## Finale — live updates
 

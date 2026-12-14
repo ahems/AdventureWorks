@@ -8,7 +8,7 @@ calls) and writes the values that `azd up` would have stored locally:
 * non-secret outputs of the latest successful `infra/main.bicep` deployment;
 * azd inputs recovered by inverting `infra/main.parameters.json`;
 * hook-derived aliases (`VITE_API_URL`, `VITE_API_FUNCTIONS_URL`);
-* Foundry agent IDs and the hosted-agent endpoint from Function App settings.
+* Foundry agent IDs and the hosted-agent endpoints from Function App settings.
 
 It never modifies Azure and refuses to overwrite an existing azd environment.
 `FOUNDRY_AGENT_CONFIG_HASH` is deliberately not recovered, so the next local
@@ -30,7 +30,7 @@ PLACEHOLDER_PATTERN = re.compile(r"^\$\{([A-Za-z_][A-Za-z0-9_]*)(:-[^}]*)?\}$")
 EXCLUDED_OUTPUTS = {"AZURE_STATIC_WEB_APP_DEPLOYMENT_TOKEN"}
 SECRET_OUTPUT_TYPES = {"securestring", "secureobject"}
 APP_SETTING_PATTERN = re.compile(r"^AI_AGENT_[A-Z0-9_]+_ID$")
-APP_SETTING_NAMES = {"MANUFACTURING_AGENT_ENDPOINT"}
+APP_SETTING_NAMES = {"MANUFACTURING_AGENT_ENDPOINT", "FINANCE_AGENT_ENDPOINT"}
 REQUIRED_AGENT_SETTINGS = (
     "AI_AGENT_CHAT_ID", "AI_AGENT_ORDER_ID", "AI_AGENT_PROMOTION_ID",
     "AI_AGENT_HELP_ME_CHOOSE_ID", "AI_AGENT_CART_RECOVERY_ID", "AI_AGENT_PRODUCT_CONTENT_ID",

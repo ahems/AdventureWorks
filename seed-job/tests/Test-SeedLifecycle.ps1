@@ -25,6 +25,7 @@ function Initialize-DiscountCodeSchema { param($Connection) }
 function Initialize-PasswordResetTokenSchema { param($Connection) }
 function Initialize-ProductReviewVoteSchema { param($Connection) }
 function Initialize-EmailAddressUniqueness { param($Connection) }
+function Initialize-FinanceLedger { param($Connection) }
 function Import-ManufacturingOverlays {
     param($Connection, [string] $SqlFolder)
     $script:imports++

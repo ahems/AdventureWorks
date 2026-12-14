@@ -495,22 +495,20 @@ const PlanningIntelligence: React.FC = () => {
             </div>
           </CardContent>
         </Card>
-        <Card className="cursor-pointer hover:ring-2 hover:ring-primary/30 transition-shadow">
-          <Link to="/plan/finance">
-            <CardContent className="p-4 flex items-center gap-3">
-              <DollarSign className="h-5 w-5 text-primary" />
-              <div>
-                <p className="text-2xl font-bold font-doodle">
-                  {reorder
-                    ? `$${reorder.estimatedTotalProcurementCost.toFixed(0)}`
-                    : "—"}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  Reorder Cost Est.
-                </p>
-              </div>
-            </CardContent>
-          </Link>
+        <Card>
+          <CardContent className="p-4 flex items-center gap-3">
+            <DollarSign className="h-5 w-5 text-primary" />
+            <div>
+              <p className="text-2xl font-bold font-doodle">
+                {reorder
+                  ? `$${reorder.estimatedTotalProcurementCost.toFixed(0)}`
+                  : "—"}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Reorder Cost Est.
+              </p>
+            </div>
+          </CardContent>
         </Card>
       </div>
 

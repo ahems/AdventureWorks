@@ -39,20 +39,23 @@ public sealed class OAuthTestFactory : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable("FUNCTIONS_RESOURCE_IDENTIFIER", FunctionsResourceIdentifier);
         Environment.SetEnvironmentVariable("MCP_ENTRA_TENANT_ID", "00000000-0000-0000-0000-00000000aaaa");
         Environment.SetEnvironmentVariable("MCP_TRUSTED_SERVICE_PRINCIPAL_IDS",
-            $"{TrustedServicePrincipalId},{HostedServicePrincipalId},{UnprofiledServicePrincipalId}");
+            $"{TrustedServicePrincipalId},{HostedServicePrincipalId},{UnprofiledServicePrincipalId},{HostedFinanceServicePrincipalId}");
         Environment.SetEnvironmentVariable("MCP_FUNCTIONS_PRINCIPAL_ID", TrustedServicePrincipalId);
         Environment.SetEnvironmentVariable("MCP_HOSTED_MANUFACTURING_PRINCIPAL_ID", HostedServicePrincipalId);
+        Environment.SetEnvironmentVariable("MCP_HOSTED_FINANCE_PRINCIPAL_ID", HostedFinanceServicePrincipalId);
         Environment.SetEnvironmentVariable("OAUTH_INSPECTOR_REDIRECT_URIS", "https://inspector.example.test/oauth/callback");
     }
 
     public const string TrustedServicePrincipalId = "3a3f63e6-0000-0000-0000-000000000001";
     public const string HostedServicePrincipalId = "3a3f63e6-0000-0000-0000-000000000002";
     public const string UnprofiledServicePrincipalId = "3a3f63e6-0000-0000-0000-000000000003";
+    public const string HostedFinanceServicePrincipalId = "3a3f63e6-0000-0000-0000-000000000004";
 
     /// <summary>Assertion value the fake validator accepts as the trusted managed identity.</summary>
     public const string ValidServiceAssertion = "valid-test-assertion";
     public const string ValidHostedAssertion = "valid-hosted-assertion";
     public const string ValidUnprofiledAssertion = "valid-unprofiled-assertion";
+    public const string ValidHostedFinanceAssertion = "valid-hosted-finance-assertion";
 
     public FakeUserDirectory Directory { get; } = new();
 
@@ -151,6 +154,7 @@ public sealed class FakeServiceAssertionValidator : IServiceAssertionValidator
             OAuthTestFactory.ValidServiceAssertion => new(OAuthTestFactory.TrustedServicePrincipalId),
             OAuthTestFactory.ValidHostedAssertion => new(OAuthTestFactory.HostedServicePrincipalId),
             OAuthTestFactory.ValidUnprofiledAssertion => new(OAuthTestFactory.UnprofiledServicePrincipalId),
+            OAuthTestFactory.ValidHostedFinanceAssertion => new(OAuthTestFactory.HostedFinanceServicePrincipalId),
             _ => null,
         });
 }

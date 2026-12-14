@@ -323,21 +323,21 @@ public class WorkOrderOperationProcessorFunction
         // Bank: payroll charge for this routing operation
         if (msg.AssignedEmployeeId.HasValue && msg.AssignedHourlyRate > 0)
         {
-            try
+            var laborCost = actualHrs * (decimal)msg.AssignedHourlyRate;
+            if (laborCost > 0m)
             {
-                var laborCost = actualHrs * (decimal)msg.AssignedHourlyRate;
-                await _bank.InitializeAsync();
-                await _bank.PostTransactionAsync(new BankTransactionRequest(
+                await _bank.TryPostAsync(new BankTransactionRequest(
                     CurrencyCode:    "USD",
                     Amount:          -laborCost,
                     Description:     $"Payroll: {msg.AssignedWorkerName ?? "Operator"} \u2014 WO-{msg.WorkOrderId} Op-{msg.OperationSequence} @ Location {msg.LocationId}",
                     ReferenceId:     $"WO-{msg.WorkOrderId}-OP-{msg.OperationSequence}",
-                    TransactionType: "payroll"));
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "[Bank] Failed to record payroll for WO={WorkOrderId} Op={OpSeq} — continuing.",
-                    msg.WorkOrderId, msg.OperationSequence);
+                    Category:        CashCategories.Payroll,
+                    TransactionType: "payroll",
+                    SourceType:      "WorkOrderOperation",
+                    ProductId:       msg.ProductId,
+                    WorkOrderId:     msg.WorkOrderId,
+                    LocationId:      (short)msg.LocationId,
+                    EmployeeId:      msg.AssignedEmployeeId));
             }
         }
 
@@ -397,13 +397,19 @@ public class WorkOrderOperationProcessorFunction
                 if (standardCost > 0m)
                 {
                     var productName = await GetProductNameAsync(msg.ProductId);
-                    await _bank.InitializeAsync();
-                    await _bank.PostTransactionAsync(new BankTransactionRequest(
+                    await _bank.TryPostAsync(new BankTransactionRequest(
                         CurrencyCode:    "USD",
                         Amount:          -standardCost,
                         Description:     $"Scrap write-off: {productName} \u2014 {reasonName}{(suppVendorId.HasValue ? $" (Supplier: {suppVendorName})" : "")}",
-                        ReferenceId:     $"SCRAP-WO-{msg.WorkOrderId}",
-                        TransactionType: "other"));
+                        ReferenceId:     $"SCRAP-WO-{msg.WorkOrderId}-OP-{msg.OperationSequence}",
+                        Category:        CashCategories.Scrap,
+                        TransactionType: "write-off",
+                        SourceType:      "WorkOrderOperation",
+                        VendorId:        suppVendorId,
+                        ProductId:       msg.ProductId,
+                        WorkOrderId:     msg.WorkOrderId,
+                        LocationId:      (short)msg.LocationId,
+                        EmployeeId:      msg.AssignedEmployeeId));
                 }
             }
             catch (Exception ex)

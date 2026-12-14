@@ -40,10 +40,6 @@ const SUPPLY_KEYS = [
   "supply-catalog-all", "supply-catalog", "supply-catalog-product",
   "supply-catalogs-bulk", "supply-vendors", "supply-vendor", "vendors",
 ];
-const FINANCE_KEYS = [
-  "bank-status", "financial-summary", "recent-transactions",
-  "procurement-transactions", "manufacturing-transactions",
-];
 const DEMAND_KEYS = [
   "open-demand", "open-sales-orders", "demand-anchor-date", "historical-demand",
 ];
@@ -70,11 +66,10 @@ export const GROUP_QUERY_KEYS: Record<string, readonly string[]> = {
   ],
   "supply-chain": [
     ...SUPPLY_KEYS, ...INVENTORY_KEYS, ...COST_KEYS, ...MANUFACTURING_IMPACT_KEYS,
-    ...FINANCE_KEYS, "supply-chain-config", "vendor-quality", "vendor-quality-detail",
+    "supply-chain-config", "vendor-quality", "vendor-quality-detail",
   ],
-  orders: [...DEMAND_KEYS, ...INVENTORY_KEYS, ...MANUFACTURING_IMPACT_KEYS, ...FINANCE_KEYS],
+  orders: [...DEMAND_KEYS, ...INVENTORY_KEYS, ...MANUFACTURING_IMPACT_KEYS],
   "shopping-simulator": [...DEMAND_KEYS, ...INVENTORY_KEYS, ...MANUFACTURING_IMPACT_KEYS],
-  finance: [...FINANCE_KEYS, ...COST_KEYS, "open-sales-orders"],
 };
 
 const GROUPS = Object.keys(GROUP_QUERY_KEYS);

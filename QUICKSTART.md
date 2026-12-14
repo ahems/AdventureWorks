@@ -155,11 +155,11 @@ bash scripts/utilities/list-app-urls.sh
 | App | Who signs in | Demo identity |
 | --- | --- | --- |
 | Storefront | Shoppers — browse anonymously or create an account with **Sign up** | Your own new consumer account |
-| Admin portal | Employees | Ken Sánchez, `ken0@adventure-works.com` (role `executive-admin`) |
+| Admin portal | Employees | Jean Trenary, `jean0@adventure-works.com` (role `it-admin`, regular admin with Finance greyed out); Wendy Kahn, `wendy0@adventure-works.com` (role `finance-admin`, Finance Manager); Ken Sánchez, `ken0@adventure-works.com` (role `executive-admin`, everything including Finance) |
 | Manufacturing portal | Manufacturing staff | Peter Krebs, `peter0@adventure-works.com` (role `manufacturing-engineer`) |
 | MCP Inspector | Developers exploring MCP tools | Signs in through api-mcp OAuth with a demo identity |
 
-Ken and Peter are the seeded demo sign-ins; the admin and manufacturing login pages offer them as
+Jean, Wendy, Ken and Peter are the seeded demo sign-ins; the admin and manufacturing login pages offer them as
 click-to-fill demo identities. Container Apps scale to zero, so the first request after an idle period
 can take a few seconds.
 

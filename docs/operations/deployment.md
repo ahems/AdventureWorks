@@ -2,7 +2,7 @@
 title: Deployment lifecycle
 summary: How azd provisions and deploys the AdventureWorks demo, what each lifecycle hook does, what agents may run, and how the user recreates a disposable environment.
 audience: [developer, operator, ai-agent]
-components: [azd, infra, scripts, seed-job, api, api-functions, api-mcp, app, app-admin, app-manufacturing, manufacturing-agent, mcp-inspector]
+components: [azd, infra, scripts, seed-job, api, api-functions, api-mcp, app, app-admin, app-manufacturing, manufacturing-agent, finance-agent, mcp-inspector]
 related:
   - docs/operations/ci-cd.md
   - docs/operations/wsl-deployment.md
@@ -128,22 +128,23 @@ It then removes `app/dist` and renders `app/staticwebapp.config.json` from its t
 | `app-admin`, `app-manufacturing` | Container Apps | Remote build in ACR | — |
 | `mcp-inspector` | Container Apps | Remote build in ACR | — |
 | `manufacturing-agent` | Foundry hosted agent (`azure.ai.agent`) | Requires the `azure.ai.agents` azd extension | — |
+| `finance-agent` | Foundry hosted agent (`azure.ai.agent`) | Requires the `azure.ai.agents` azd extension | — |
 
 ### 6. `postdeploy.sh`
 
 [`scripts/hooks/postdeploy.sh`](../../scripts/hooks/postdeploy.sh) runs these steps:
 
-1. Publishes `AGENT_MANUFACTURING_AGENT_RESPONSES_ENDPOINT` as `MANUFACTURING_AGENT_ENDPOINT`. A service-scoped `azd deploy` (or an environment rebuilt by `recover-azd-env.py`) doesn't republish the hosted agent output. In that case the hook reuses the `MANUFACTURING_AGENT_ENDPOINT` value from the earlier deployment, and the next step still checks the agent live in Foundry. It warns only when neither value exists.
-2. Applies the hosted-agent MCP trust settings.
+1. Publishes `AGENT_MANUFACTURING_AGENT_RESPONSES_ENDPOINT` as `MANUFACTURING_AGENT_ENDPOINT`. A service-scoped `azd deploy` (or an environment rebuilt by `recover-azd-env.py`) doesn't republish the hosted agent output. In that case the hook reuses the `MANUFACTURING_AGENT_ENDPOINT` value from the earlier deployment, and the next step still checks the agent live in Foundry. It warns only when neither value exists. It does the same for `AGENT_FINANCE_AGENT_RESPONSES_ENDPOINT` → `FINANCE_AGENT_ENDPOINT`.
+2. Applies the hosted-agent MCP trust settings for both hosted agents (`MCP_HOSTED_MANUFACTURING_PRINCIPAL_ID`, `MCP_HOSTED_FINANCE_PRINCIPAL_ID` and the merged `MCP_TRUSTED_SERVICE_PRINCIPAL_IDS`) in one api-mcp update.
 3. Configures the api-mcp OAuth redirect URIs (`OAUTH_*_REDIRECT_URIS`) for the deployed app URLs.
 4. Recreates the prompt agents if their configuration hash changed.
-5. Runs `api-functions-postdeploy.sh`, which writes the agent IDs, `MCP_SERVICE_URL` and `MANUFACTURING_AGENT_ENDPOINT` to the Function App settings. This is the only place those settings are applied, so it runs once per `azd deploy` (including service-scoped deploys) after every service has deployed. It doesn't recreate any agent.
+5. Runs `api-functions-postdeploy.sh`, which writes the agent IDs, `MCP_SERVICE_URL`, `MANUFACTURING_AGENT_ENDPOINT` and `FINANCE_AGENT_ENDPOINT` to the Function App settings. This is the only place those settings are applied, so it runs once per `azd deploy` (including service-scoped deploys) after every service has deployed. It doesn't recreate any agent.
 
 ### 7. `postup.sh`
 
 [`scripts/hooks/postup.sh`](../../scripts/hooks/postup.sh) does the following:
 
-- Deploys `manufacturing-agent` if no endpoint has been recorded.
+- Deploys `manufacturing-agent` and `finance-agent` if their endpoints have not been recorded.
 - Disables SQL public network access and removes the temporary client firewall rule.
 - Prints the service URLs and the seed status.
 

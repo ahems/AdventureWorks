@@ -1,6 +1,6 @@
 # AdventureWorks
 
-> End-to-end Azure demo built on the AdventureWorks sample database: a React storefront, admin portal and manufacturing portal backed by Data API builder (GraphQL/REST/MCP), .NET Azure Functions on Flex Consumption, a self-contained OAuth 2.1 + MCP server (api-mcp, 63 tools), Microsoft Foundry agents plus a hosted Manufacturing agent, Azure SQL over private networking and Web PubSub real-time push, deployed with `azd up`. Demo/POC only; environments are disposable.
+> End-to-end Azure demo built on the AdventureWorks sample database: a React storefront, admin portal and manufacturing portal backed by Data API builder (GraphQL/REST/MCP), .NET Azure Functions on Flex Consumption, a self-contained OAuth 2.1 + MCP server (api-mcp, 69 tools), Microsoft Foundry agents plus hosted Manufacturing and Finance agents, Azure SQL over private networking and Web PubSub real-time push, deployed with `azd up`. Demo/POC only; environments are disposable.
 
 Start with README.md and QUICKSTART.md. Use docs/glossary.md for terminology. Agents editing the repository must follow .github/copilot-instructions.md.
 
@@ -79,7 +79,8 @@ Start with README.md and QUICKSTART.md. Use docs/glossary.md for terminology. Ag
 
 - [Shopping simulator](docs/features/simulators/shopping-simulator.md): AI-generated consumer and B2B orders with auto-stop.
 - [Simulator controls](docs/features/simulators/simulator-controls.md): Start, stop, reset and tune the simulations.
-- [Bank simulator](docs/features/finance/bank-simulator.md): Simulated accounts and transactions driven by orders and purchases.
+- [Cash ledger and finance drill-downs](docs/features/finance/cash-ledger.md): Attributed SQL cash ledger, Finance page analytics and audited finance actions.
+- [AI Finance Manager](docs/features/finance/ai-finance-manager.md): Hosted agent that explains falling cash and proposes fixes.
 - [Reporting](docs/features/finance/reporting.md): Sales, profitability, inventory and customer reports.
 
 ## Security and identity
@@ -94,8 +95,9 @@ Start with README.md and QUICKSTART.md. Use docs/glossary.md for terminology. Ag
 
 - [Data API builder](docs/services/dab-api.md): DAB GraphQL, REST and MCP over Azure SQL with role permissions.
 - [Azure Functions](docs/services/functions.md): Flex Consumption app — triggers, scaling, configuration and structure.
-- [api-mcp](docs/services/api-mcp.md): OAuth authorization server and MCP server with 63 tools.
+- [api-mcp](docs/services/api-mcp.md): OAuth authorization server and MCP server with 69 tools.
 - [Hosted Manufacturing agent](docs/services/manufacturing-agent.md): Foundry hosted agent, identity and MCP tool access.
+- [Hosted AI Finance Manager](docs/services/finance-agent.md): Cash root-cause agent, modes, finance MCP tools and response contract.
 - [Seed job](docs/services/seed-job.md): Container Apps job that loads data, images and demo extensions.
 
 ## Operations
@@ -141,6 +143,7 @@ Start with README.md and QUICKSTART.md. Use docs/glossary.md for terminology. Ag
 - [api-functions](api-functions/README.md): Azure Functions project structure and development.
 - [api-mcp](api-mcp/README.md): OAuth server and MCP tools project.
 - [manufacturing-agent](manufacturing-agent/mcp-tools/README.md): Hosted Manufacturing agent project.
+- [finance-agent](finance-agent/README.md): Hosted AI Finance Manager project.
 - [seed-job](seed-job/README.md): Seed job container, data loading and monitoring.
 - [seed-job SQL](seed-job/sql/README.md): Seed SQL scripts and CSV data.
 - [infra](infra/README.md): Bicep modules and deployer role.

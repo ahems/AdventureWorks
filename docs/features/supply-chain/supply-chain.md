@@ -1,13 +1,13 @@
 ---
 title: Supply chain
-summary: Simulated vendors, quotes and purchase orders that move from pending to approved to complete (or rejected), pay vendors through the bank simulator and deliver components into inventory.
+summary: Simulated vendors, quotes and purchase orders that move from pending to approved to complete (or rejected), pay vendors through the cash ledger and deliver components into inventory.
 audience: [developer, demo-presenter]
 components: [api-functions, app-manufacturing, api-mcp]
 related:
   - docs/features/manufacturing/manufacturing-overview.md
   - docs/features/manufacturing/planning-and-feasibility.md
   - docs/features/warehouse/warehouse-operations.md
-  - docs/features/finance/bank-simulator.md
+  - docs/features/finance/cash-ledger.md
 ---
 
 # Supply chain
@@ -43,7 +43,7 @@ python3 scripts/utilities/azure-auth.py request --identity manufacturing \
 ```mermaid
 stateDiagram-v2
     [*] --> Pending: "POST supply/order"
-    Pending --> Approved: "after 5 sim-minutes; bank debit"
+    Pending --> Approved: "after 5 sim-minutes; cash-ledger debit"
     Pending --> Rejected: "cancelled"
     Approved --> Complete: "delivered (reliability roll passed)"
     Approved --> Rejected: "failed reliability roll; refund"
@@ -54,7 +54,7 @@ stateDiagram-v2
 | Status | Value | Meaning |
 |---|---|---|
 | Pending | 1 | Order placed, awaiting approval |
-| Approved | 2 | Vendor accepted; `TotalDue` debited from the USD bank account |
+| Approved | 2 | Vendor accepted; `TotalDue` debited once (conditional status transition) as `Procurement` in the USD cash ledger |
 | Rejected | 3 | Cancelled while pending, or delivery failed the vendor reliability roll (refunded as `PO-{id}-refund`) |
 | Complete | 4 | Delivered |
 
@@ -126,7 +126,7 @@ All are under `/api/supply/`. Reads need `manufacturing.read`; writes need `manu
 | SQL `Production.ProductInventory`, `ProductCostHistory` | Received stock and costs |
 | Table `awSupplyChain` (partition `stock`) | Vendor stock and config |
 | Queue `supply-chain-orders-queue` | Delayed state transitions and restocks |
-| Bank (`awBankTransactions`) | Purchase debits and refunds |
+| SQL `Finance.CashLedger` | Purchase debits and refunds |
 
 ## Events
 
@@ -145,7 +145,7 @@ Group `supply-chain`: `po-created` (one event for `reorder-all`), `po-status-cha
 
 ## Limits
 
-- Purchases always post to the USD bank account; balances can go negative.
+- Purchases always post to the USD cash ledger; balances can go negative. Paying at approval while revenue lands at shipment is the working-capital effect the Finance page explains.
 - An order can be at most 32,767 units (the per-SKU inventory limit).
 - `POST /api/simulators/reset` returns resolved seed orders to Approved and re-seeds vendor stock; orders you placed are kept. See [simulator controls](../simulators/simulator-controls.md).
 
@@ -154,4 +154,4 @@ Group `supply-chain`: `po-created` (one event for `reorder-all`), `po-status-cha
 - `api-functions/Functions/SupplyChainControlFunction.cs`, `PurchaseOrderProcessorFunction.cs`, `api-functions/Services/SupplyChainService.cs`
 - `api-mcp/AdventureWorks/Tools/SupplyChainMcpTools.cs`
 - `app-manufacturing/src/pages/supply/`
-- [Bank simulator](../finance/bank-simulator.md) · [Warehouse operations](../warehouse/warehouse-operations.md)
+- [Cash ledger](../finance/cash-ledger.md) · [Warehouse operations](../warehouse/warehouse-operations.md)

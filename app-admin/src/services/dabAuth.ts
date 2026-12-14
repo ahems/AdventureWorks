@@ -121,6 +121,8 @@ export const DAB_ADMIN_REQUESTED_SCOPES = [
   "mcp.admin",
   "monitoring.read",
   "monitoring.write",
+  "finance.read",
+  "finance.write",
 ];
 
 export interface DabTokenClaims {

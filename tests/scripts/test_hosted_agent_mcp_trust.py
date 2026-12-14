@@ -21,25 +21,29 @@ ENDPOINT = ("https://account.services.ai.azure.com/api/projects/project/agents/"
             "manufacturing-agent/endpoint/protocols/openai/responses?api-version=v1")
 
 
-def agent(principal=HOSTED, kind="hosted"):
-    return {"name": "manufacturing-agent", "versions": {"latest": {
+FINANCE = "3a3f63e6-0000-0000-0000-000000000007"
+FINANCE_ENDPOINT = ENDPOINT.replace("/manufacturing-agent/", "/finance-agent/")
+
+
+def agent(principal=HOSTED, kind="hosted", name="manufacturing-agent"):
+    return {"name": name, "versions": {"latest": {
         "definition": {"kind": kind},
         "instance_identity": {"principal_id": principal, "client_id": OTHER},
         "blueprint": {"principal_id": BLUEPRINT},
     }}}
 
 
-def settings(principals=SHARED, previous_hosted=None):
+def settings(principals=SHARED, previous_hosted=None, setting="MCP_HOSTED_MANUFACTURING_PRINCIPAL_ID"):
     values = [{"name": trust.SETTING, "value": principals},
               {"name": "MCP_ENTRA_TENANT_ID", "value": TENANT}]
     if previous_hosted is not None:
-        values.append({"name": "MCP_HOSTED_MANUFACTURING_PRINCIPAL_ID", "value": previous_hosted})
+        values.append({"name": setting, "value": previous_hosted})
     return values
 
 
 class HostedAgentMcpTrustTests(unittest.TestCase):
     def resolve(self, deployed=None, configured=None, runtime=SHARED, endpoint=ENDPOINT,
-                project_endpoint=""):
+                project_endpoint="", **options):
         responses = [{"principalId": runtime}]
         if endpoint or project_endpoint:
             responses.append(agent() if deployed is None else deployed)
@@ -47,7 +51,7 @@ class HostedAgentMcpTrustTests(unittest.TestCase):
         with patch.object(trust, "azure_json",
                           side_effect=responses) as reads:
             result = trust.resolve_trust(endpoint, "resource-group", "mcp-app",
-                                         "runtime-identity", SUBSCRIPTION, project_endpoint)
+                                         "runtime-identity", SUBSCRIPTION, project_endpoint, **options)
         return result, reads.call_args_list
 
     def test_discovers_instance_principal_preserves_shared_and_uses_read_only_calls(self):
@@ -143,6 +147,50 @@ class HostedAgentMcpTrustTests(unittest.TestCase):
                     trust.resolve_trust(endpoint, "group", "app", "identity", SUBSCRIPTION)
                 read.assert_not_called()
 
+    def test_finance_agent_uses_its_own_endpoint_name_and_profile_setting(self):
+        result, calls = self.resolve(deployed=agent(FINANCE, name="finance-agent"), endpoint=FINANCE_ENDPOINT,
+                                     configured=settings(f"{SHARED},{HOSTED}"), agent_name="finance-agent")
+        self.assertEqual(result, {"trusted": f"{SHARED},{HOSTED},{FINANCE}", "functions": SHARED,
+                                  "hosted": FINANCE, "endpoint": FINANCE_ENDPOINT})
+        self.assertIn("https://account.services.ai.azure.com/api/projects/project/agents/"
+                      "finance-agent?api-version=2025-11-15-preview", calls[1].args[0])
+        self.assertIn("MCP_HOSTED_FINANCE_PRINCIPAL_ID", calls[2].args[0][-1])
+        self.assertNotIn("MCP_HOSTED_MANUFACTURING_PRINCIPAL_ID", calls[2].args[0][-1])
+
+    def test_finance_agent_chains_manufacturing_trust_and_rotates_only_its_own_principal(self):
+        # The hook passes the Manufacturing result as the base list before api-mcp is updated.
+        result, _ = self.resolve(deployed=agent(FINANCE, name="finance-agent"), endpoint=FINANCE_ENDPOINT,
+                                 configured=settings(SHARED, OTHER, "MCP_HOSTED_FINANCE_PRINCIPAL_ID"),
+                                 agent_name="finance-agent", trusted_override=f"{SHARED},{HOSTED},{OTHER}",
+                                 distinct_from=[HOSTED])
+        self.assertEqual(result["trusted"], f"{SHARED},{HOSTED},{FINANCE}")
+        # A stale Finance setting that equals another agent's principal is never revoked.
+        result, _ = self.resolve(deployed=agent(FINANCE, name="finance-agent"), endpoint=FINANCE_ENDPOINT,
+                                 configured=settings(SHARED, HOSTED, "MCP_HOSTED_FINANCE_PRINCIPAL_ID"),
+                                 agent_name="finance-agent", trusted_override=f"{SHARED},{HOSTED}",
+                                 distinct_from=[HOSTED])
+        self.assertEqual(result["trusted"], f"{SHARED},{HOSTED},{FINANCE}")
+
+    def test_finance_agent_must_not_share_a_principal_or_accept_another_agent(self):
+        with self.assertRaises(ValueError):
+            self.resolve(deployed=agent(HOSTED, name="finance-agent"), endpoint=FINANCE_ENDPOINT,
+                         agent_name="finance-agent", distinct_from=[HOSTED])
+        with self.assertRaises(ValueError):
+            self.resolve(deployed=agent(FINANCE), endpoint=FINANCE_ENDPOINT, agent_name="finance-agent")
+        for endpoint, name in ((ENDPOINT, "finance-agent"), (FINANCE_ENDPOINT, "manufacturing-agent"),
+                               (FINANCE_ENDPOINT, "other-agent")):
+            with self.subTest(endpoint=endpoint, name=name), patch.object(trust, "azure_json") as read:
+                with self.assertRaises(ValueError):
+                    trust.resolve_trust(endpoint, "group", "app", "identity", SUBSCRIPTION, agent_name=name)
+                read.assert_not_called()
+
+    def test_missing_finance_endpoint_discovers_live_agent_from_selected_project(self):
+        result, calls = self.resolve(deployed=agent(FINANCE, name="finance-agent"), endpoint="",
+                                     project_endpoint="https://account.services.ai.azure.com/api/projects/project",
+                                     agent_name="finance-agent")
+        self.assertEqual(result["endpoint"], FINANCE_ENDPOINT)
+        self.assertIn(trust.agent_url(FINANCE_ENDPOINT, "finance-agent"), calls[1].args[0])
+
     def test_cli_errors_do_not_leak_arbitrary_response_content(self):
         with patch.object(trust.subprocess, "run",
                           return_value=SimpleNamespace(returncode=1, stdout="secret", stderr="token")):
@@ -174,6 +222,26 @@ class HostedAgentMcpTrustTests(unittest.TestCase):
         self.assertLess(fallback, hook.index("principal_profiles=$(python3"))
         self.assertLess(hook.index('redirect_env_pairs+=("MCP_TRUSTED_SERVICE_PRINCIPAL_IDS='),
                         hook.index("bash scripts/hooks/api-functions-postdeploy.sh"))
+
+    def test_root_hook_chains_finance_trust_and_publishes_its_endpoint(self):
+        hook = (ROOT / "scripts/hooks/postdeploy.sh").read_text()
+        self.assertIn('redirect_env_pairs+=("MCP_HOSTED_FINANCE_PRINCIPAL_ID=$finance_principal")', hook)
+        published = hook.index('get_azd_value "AGENT_FINANCE_AGENT_RESPONSES_ENDPOINT"')
+        fallback = hook.index('finance_endpoint=$(get_azd_value "FINANCE_AGENT_ENDPOINT")')
+        manufacturing = hook.index('--agent-name "manufacturing-agent"')
+        finance = hook.index('--agent-name "finance-agent"')
+        self.assertLess(published, fallback)
+        self.assertLess(fallback, manufacturing)
+        self.assertLess(manufacturing, finance)
+        finance_call = hook[finance:hook.index("finance_principal=", finance)]
+        self.assertIn('--trusted "$hosted_trust"', finance_call)
+        self.assertIn('--distinct-from "$hosted_principal"', finance_call)
+        self.assertLess(finance, hook.index('redirect_env_pairs+=("MCP_TRUSTED_SERVICE_PRINCIPAL_IDS='))
+        self.assertIn('azd env set "FINANCE_AGENT_ENDPOINT" "$finance_endpoint"', hook)
+        functions_hook = (ROOT / "scripts/hooks/api-functions-postdeploy.sh").read_text()
+        self.assertIn('${finance_agent_endpoint:+"FINANCE_AGENT_ENDPOINT=$finance_agent_endpoint"}', functions_hook)
+        postup = (ROOT / "scripts/hooks/postup.sh").read_text()
+        self.assertIn("azd deploy finance-agent --no-prompt", postup)
 
 
 if __name__ == "__main__":

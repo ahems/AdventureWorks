@@ -367,8 +367,33 @@ public class ManufacturingAgentQueueTrigger
         IHttpClientFactory factory, TokenCredential credential, string projectEndpoint, string agentEndpoint,
         string json, CancellationToken cancellationToken, Func<string, string, Task>? recordEvidence)
     {
-        var endpoint = ValidateHostedAgentEndpoint(projectEndpoint, agentEndpoint);
-        using var http = factory.CreateClient(AgentHttpClients.HostedManufacturing);
+        var responseBody = await SendHostedRawAsync(factory, credential, projectEndpoint, agentEndpoint,
+            ManufacturingAgentName, AgentHttpClients.HostedManufacturing, json, cancellationToken);
+        // Retain the safe projection even when a later tool failure causes the
+        // envelope to be rejected. Never store the raw hosted response.
+        try
+        {
+            using var evidenceDoc = JsonDocument.Parse(responseBody);
+            var evidence = ManufacturingActivityEvidence.Extract(evidenceDoc.RootElement);
+            if (recordEvidence != null) await recordEvidence(evidence.Evidence, evidence.Metrics);
+        }
+        catch (JsonException) { } // Malformed response is rejected by the parser below.
+        return ParseAgentResponse(responseBody);
+    }
+
+    internal const string ManufacturingAgentName = "manufacturing-agent";
+
+    /// <summary>
+    /// Sends a Responses request to a validated hosted agent endpoint and returns the raw body.
+    /// Transport throttling/timeouts surface as <see cref="ManufacturingAgentThrottledException"/> and
+    /// HTTP 429 as <see cref="ManufacturingAgentRateLimitedException"/>, shared by every hosted agent.
+    /// </summary>
+    internal static async Task<string> SendHostedRawAsync(
+        IHttpClientFactory factory, TokenCredential credential, string projectEndpoint, string agentEndpoint,
+        string agentName, string clientName, string json, CancellationToken cancellationToken)
+    {
+        var endpoint = ValidateHostedAgentEndpoint(projectEndpoint, agentEndpoint, agentName);
+        using var http = factory.CreateClient(clientName);
         http.Timeout = TimeSpan.FromMinutes(5);
 
         // Acquire a Foundry bearer token — hosted agent endpoints require auth
@@ -408,24 +433,17 @@ public class ManufacturingAgentQueueTrigger
             if (!response.IsSuccessStatusCode)
                 throw new ManufacturingAgentThrottledException($"Hosted agent returned HTTP {(int)response.StatusCode}.");
 
-            var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
-            // Retain the safe projection even when a later tool failure causes the
-            // envelope to be rejected. Never store the raw hosted response.
-            try
-            {
-                using var evidenceDoc = JsonDocument.Parse(responseBody);
-                var evidence = ManufacturingActivityEvidence.Extract(evidenceDoc.RootElement);
-                if (recordEvidence != null) await recordEvidence(evidence.Evidence, evidence.Metrics);
-            }
-            catch (JsonException) { } // Malformed response is rejected by the parser below.
-            return ParseAgentResponse(responseBody);
+            return await response.Content.ReadAsStringAsync(cancellationToken);
         }
     }
 
-    internal static Uri ValidateHostedAgentEndpoint(string projectEndpoint, string agentEndpoint)
+    internal static Uri ValidateHostedAgentEndpoint(string projectEndpoint, string agentEndpoint,
+        string agentName = ManufacturingAgentName)
     {
         const string query = "?api-version=v1";
-        const string path = "/agents/manufacturing-agent/endpoint/protocols/openai/responses";
+        if (!System.Text.RegularExpressions.Regex.IsMatch(agentName, @"\A[a-z0-9][a-z0-9-]{0,62}\z"))
+            throw new InvalidOperationException("Hosted agent name is invalid.");
+        var path = $"/agents/{agentName}/endpoint/protocols/openai/responses";
         if (!McpServiceTokenProvider.MatchesEndpoint(projectEndpoint, projectEndpoint) ||
             projectEndpoint.EndsWith("//", StringComparison.Ordinal) ||
             !agentEndpoint.EndsWith(query, StringComparison.Ordinal) ||
@@ -441,6 +459,80 @@ public class ManufacturingAgentQueueTrigger
         {
             using var doc = JsonDocument.Parse(responseBody);
             var root = doc.RootElement;
+            var agentText = ExtractFinalAgentText(root, ManufacturingAgentLabel);
+            var evidence = ManufacturingActivityEvidence.Extract(root);
+
+            JsonDocument innerDoc;
+            try
+            {
+                innerDoc = JsonDocument.Parse(agentText);
+            }
+            catch (JsonException)
+            {
+                // Retain genuine prose findings, but not truncated/malformed structured output.
+                RejectMalformedStructuredText(agentText);
+                return new AgentInvocationResult(ManufacturingActivityEvidence.CleanText(agentText), null, null, null,
+                    ToolEvidenceJson: evidence.Evidence, MetricsJson: evidence.Metrics);
+            }
+
+            using (innerDoc)
+            {
+                var inner = innerDoc.RootElement;
+                var summary = ValidateFindingsObject(inner, ManufacturingAgentLabel);
+                return new AgentInvocationResult(ManufacturingActivityEvidence.CleanText(summary),
+                    DeserializeStringArray(inner, "toolsUsed"), null,
+                    DeserializeStringArray(inner, "actionsExecuted"), DeserializeRecommendedActions(inner),
+                    evidence.Evidence, evidence.Metrics, ManufacturingAttentionItem.Parse(inner));
+            }
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new ManufacturingAgentThrottledException($"Hosted agent response rejected: {ex.Message}");
+        }
+        catch (Exception ex) when (ex is JsonException or FormatException or OverflowException)
+        {
+            throw new ManufacturingAgentThrottledException("Hosted agent response rejected: invalid response.");
+        }
+    }
+
+    internal const string ManufacturingAgentLabel = "manufacturing agent";
+
+    /// <summary>Prose findings are kept, but truncated or malformed structured output is rejected.</summary>
+    internal static void RejectMalformedStructuredText(string agentText)
+    {
+        if (agentText.TrimStart().StartsWith('{') || agentText.TrimStart().StartsWith('[') ||
+            agentText.TrimStart().StartsWith("```", StringComparison.Ordinal))
+            throw new InvalidOperationException("Hosted agent returned malformed structured findings.");
+    }
+
+    /// <summary>
+    /// Validates a structured findings object (not an embedded envelope or error) and returns its
+    /// non-empty findingsSummary. Throws <see cref="InvalidOperationException"/> otherwise.
+    /// </summary>
+    internal static string ValidateFindingsObject(JsonElement inner, string agentLabel)
+    {
+        if (inner.ValueKind != JsonValueKind.Object)
+            throw new InvalidOperationException("Hosted agent structured findings must be an object.");
+        RejectResponseError(inner, agentLabel);
+        // An embedded Responses/error envelope is not a findings payload.
+        if (inner.TryGetProperty("object", out _) ||
+            inner.TryGetProperty("output", out _) ||
+            inner.TryGetProperty("status", out _))
+            throw new InvalidOperationException("Hosted agent returned an envelope instead of findings.");
+        if (!inner.TryGetProperty("findingsSummary", out var summary) ||
+            summary.ValueKind != JsonValueKind.String ||
+            string.IsNullOrWhiteSpace(summary.GetString()))
+            throw new InvalidOperationException("Hosted agent structured findings are missing a summary.");
+        return summary.GetString()!;
+    }
+
+    /// <summary>
+    /// Validates a hosted Responses envelope and returns the final assistant message text.
+    /// Throws <see cref="InvalidOperationException"/> for failed, incomplete or malformed envelopes and
+    /// <see cref="ManufacturingAgentRateLimitedException"/> when the agent reports model throttling.
+    /// </summary>
+    internal static string ExtractFinalAgentText(JsonElement root, string agentLabel)
+    {
             if (root.ValueKind != JsonValueKind.Object)
                 throw new InvalidOperationException("Hosted agent response must be a JSON object.");
             if (root.TryGetProperty("object", out var responseObject) &&
@@ -449,7 +541,7 @@ public class ManufacturingAgentQueueTrigger
 
             // HTTP 200 is only transport success. Foundry can return failed/incomplete
             // Responses envelopes with HTTP 200, including MCP authentication failures.
-            RejectResponseError(root);
+            RejectResponseError(root, agentLabel);
             if (!root.TryGetProperty("status", out var status) ||
                 status.ValueKind != JsonValueKind.String ||
                 status.GetString() != "completed")
@@ -458,7 +550,6 @@ public class ManufacturingAgentQueueTrigger
             if (!root.TryGetProperty("output", out var output) ||
                 output.ValueKind != JsonValueKind.Array)
                 throw new InvalidOperationException("Hosted agent response is missing its output array.");
-            var evidence = ManufacturingActivityEvidence.Extract(root);
 
             // Intermediate tool-call messages can precede the final assistant message.
             string? agentText = null;
@@ -466,7 +557,7 @@ public class ManufacturingAgentQueueTrigger
             {
                 if (item.ValueKind != JsonValueKind.Object)
                     throw new InvalidOperationException("Hosted agent output contains a malformed item.");
-                RejectResponseError(item);
+                RejectResponseError(item, agentLabel);
                 if (!item.TryGetProperty("type", out var type) ||
                     type.ValueKind != JsonValueKind.String)
                     throw new InvalidOperationException("Hosted agent output item is missing its type.");
@@ -488,7 +579,7 @@ public class ManufacturingAgentQueueTrigger
                 {
                     if (part.ValueKind != JsonValueKind.Object)
                         throw new InvalidOperationException("Hosted agent message contains malformed content.");
-                    RejectResponseError(part);
+                    RejectResponseError(part, agentLabel);
                     if (!part.TryGetProperty("type", out var partType) ||
                         partType.ValueKind != JsonValueKind.String ||
                         partType.GetString() != "output_text" ||
@@ -502,54 +593,10 @@ public class ManufacturingAgentQueueTrigger
 
             if (string.IsNullOrWhiteSpace(agentText))
                 throw new InvalidOperationException("Hosted agent response contains no final assistant findings.");
-
-            JsonDocument innerDoc;
-            try
-            {
-                innerDoc = JsonDocument.Parse(agentText);
-            }
-            catch (JsonException)
-            {
-                // Retain genuine prose findings, but not truncated/malformed structured output.
-                if (agentText.TrimStart().StartsWith('{') || agentText.TrimStart().StartsWith('[') ||
-                    agentText.TrimStart().StartsWith("```", StringComparison.Ordinal))
-                    throw new InvalidOperationException("Hosted agent returned malformed structured findings.");
-                return new AgentInvocationResult(ManufacturingActivityEvidence.CleanText(agentText), null, null, null,
-                    ToolEvidenceJson: evidence.Evidence, MetricsJson: evidence.Metrics);
-            }
-
-            using (innerDoc)
-            {
-                var inner = innerDoc.RootElement;
-                if (inner.ValueKind != JsonValueKind.Object)
-                    throw new InvalidOperationException("Hosted agent structured findings must be an object.");
-                RejectResponseError(inner);
-                // An embedded Responses/error envelope is not a findings payload.
-                if (inner.TryGetProperty("object", out _) ||
-                    inner.TryGetProperty("output", out _) ||
-                    inner.TryGetProperty("status", out _))
-                    throw new InvalidOperationException("Hosted agent returned an envelope instead of findings.");
-                if (!inner.TryGetProperty("findingsSummary", out var summary) ||
-                    summary.ValueKind != JsonValueKind.String ||
-                    string.IsNullOrWhiteSpace(summary.GetString()))
-                    throw new InvalidOperationException("Hosted agent structured findings are missing a summary.");
-                return new AgentInvocationResult(ManufacturingActivityEvidence.CleanText(summary.GetString()!),
-                    DeserializeStringArray(inner, "toolsUsed"), null,
-                    DeserializeStringArray(inner, "actionsExecuted"), DeserializeRecommendedActions(inner),
-                    evidence.Evidence, evidence.Metrics, ManufacturingAttentionItem.Parse(inner));
-            }
-        }
-        catch (InvalidOperationException ex)
-        {
-            throw new ManufacturingAgentThrottledException($"Hosted agent response rejected: {ex.Message}");
-        }
-        catch (Exception ex) when (ex is JsonException or FormatException or OverflowException)
-        {
-            throw new ManufacturingAgentThrottledException("Hosted agent response rejected: invalid response.");
-        }
+            return agentText;
     }
 
-    private static void RejectResponseError(JsonElement value)
+    private static void RejectResponseError(JsonElement value, string agentLabel)
     {
         if (value.TryGetProperty("error", out var error) && error.ValueKind != JsonValueKind.Null)
         {
@@ -571,7 +618,7 @@ public class ManufacturingAgentQueueTrigger
                 "rate_limit_exceeded" or "invalid_request_error" or "authentication_error" or "permission_denied"))
                 code = "unrecognized";
             if (code == "server_error")
-                throw new InvalidOperationException(DescribeServerError(messageText));
+                throw new InvalidOperationException(DescribeServerError(messageText, agentLabel));
             throw new InvalidOperationException($"Hosted agent reported an error ({code}).");
         }
         if (value.TryGetProperty("incomplete_details", out var details) && details.ValueKind != JsonValueKind.Null)
@@ -587,14 +634,14 @@ public class ManufacturingAgentQueueTrigger
     /// sanitized model error code, the adapter's own fallback text means the model stream ended
     /// with an unspecified error, and anything else is an unhandled exception inside the agent.
     /// </summary>
-    internal static string DescribeServerError(string message)
+    internal static string DescribeServerError(string message, string agentLabel = ManufacturingAgentLabel)
     {
         var modelError = ModelErrorMessage.Match(message);
         if (modelError.Success)
             return $"Hosted agent reported an error (server_error): the model returned error code '{modelError.Groups[1].Value}' mid-run.";
         if (message == "An error occurred during agent execution.")
             return "Hosted agent reported an error (server_error): the model stream ended with an error but gave no detail.";
-        return "Hosted agent reported an error (server_error): unhandled exception in the manufacturing agent; see its container logs.";
+        return $"Hosted agent reported an error (server_error): unhandled exception in the {agentLabel}; see its container logs.";
     }
 
     private static List<string>? DeserializeStringArray(JsonElement root, string property)

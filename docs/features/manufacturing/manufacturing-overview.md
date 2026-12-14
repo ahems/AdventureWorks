@@ -88,7 +88,7 @@ flowchart LR
 |---|---|---|
 | Define | `Product`, `ProductModel` (read/write) | `plan/cost/*`, `manufacturing/parts/{productId}/documents`, `manufacturing/content/*` |
 | Engineer | `BillOfMaterials`, `WorkOrderRouting`, `Location` | — |
-| Plan | `WorkOrder` (read/write), `SalesOrderHeader`/`Detail` (demand) | `plan/*`, `manufacturing/begin`, `financials/*`, `bank/*` |
+| Plan | `WorkOrder` (read/write), `SalesOrderHeader`/`Detail` (demand) | `plan/*`, `manufacturing/begin` |
 | Execute | `WorkOrderRouting` (active operations) | `manufacturing/status`, `workforce`, `scrap-*`, `location-config` |
 | Supply | `PurchaseOrderHeader`/`Detail` (reads) | `supply/*` |
 | Receive | `ProductInventory` (read/write) | `plan/cost/{id}/current`, `supply/order`, `manufacturing/begin` |
@@ -104,7 +104,7 @@ The portal subscribes to seven Web PubSub groups (`manufacturing-ops`, `manufact
 
 - **SQL (`Production` schema):** `Product`, `ProductModel`, `BillOfMaterials`, `WorkOrder`, `WorkOrderRouting`, `Location`, `ProductInventory`, `ProductCostHistory`, `TransactionHistory`.
 - **SQL (`Purchasing`, `Sales`, `HumanResources`):** vendors and purchase orders, sales demand, workforce.
-- **Table Storage:** simulator state in `awManufacturing`, `awSupplyChain`, `awWarehouse`, `awBankAccounts`/`awBankTransactions` and the manufacturing agent tables. See [data stores](../../architecture/data-stores.md).
+- **Table Storage:** simulator state in `awManufacturing`, `awSupplyChain`, `awWarehouse` and the manufacturing agent tables; cash postings go to the SQL [cash ledger](../finance/cash-ledger.md). See [data stores](../../architecture/data-stores.md).
 
 ## Events
 

@@ -54,6 +54,13 @@ if [[ -z "$agent_endpoint" ]]; then
   color_green "Manufacturing Hosted Agent deployed successfully."
 fi
 
+finance_agent_endpoint=$(get_azd_value "AGENT_FINANCE_AGENT_RESPONSES_ENDPOINT")
+if [[ -z "$finance_agent_endpoint" ]]; then
+  color_cyan "Deploying the Finance Hosted Agent..."
+  AZURE_DEV_USER_AGENT=microsoft_foundry_skill azd deploy finance-agent --no-prompt
+  color_green "Finance Hosted Agent deployed successfully."
+fi
+
 # Host-side SQL setup has completed. The seed job and runtime services use the
 # private endpoint, so an ongoing seed does not require public SQL access.
 sql_server=$(get_azd_value "SQL_SERVER_NAME")

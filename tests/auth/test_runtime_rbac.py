@@ -999,6 +999,45 @@ class RuntimeServiceProfileTests(unittest.TestCase):
                     probe.selected_service_profile(deployment, identity)
 
 
+class RuntimeFinanceServiceProfileTests(unittest.TestCase):
+    finance = "8f0e7c4a-1d2b-4c3d-9e8f-0a1b2c3d4e5f"
+
+    def fixtures(self):
+        deployment, identity, app, agents = RuntimeServiceProfileTests().fixtures()
+        env = app["properties"]["template"]["containers"][0]["env"]
+        env[0]["value"] += "," + self.finance
+        env.append({"name": "MCP_HOSTED_FINANCE_PRINCIPAL_ID", "value": self.finance})
+        agents["finance-agent"] = {"versions": {"latest": {
+            "definition": {"kind": "hosted"}, "instance_identity": {"principal_id": self.finance},
+        }}}
+        return deployment, identity, app, agents
+
+    def test_selected_profile_binds_the_deployed_finance_agent_principal(self):
+        deployment, identity, _, agents = self.fixtures()
+        with patch.object(probe.auth, "fetch_agents", return_value=agents):
+            selected = probe.selected_service_profile(deployment, identity)
+        self.assertEqual(selected["finance"], self.finance)
+
+    def test_selected_profile_rejects_unbound_or_overlapping_finance_principals(self):
+        for defect in ["missing-trust", "missing-profile", "overlap", "wrong-kind", "unexpected-profile"]:
+            with self.subTest(defect=defect):
+                deployment, identity, app, agents = self.fixtures()
+                env = app["properties"]["template"]["containers"][0]["env"]
+                if defect == "missing-trust":
+                    env[0]["value"] = env[0]["value"].replace("," + self.finance, "")
+                elif defect == "missing-profile":
+                    env.pop()
+                elif defect == "overlap":
+                    env[-1]["value"] = env[2]["value"]
+                elif defect == "wrong-kind":
+                    agents["finance-agent"]["versions"]["latest"]["definition"]["kind"] = "prompt"
+                else:
+                    del agents["finance-agent"]
+                with patch.object(probe.auth, "fetch_agents", return_value=agents), \
+                        self.assertRaises(probe.auth.EvidenceError):
+                    probe.selected_service_profile(deployment, identity)
+
+
 class RuntimePushProbeTests(unittest.TestCase):
     class CapturedInput(io.BytesIO):
         def close(self):

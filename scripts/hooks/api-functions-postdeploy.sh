@@ -49,6 +49,7 @@ email_content_id=$(get_azd_value "AI_AGENT_EMAIL_CONTENT_ID")
 catalog_suggestion_id=$(get_azd_value "AI_AGENT_CATALOG_SUGGESTION_ID")
 mcp_service_url=$(get_azd_value "MCP_SERVICE_URL")
 manufacturing_agent_endpoint=$(get_azd_value "MANUFACTURING_AGENT_ENDPOINT")
+finance_agent_endpoint=$(get_azd_value "FINANCE_AGENT_ENDPOINT")
 api_functions_url=$(get_azd_value "API_FUNCTIONS_URL")
 # Storefront origin for sitemap.xml URLs and password-reset email links. The Static Web App is provisioned after
 # (and depends on) the Function App, so Bicep cannot pass its random hostname here.
@@ -91,6 +92,7 @@ if az functionapp config appsettings set \
     ${catalog_suggestion_id:+"AI_AGENT_CATALOG_SUGGESTION_ID=$catalog_suggestion_id"} \
     ${mcp_service_url:+"MCP_SERVICE_URL=$mcp_service_url"} \
     ${manufacturing_agent_endpoint:+"MANUFACTURING_AGENT_ENDPOINT=$manufacturing_agent_endpoint"} \
+    ${finance_agent_endpoint:+"FINANCE_AGENT_ENDPOINT=$finance_agent_endpoint"} \
     ${api_functions_url:+"API_FUNCTIONS_URL=$api_functions_url"} \
     ${storefront_url:+"APP_URL=$storefront_url"} \
   --output none; then

@@ -21,12 +21,32 @@ import {
   TrendingUp,
   TrendingDown,
   Warehouse,
+  Landmark,
+  Lock,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { useCan } from "@/hooks/useCan";
+import { Scopes } from "@/lib/permissions";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import AppBreadcrumb from "@/components/AppBreadcrumb";
 import AdminLogo from "@/components/AdminLogo";
 
-const SALES_NAV_ITEMS = [
+type NavItem = { to: string; label: string; icon: React.ComponentType<{ className?: string }> };
+
+const PRODUCT_NAV_ITEMS: NavItem[] = [
+  { to: "/products", label: "All Products", icon: Package },
+  { to: "/reviews", label: "Reviews", icon: Star },
+];
+
+const PRODUCT_PATH_PREFIXES = ["/products", "/product/", "/category", "/reviews"];
+
+export const FINANCE_DISABLED_HINT = "Requires the Finance role";
+
+const SALES_NAV_ITEMS: NavItem[] = [
   {
     to: "/product-profitability",
     label: "Product Profitability",
@@ -59,13 +79,114 @@ const secondaryNavGroups = [
   },
 ];
 
+const NavDropdown: React.FC<{
+  label: string;
+  icon: NavItem["icon"];
+  items: NavItem[];
+  active: boolean;
+}> = ({ label, icon: Icon, items, active }) => {
+  const location = useLocation();
+  const [open, setOpen] = React.useState(false);
+  const ref = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (ref.current && !ref.current.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  return (
+    <div className="relative self-stretch flex items-center" ref={ref}>
+      <button
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        className={`font-doodle text-doodle-text hover:text-doodle-accent transition-colors flex items-center gap-1 ${
+          active ? "squiggle" : ""
+        }`}
+      >
+        <Icon className="w-4 h-4" />
+        {label}
+        <ChevronDown className={`w-3 h-3 transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && (
+        <div className="absolute top-full left-0 mt-2 w-52 doodle-card p-1.5 z-50" role="menu">
+          {items.map((item) => (
+            <Link
+              key={item.to}
+              to={item.to}
+              role="menuitem"
+              onClick={() => setOpen(false)}
+              className={`flex items-center gap-2 px-3 py-2 font-doodle text-sm rounded transition-colors ${
+                location.pathname.startsWith(item.to)
+                  ? "text-doodle-accent font-bold bg-doodle-accent/5"
+                  : "text-doodle-text hover:text-doodle-accent hover:bg-doodle-text/5"
+              }`}
+            >
+              <item.icon className="w-4 h-4 shrink-0" />
+              {item.label}
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+/** Finance nav entry: a link for finance.read holders, otherwise a greyed-out, explained placeholder. */
+export const FinanceNavItem: React.FC<{ mobile?: boolean; onNavigate?: () => void }> = ({
+  mobile = false,
+  onNavigate,
+}) => {
+  const canViewFinance = useCan(Scopes.FinanceRead);
+  const location = useLocation();
+  const base = mobile
+    ? "font-doodle text-lg py-2"
+    : "font-doodle transition-colors flex items-center gap-1";
+
+  if (canViewFinance) {
+    return (
+      <Link
+        to="/finance"
+        onClick={onNavigate}
+        className={`${base} text-doodle-text hover:text-doodle-accent ${
+          !mobile && location.pathname.startsWith("/finance") ? "squiggle" : ""
+        }`}
+      >
+        {mobile ? "* Finance" : (<><Landmark className="w-4 h-4" />Finance</>)}
+      </Link>
+    );
+  }
+
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          role="link"
+          aria-disabled="true"
+          tabIndex={0}
+          data-testid="finance-nav-disabled"
+          className={`${base} text-doodle-text/35 cursor-not-allowed select-none inline-flex items-center gap-1`}
+        >
+          {mobile ? "* Finance" : <Landmark className="w-4 h-4" />}
+          {!mobile && "Finance"}
+          <Lock className="w-3 h-3" aria-hidden="true" />
+          <span className="sr-only">({FINANCE_DISABLED_HINT})</span>
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>{FINANCE_DISABLED_HINT}</TooltipContent>
+    </Tooltip>
+  );
+};
+
 const AdminHeader: React.FC = () => {
   const { user, isAuthenticated, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
   const [userMenuOpen, setUserMenuOpen] = React.useState(false);
-  const [salesMenuOpen, setSalesMenuOpen] = React.useState(false);
   const [searchQuery, setSearchQuery] = React.useState("");
   const [showSearch, setShowSearch] = React.useState(false);
   const [showSecondaryNav, setShowSecondaryNav] = React.useState(() => {
@@ -74,10 +195,12 @@ const AdminHeader: React.FC = () => {
   });
 
   const userMenuRef = React.useRef<HTMLDivElement>(null);
-  const salesMenuRef = React.useRef<HTMLDivElement>(null);
 
   const salesActive = SALES_NAV_ITEMS.some((item) =>
     location.pathname.startsWith(item.to),
+  );
+  const productsActive = PRODUCT_PATH_PREFIXES.some((prefix) =>
+    location.pathname.startsWith(prefix),
   );
 
   // Persist secondary nav state
@@ -93,12 +216,6 @@ const AdminHeader: React.FC = () => {
         !userMenuRef.current.contains(event.target as Node)
       ) {
         setUserMenuOpen(false);
-      }
-      if (
-        salesMenuRef.current &&
-        !salesMenuRef.current.contains(event.target as Node)
-      ) {
-        setSalesMenuOpen(false);
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
@@ -137,59 +254,18 @@ const AdminHeader: React.FC = () => {
             {/* Desktop Navigation - Only show when authenticated */}
             {isAuthenticated && (
               <nav className="hidden md:flex items-center gap-5 mx-6 self-stretch">
-                <Link
-                  to="/products"
-                  className={`font-doodle text-doodle-text hover:text-doodle-accent transition-colors flex items-center gap-1 ${location.pathname.startsWith("/products") || location.pathname.startsWith("/category") || location.pathname.startsWith("/product") ? "squiggle" : ""}`}
-                >
-                  <Package className="w-4 h-4" />
-                  Products
-                </Link>
-                {/* Sales dropdown */}
-                <div
-                  className="relative self-stretch flex items-center"
-                  ref={salesMenuRef}
-                >
-                  <button
-                    onClick={() => setSalesMenuOpen(!salesMenuOpen)}
-                    className={`font-doodle text-doodle-text hover:text-doodle-accent transition-colors flex items-center gap-1 ${
-                      salesActive ? "squiggle" : ""
-                    }`}
-                  >
-                    <TrendingUp className="w-4 h-4" />
-                    Sales
-                    <ChevronDown
-                      className={`w-3 h-3 transition-transform ${
-                        salesMenuOpen ? "rotate-180" : ""
-                      }`}
-                    />
-                  </button>
-                  {salesMenuOpen && (
-                    <div className="absolute top-full left-0 mt-2 w-52 doodle-card p-1.5 z-50">
-                      {SALES_NAV_ITEMS.map((item) => (
-                        <Link
-                          key={item.to}
-                          to={item.to}
-                          onClick={() => setSalesMenuOpen(false)}
-                          className={`flex items-center gap-2 px-3 py-2 font-doodle text-sm rounded transition-colors ${
-                            location.pathname.startsWith(item.to)
-                              ? "text-doodle-accent font-bold bg-doodle-accent/5"
-                              : "text-doodle-text hover:text-doodle-accent hover:bg-doodle-text/5"
-                          }`}
-                        >
-                          <item.icon className="w-4 h-4 shrink-0" />
-                          {item.label}
-                        </Link>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                <Link
-                  to="/reviews"
-                  className={`font-doodle text-doodle-text hover:text-doodle-accent transition-colors flex items-center gap-1 ${location.pathname.startsWith("/reviews") ? "squiggle" : ""}`}
-                >
-                  <Star className="w-4 h-4" />
-                  Reviews
-                </Link>
+                <NavDropdown
+                  label="Products"
+                  icon={Package}
+                  items={PRODUCT_NAV_ITEMS}
+                  active={productsActive}
+                />
+                <NavDropdown
+                  label="Sales"
+                  icon={TrendingUp}
+                  items={SALES_NAV_ITEMS}
+                  active={salesActive}
+                />
                 <Link
                   to="/customers"
                   className={`font-doodle text-doodle-text hover:text-doodle-accent transition-colors flex items-center gap-1 ${location.pathname.startsWith("/customers") ? "squiggle" : ""}`}
@@ -211,6 +287,7 @@ const AdminHeader: React.FC = () => {
                   <Store className="w-4 h-4" />
                   Stores
                 </Link>
+                <FinanceNavItem />
                 <Link
                   to="/reports"
                   className={`font-doodle text-doodle-text hover:text-doodle-accent transition-colors flex items-center gap-1 ${location.pathname.startsWith("/reports") ? "squiggle" : ""}`}
@@ -337,10 +414,10 @@ const AdminHeader: React.FC = () => {
                 </Link>
                 <Link
                   to="/reviews"
-                  className="font-doodle text-lg text-doodle-text hover:text-doodle-accent py-2"
+                  className="font-doodle text-base text-doodle-text/70 hover:text-doodle-accent py-1 pl-4"
                   onClick={() => setMobileMenuOpen(false)}
                 >
-                  * Reviews
+                  - Reviews
                 </Link>
                 <Link
                   to="/customers"
@@ -362,6 +439,14 @@ const AdminHeader: React.FC = () => {
                   onClick={() => setMobileMenuOpen(false)}
                 >
                   * Stores (B2B)
+                </Link>
+                <FinanceNavItem mobile onNavigate={() => setMobileMenuOpen(false)} />
+                <Link
+                  to="/reports"
+                  className="font-doodle text-lg text-doodle-text hover:text-doodle-accent py-2"
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  * Reports
                 </Link>
                 <Link
                   to="/utilities"

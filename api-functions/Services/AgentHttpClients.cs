@@ -5,10 +5,11 @@ namespace api_functions.Services;
 public static class AgentHttpClients
 {
     public const string HostedManufacturing = "HostedManufacturingAgent";
+    public const string HostedFinance = "HostedFinanceAgent";
 
     public static IServiceCollection AddAgentHttpClients(this IServiceCollection services)
     {
-        foreach (var name in new[] { nameof(FoundryAgentClient), nameof(McpServiceTokenProvider), HostedManufacturing })
+        foreach (var name in new[] { nameof(FoundryAgentClient), nameof(McpServiceTokenProvider), HostedManufacturing, HostedFinance })
         {
             services.AddHttpClient(name)
                 .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });

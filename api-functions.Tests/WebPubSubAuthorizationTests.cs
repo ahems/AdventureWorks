@@ -57,7 +57,8 @@ public sealed class WebPubSubAuthorizationTests
         var groups = WebPubSubService.GetAuthorizedGroups(salesAdmin);
 
         Assert.Contains("orders", groups);
-        Assert.Contains("finance", groups);
+        Assert.DoesNotContain("finance", groups);
+        Assert.DoesNotContain("finance-agent", groups);
         Assert.Contains("reviews", groups);
         Assert.Contains("promotions", groups);
         Assert.Contains("utilities", groups);
@@ -80,9 +81,18 @@ public sealed class WebPubSubAuthorizationTests
         Assert.Contains("warehouse", groups);
         Assert.Contains("supply-chain", groups);
         Assert.Contains("shopping-simulator", groups);
-        Assert.Contains("finance", groups);
+        Assert.DoesNotContain("finance", groups);
         Assert.Contains("orders", groups);
         Assert.DoesNotContain("reviews", groups);
+    }
+
+    [Fact]
+    public void Finance_groups_require_the_finance_scope_and_internal_category()
+    {
+        Assert.Equal(["finance", "finance-agent"], WebPubSubService.GetAuthorizedGroups(
+            User(UserCategories.Employee, FunctionScopes.RealtimeConnect, FunctionScopes.FinanceRead)));
+        Assert.Empty(WebPubSubService.GetAuthorizedGroups(
+            User(UserCategories.Consumer, FunctionScopes.RealtimeConnect, FunctionScopes.FinanceRead)));
     }
 
     [Theory]

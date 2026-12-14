@@ -8,7 +8,7 @@ related:
   - docs/features/manufacturing/planning-and-feasibility.md
   - docs/features/supply-chain/supply-chain.md
   - docs/features/warehouse/warehouse-operations.md
-  - docs/features/finance/bank-simulator.md
+  - docs/features/finance/cash-ledger.md
   - docs/features/simulators/simulator-controls.md
 ---
 
@@ -21,7 +21,7 @@ The production simulation builds AdventureWorks finished goods in simulated time
 1. Validates that the product is a manufactured finished good (`MakeFlag = 1` and `FinishedGoodsFlag = 1`).
 2. Explodes the bill of materials (BOM) recursively and creates a `Production.WorkOrder` with `Production.WorkOrderRouting` operations for every manufactured node.
 3. Drives every routing operation through the `production-wo-queue` queue. Each message reschedules itself using queue visibility delays, so there are no timers or sleeps.
-4. Enforces station capacity, consumes purchased components, assigns workers, rolls for scrap and posts labour, overhead and write-off costs to the [bank simulator](../finance/bank-simulator.md).
+4. Enforces station capacity, consumes purchased components, assigns workers, rolls for scrap and posts labour, overhead and write-off costs to the [cash ledger](../finance/cash-ledger.md).
 
 Finished goods are added to inventory and handed to the [warehouse](../warehouse/warehouse-operations.md) for put-away. Parent assemblies start automatically when all their child work orders finish.
 
@@ -145,17 +145,17 @@ When a user opens the workforce view, the frontend calls `POST /api/manufacturin
 - Tenure lowers the scrap rate: `multiplier = max(0.5, 1.0 − tenureYears / 20)`.
 - `GET /api/manufacturing/workforce` returns counts per location and shift; `.../workforce/detail` returns every worker.
 
-### Bank postings
+### Cash-ledger postings
 
 All manufacturing costs are posted in USD:
 
 | Event | Amount | Reference | Type |
 |---|---|---|---|
-| Routing operation completed | `ActualResourceHrs × hourly rate` | `WO-{id}-OP-{seq}` | `payroll` |
-| Work order completed | `SUM(WorkOrderRouting.ActualCost)` | `WO-{id}` | `purchase` |
-| Scrap event | `ProductCostHistory.StandardCost × ScrappedQty` | `SCRAP-WO-{id}` | `other` |
+| Routing operation completed | `ActualResourceHrs × hourly rate` | `WO-{id}-OP-{seq}` | `Payroll` |
+| Work order completed | `SUM(WorkOrderRouting.ActualCost)` | `WO-{id}` | `ManufacturingOverhead` |
+| Scrap event | `ProductCostHistory.StandardCost × ScrappedQty` | `SCRAP-WO-{id}` | `Scrap` |
 
-`GET /api/financials/manufacturing?type=payroll|scrap|completions|all` reports them. See [bank simulator](../finance/bank-simulator.md).
+Finance users analyse them with `GET /api/finance/breakdown/{dimension}?category=Payroll` and related routes. See [cash ledger](../finance/cash-ledger.md).
 
 ### Inventory ledger
 

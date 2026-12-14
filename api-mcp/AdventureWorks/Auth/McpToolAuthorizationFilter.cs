@@ -90,6 +90,12 @@ public static class McpToolAuthorizationFilter
             decision = new AuthorizationDecision(false, AuthorizationOutcome.DenyAutonomy, decision.RequiredScope);
         }
 
+        if (decision.Allowed && FinanceAutonomyGuard.RequiresCheck(category, toolName) &&
+            !await services.GetRequiredService<FinanceAutonomyGuard>().IsFullyAutonomousAsync(ct))
+        {
+            decision = new AuthorizationDecision(false, AuthorizationOutcome.DenyAutonomy, decision.RequiredScope);
+        }
+
         LogAndTrack(logger, telemetry, subject, category, application, toolName,
             decision.RequiredScope, decision.Outcome, correlationId);
 

@@ -60,7 +60,8 @@ const AppBreadcrumb: React.FC = () => {
 
     if (path === "/customers") segments.push({ label: "Customers" });
     if (path === "/orders") segments.push({ label: "Orders" });
-    if (path === "/reviews") segments.push({ label: "Reviews" });
+    if (path === "/reviews") segments.push({ label: "Products", href: "/products" }, { label: "Reviews" });
+    if (path === "/finance") segments.push({ label: "Finance" });
     if (path === "/utilities") segments.push({ label: "AI Tools" });
     if (path === "/monitoring") segments.push({ label: "Utilities", href: "/utilities" }, { label: "Monitoring" });
     if (path === "/ai-quality") segments.push({ label: "Utilities", href: "/utilities" }, { label: "AI Quality" });

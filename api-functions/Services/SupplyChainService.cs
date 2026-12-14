@@ -1087,7 +1087,17 @@ public class SupplyChainService
             "rejected" => 3,
             _          => throw new InvalidOperationException($"Unexpected target: {targetStatus}"),
         };
-        await UpdateSqlPurchaseOrderAsync(conn, purchaseOrderId, newPoStatus);
+
+        // Queue delivery is at-least-once and several messages can race for the same PO.
+        // Only the caller that moves the header from the status it read performs the side
+        // effects (inventory, vendor refund, cash posting); every other caller is a no-op.
+        if (!await TryTransitionSqlPurchaseOrderAsync(conn, purchaseOrderId, (byte)currentPoStatus, newPoStatus))
+        {
+            _logger.LogInformation(
+                "PO {PurchaseOrderId} already left status {Status}; skipping duplicate '{Target}' transition.",
+                purchaseOrderId, currentPoStatus, targetStatus);
+            return false;
+        }
 
         if (targetStatus == "complete")
         {
@@ -1097,7 +1107,11 @@ public class SupplyChainService
                 int    productId = (int)row.ProductID;
                 int    qty       = (int)row.Qty;
                 double unitCost  = (double)row.UnitCost;
-                await UpdateSqlPurchaseOrderAsync(conn, purchaseOrderId, status: 4, receivedQty: qty);
+                await conn.ExecuteAsync(
+                    @"UPDATE Purchasing.PurchaseOrderDetail
+                      SET ReceivedQty = @Qty, ModifiedDate = GETDATE()
+                      WHERE PurchaseOrderID = @Id AND ProductID = @ProductId",
+                    new { Qty = (decimal)qty, Id = purchaseOrderId, ProductId = productId });
                 await AddToSqlInventoryAsync(productId, qty, vendorId, unitCost, purchaseOrderId);
                 totalQty += qty;
             }
@@ -1124,20 +1138,15 @@ public class SupplyChainService
             // Bank: refund the PO debit if it was previously approved (status was 2)
             if (currentPoStatus == 2 && _bank != null)
             {
-                try
-                {
-                    await _bank.InitializeAsync();
-                    await _bank.PostTransactionAsync(new BankTransactionRequest(
-                        CurrencyCode:    "USD",
-                        Amount:          (decimal)totalDue,
-                        Description:     $"PO-{purchaseOrderId} refund: {vendorName} delivery failed — vendor stock returned",
-                        ReferenceId:     $"PO-{purchaseOrderId}-refund",
-                        TransactionType: "other"));
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "[Bank] Failed to record PO refund for PO {PurchaseOrderId} — continuing.", purchaseOrderId);
-                }
+                await _bank.TryPostAsync(new BankTransactionRequest(
+                    CurrencyCode:    "USD",
+                    Amount:          (decimal)totalDue,
+                    Description:     $"PO-{purchaseOrderId} refund: {vendorName} delivery failed — vendor stock returned",
+                    ReferenceId:     $"PO-{purchaseOrderId}-refund",
+                    Category:        CashCategories.ProcurementRefund,
+                    TransactionType: "refund",
+                    SourceType:      "PurchaseOrder",
+                    PurchaseOrderId: purchaseOrderId));
             }
         }
         else // approved
@@ -1152,20 +1161,15 @@ public class SupplyChainService
             // Bank: debit the full PO cost (TotalDue includes freight) at approval time
             if (_bank != null)
             {
-                try
-                {
-                    await _bank.InitializeAsync();
-                    await _bank.PostTransactionAsync(new BankTransactionRequest(
-                        CurrencyCode:    "USD",
-                        Amount:          -(decimal)totalDue,
-                        Description:     $"PO-{purchaseOrderId} approved: {rows.Count} line(s) from {vendorName}",
-                        ReferenceId:     $"PO-{purchaseOrderId}",
-                        TransactionType: "purchase"));
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "[Bank] Failed to record PO debit for PO {PurchaseOrderId} — continuing.", purchaseOrderId);
-                }
+                await _bank.TryPostAsync(new BankTransactionRequest(
+                    CurrencyCode:    "USD",
+                    Amount:          -(decimal)totalDue,
+                    Description:     $"PO-{purchaseOrderId} approved: {rows.Count} line(s) from {vendorName}",
+                    ReferenceId:     $"PO-{purchaseOrderId}",
+                    Category:        CashCategories.Procurement,
+                    TransactionType: "purchase",
+                    SourceType:      "PurchaseOrder",
+                    PurchaseOrderId: purchaseOrderId));
             }
         }
 
@@ -1195,11 +1199,12 @@ public class SupplyChainService
         if ((int)rows[0].PoStatus != 1) return false;
 
         string vendorId = (string)rows[0].VendorId;
+        if (!await TryTransitionSqlPurchaseOrderAsync(conn, purchaseOrderId, expectedStatus: 1, newStatus: 3))
+            return false;
         foreach (var row in rows)
         {
             await RefundStockAsync(vendorId, (int)row.ProductID, (int)row.Qty);
         }
-        await UpdateSqlPurchaseOrderAsync(conn, purchaseOrderId, status: 3);
         _telemetry.TrackEvent("SupplyChainOrder", new Dictionary<string, string>
         {
             ["PurchaseOrderId"] = purchaseOrderId.ToString(),
@@ -1878,40 +1883,20 @@ public class SupplyChainService
     }
 
     /// <summary>
-    /// Updates <c>Purchasing.PurchaseOrderHeader</c> status and optionally <c>ShipDate</c>
-    /// and <c>ReceivedQty</c> on the detail row. Accepts an already-open connection.
+    /// Atomically moves <c>Purchasing.PurchaseOrderHeader.Status</c> from
+    /// <paramref name="expectedStatus"/> to <paramref name="newStatus"/>. Returns
+    /// <see langword="false"/> when another caller already changed the status.
     /// </summary>
-    private async Task UpdateSqlPurchaseOrderAsync(
-        SqlConnection conn, int purchaseOrderId, byte status,
-        DateTime? shipDate = null, int? receivedQty = null)
+    internal static async Task<bool> TryTransitionSqlPurchaseOrderAsync(
+        SqlConnection conn, int purchaseOrderId, byte expectedStatus, byte newStatus)
     {
-        if (shipDate.HasValue)
-        {
-            await conn.ExecuteAsync(
-                @"UPDATE Purchasing.PurchaseOrderHeader
-                  SET Status = @Status, ShipDate = @ShipDate,
-                      RevisionNumber = CASE WHEN RevisionNumber < 255 THEN RevisionNumber + 1 ELSE 255 END, ModifiedDate = GETDATE()
-                  WHERE PurchaseOrderID = @Id",
-                new { Status = status, ShipDate = shipDate.Value, Id = purchaseOrderId });
-        }
-        else
-        {
-            await conn.ExecuteAsync(
-                @"UPDATE Purchasing.PurchaseOrderHeader
-                  SET Status = @Status,
-                      RevisionNumber = CASE WHEN RevisionNumber < 255 THEN RevisionNumber + 1 ELSE 255 END, ModifiedDate = GETDATE()
-                  WHERE PurchaseOrderID = @Id",
-                new { Status = status, Id = purchaseOrderId });
-        }
-
-        if (receivedQty.HasValue)
-        {
-            await conn.ExecuteAsync(
-                @"UPDATE Purchasing.PurchaseOrderDetail
-                  SET ReceivedQty = @ReceivedQty, ModifiedDate = GETDATE()
-                  WHERE PurchaseOrderID = @Id",
-                new { ReceivedQty = (decimal)receivedQty.Value, Id = purchaseOrderId });
-        }
+        int affected = await conn.ExecuteAsync(
+            @"UPDATE Purchasing.PurchaseOrderHeader
+              SET Status = @NewStatus,
+                  RevisionNumber = CASE WHEN RevisionNumber < 255 THEN RevisionNumber + 1 ELSE 255 END, ModifiedDate = GETDATE()
+              WHERE PurchaseOrderID = @Id AND Status = @ExpectedStatus",
+            new { NewStatus = newStatus, ExpectedStatus = expectedStatus, Id = purchaseOrderId });
+        return affected == 1;
     }
 
     /// <summary>

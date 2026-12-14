@@ -1,5 +1,5 @@
 ---
-title: MCP tool-to-scope authorization matrix (all 63 tools)
+title: MCP tool-to-scope authorization matrix (all 69 tools)
 summary: Canonical reference for every api-mcp MCP tool, with description, required OAuth scope, access mode, ownership argument and the service principals allowed to call it.
 audience: [developer, security-reviewer, ai-agent]
 components: [api-mcp, api-functions, manufacturing-agent]
@@ -10,9 +10,9 @@ related:
   - docs/services/manufacturing-agent.md
 ---
 
-# MCP tool-to-scope authorization matrix (all 63 api-mcp tools)
+# MCP tool-to-scope authorization matrix (all 69 api-mcp tools)
 
-This is the canonical list of the **63** MCP tools that api-mcp exposes at `/mcp`, across 6 tool classes, with the authorization rule applied to each one.
+This is the canonical list of the **69** MCP tools that api-mcp exposes at `/mcp`, across 6 tool classes, with the authorization rule applied to each one.
 
 **How this page is maintained.** It is hand-maintained. The rules it describes are enforced in code:
 
@@ -31,11 +31,11 @@ To compare this page with the code, run the `AuthInventoryTests` test in `api-mc
 | **Required scope** | The single business-domain OAuth scope the access token must carry. Enforced server-side before the tool body runs. |
 | **Access mode** | `Public` = any holder of the scope. `Self-or-internal (ownership)` = consumers may act only on their own records (server-resolved `CustomerID`), internal roles are unrestricted. `Internal-only` = requires the scope **and** a non-consumer category (defense-in-depth even if a token carried the scope). |
 | **Ownership arg** | For ownership-checked tools, the tool argument whose customer identifier is validated/overwritten against the caller's server-resolved `CustomerID`. A client-supplied value can never widen access. |
-| **Service-principal callers** | Workload identities (not users) allowed to call the tool. **Functions** = the Azure Functions app's managed identity (12 tools). **Hosted Manufacturing agent** = the Foundry hosted agent's identity (20 tools). `—` = user tokens only. |
+| **Service-principal callers** | Workload identities (not users) allowed to call the tool. **Functions** = the Azure Functions app's managed identity (12 tools). **Hosted Manufacturing agent** = the Foundry hosted Manufacturing agent's identity (20 tools). **Hosted Finance agent** = the Foundry hosted Finance agent's identity (14 tools; its four action tools also require the FullyAutonomous finance agent mode). `—` = user tokens only. |
 
 Every authenticated MCP connection additionally requires the baseline **`mcp.access`**
 scope (validated on `/mcp` before any tool dispatch). The scopes below are *in addition*
-to `mcp.access`. `tools/list` returns all 63 tools to every caller; authorization is enforced when a tool is called.
+to `mcp.access`. `tools/list` returns all 69 tools to every caller; authorization is enforced when a tool is called.
 
 Five tools ask the user to confirm before they run (MCP elicitation): `begin_manufacturing_run`, `stop_manufacturing`, `update_scrap_configuration`, `update_location_configuration` and `reset_all_simulators`.
 
@@ -43,21 +43,23 @@ Five tools ask the user to confirm before they run (MCP elicitation): `begin_man
 
 | Required scope | Tool count |
 | -------------- | ---------- |
-| `manufacturing.read` | 24 |
-| `sales.read` | 11 |
+| `manufacturing.read` | 22 |
+| `finance.read` | 10 |
 | `manufacturing.write` | 9 |
 | `products.read` | 7 |
-| `admin.write` | 4 |
+| `sales.read` | 6 |
+| `finance.write` | 5 |
 | `orders.read` | 3 |
+| `admin.write` | 2 |
 | `customers.read` | 2 |
 | `inventory.read` | 1 |
 | `admin.read` | 1 |
 | `mcp.admin` | 1 |
-| **Total** | **63** |
+| **Total** | **69** |
 
 | Access mode | Tool count |
 | ----------- | ---------- |
-| Internal-only | 53 |
+| Internal-only | 59 |
 | Public | 7 |
 | Self-or-internal (ownership) | 3 |
 
@@ -66,7 +68,7 @@ Five tools ask the user to confirm before they run (MCP elicitation): `begin_man
 | `AdventureWorksMcpTools` | 20 |
 | `ManufacturingMcpTools` | 20 |
 | `SupplyChainMcpTools` | 11 |
-| `BankMcpTools` | 9 |
+| `FinanceMcpTools` | 15 |
 | `CustomerGeneratorMcpTools` | 2 |
 | `SimulatorMcpTools` | 1 |
 
@@ -97,19 +99,25 @@ Five tools ask the user to confirm before they run (MCP elicitation): `begin_man
 | `get_sales_report_by_status` | Admin tool: Generate a sales report grouped by order status. | `sales.read` | Internal-only | — | — |
 | `get_product_performance_summary` | Admin tool: Get a comprehensive performance summary for a specific product by ProductID. | `sales.read` | Internal-only | — | — |
 
-### BankMcpTools (9 tools)
+### FinanceMcpTools (15 tools)
 
 | Tool (MCP wire name) | Description | Required scope | Access mode | Ownership arg | Service-principal callers |
 | -------------------- | ----------- | -------------- | ----------- | ------------- | ------------------------- |
-| `get_bank_status` | Get the current virtual bank status: all currency account balances and a USD-equivalent total calculated using live exchange rates. | `sales.read` | Internal-only | — | — |
-| `get_bank_account` | Get the current balance for a specific currency account. For example, 'USD' for the main account or 'EUR' for the Euro account. | `sales.read` | Internal-only | — | — |
-| `get_bank_transactions` | List the most recent bank transactions across all currencies or filtered to a specific currency. | `sales.read` | Internal-only | — | — |
-| `bank_deposit` | Record a credit (incoming money) to a virtual bank account. Use this when a customer sale is completed, a return is received, or any other money-in event occurs. | `admin.write` | Internal-only | — | — |
-| `bank_withdraw` | Record a debit (outgoing money) from a virtual bank account. Use this when paying vendors for purchased components (always use USD), paying worker wages (USD), or any other money-out event. | `admin.write` | Internal-only | — | — |
-| `get_supported_currencies` | List all currencies supported by this virtual bank. Currency accounts are automatically created for every currency in the AdventureWorks Sales.Currency database table. | `sales.read` | Internal-only | — | — |
-| `get_financial_summary` | Get a financial summary across all simulators showing procurement spend (PO approvals and refunds), manufacturing WO overhead costs, payroll charges per routing operation, and scrap write-offs. | `sales.read` | Internal-only | — | — |
-| `get_procurement_transactions` | Get recent procurement transactions — PO approval debits and refunds for rejected deliveries. Use this to audit which purchase orders have been paid for and which were refunded. | `manufacturing.read` | Internal-only | — | — |
-| `get_manufacturing_financials` | Get recent manufacturing financial transactions. | `manufacturing.read` | Internal-only | — | — |
+| `get_finance_overview` | Get the company cash position: per-currency balances with USD equivalents, opening balance, total inflows/outflows and net movement per category. | `finance.read` | Internal-only | — | Hosted Finance agent |
+| `get_cash_flow` | Get cash flow in hour, day or week buckets with inflow, outflow, net, closing balance and net per category. | `finance.read` | Internal-only | — | Hosted Finance agent |
+| `get_cash_breakdown` | Break cash inflows or outflows down by category, source type, vendor, product, product category, location or employee. | `finance.read` | Internal-only | — | Hosted Finance agent |
+| `get_working_capital` | Get working-capital indicators: cash, inventory value, paid-but-unreceived purchase orders and unshipped customer orders. | `finance.read` | Internal-only | — | Hosted Finance agent |
+| `search_cash_ledger` | Search individual cash ledger entries with vendor, product, employee, location and order attribution. | `finance.read` | Internal-only | — | Hosted Finance agent |
+| `get_product_margins` | Rank finished goods by realised gross profit and margin for a period, flagging list prices below standard cost. | `finance.read` | Internal-only | — | Hosted Finance agent |
+| `get_promotion_performance` | Measure promotion (Sales.SpecialOffer) performance: discount given away, net revenue, cost and gross profit. | `finance.read` | Internal-only | — | Hosted Finance agent |
+| `get_ship_method_costs` | Compare freight charged on sales orders with freight paid on purchase orders by ship method. | `finance.read` | Internal-only | — | Hosted Finance agent |
+| `get_store_profitability` | Rank B2B stores by revenue, gross profit and unshipped orders, with each store's credit-hold status. | `finance.read` | Internal-only | — | Hosted Finance agent |
+| `get_payroll_summary` | Summarise payroll by department: headcount, annualised pay, pay-rate changes and Payroll cash paid. | `finance.read` | Internal-only | — | Hosted Finance agent |
+| `change_product_list_price` | Change a finished good's ListPrice within 0.5x–2x of the current price; a reason is mandatory. | `finance.write` | Internal-only | — | Hosted Finance agent |
+| `discontinue_product` | Discontinue a finished good so it is no longer sold or built; a reason is mandatory. | `finance.write` | Internal-only | — | Hosted Finance agent |
+| `adjust_promotion` | Reduce a promotion's discount or end it now; a reason is mandatory. | `finance.write` | Internal-only | — | Hosted Finance agent |
+| `set_store_credit_hold` | Place a B2B store on credit hold or release it; a reason is mandatory. | `finance.write` | Internal-only | — | Hosted Finance agent |
+| `record_cash_adjustment` | Record a manual cash adjustment with a mandatory explanation. Human-only. | `finance.write` | Internal-only | — | — |
 
 ### CustomerGeneratorMcpTools (2 tools)
 

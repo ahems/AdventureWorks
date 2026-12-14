@@ -38,6 +38,20 @@ internal static class ServicePrincipalPolicy
             "get_product_details", "begin_manufacturing_run", "place_supply_order",
         });
 
+    // record_cash_adjustment is deliberately excluded: manual ledger corrections are human-only.
+    private static readonly Policy HostedFinance = new(
+        new HashSet<string>(StringComparer.Ordinal)
+        {
+            OAuthScopes.McpAccess, OAuthScopes.FinanceRead, OAuthScopes.FinanceWrite,
+        },
+        new HashSet<string>(StringComparer.Ordinal)
+        {
+            "get_finance_overview", "get_cash_flow", "get_cash_breakdown", "get_working_capital",
+            "search_cash_ledger", "get_product_margins", "get_promotion_performance",
+            "get_ship_method_costs", "get_store_profitability", "get_payroll_summary",
+            "change_product_list_price", "discontinue_product", "adjust_promotion", "set_store_credit_hold",
+        });
+
     internal static bool CanGrant(AuthorizationServerOptions options, string principal, IEnumerable<string> scopes) =>
         Find(options, principal) is { } policy && scopes.All(policy.Scopes.Contains);
 
@@ -51,20 +65,27 @@ internal static class ServicePrincipalPolicy
             !options.TrustedServicePrincipalIds.Contains(principal))
             return null;
 
-        var hasFunctions = Guid.TryParse(options.FunctionsServicePrincipalId, out var functions) &&
-                           functions != Guid.Empty;
-        var hasHosted = Guid.TryParse(options.HostedManufacturingServicePrincipalId, out var hosted) &&
-                        hosted != Guid.Empty;
-        if (hasFunctions && hasHosted && functions == hosted)
+        var profiles = new List<(Guid Id, Policy Policy)>();
+        foreach (var (configured, policy) in new[]
+                 {
+                     (options.FunctionsServicePrincipalId, Functions),
+                     (options.HostedManufacturingServicePrincipalId, HostedManufacturing),
+                     (options.HostedFinanceServicePrincipalId, HostedFinance),
+                 })
+        {
+            if (Guid.TryParse(configured, out var profileId) && profileId != Guid.Empty)
+                profiles.Add((profileId, policy));
+        }
+
+        // Overlapping principal IDs would make the profile ambiguous; fail closed for every caller.
+        if (profiles.Select(profile => profile.Id).Distinct().Count() != profiles.Count)
             return null;
-        if (hasFunctions && id == functions)
-            return Functions;
-        return hasHosted && id == hosted ? HostedManufacturing : null;
+        return profiles.FirstOrDefault(profile => profile.Id == id).Policy;
     }
 
     internal static void Validate()
     {
-        foreach (var profile in new[] { Functions, HostedManufacturing })
+        foreach (var profile in new[] { Functions, HostedManufacturing, HostedFinance })
         {
             foreach (var tool in profile.Tools)
             {

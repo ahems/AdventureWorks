@@ -1,6 +1,6 @@
 ---
 title: "api-mcp: OAuth authorization server and MCP server"
-summary: How the api-mcp container issues resource-bound OAuth tokens for the whole solution and serves 63 authorized MCP tools over Streamable HTTP, including the tool-call pipeline, Functions proxy, health, telemetry and hosting.
+summary: How the api-mcp container issues resource-bound OAuth tokens for the whole solution and serves 69 authorized MCP tools over Streamable HTTP, including the tool-call pipeline, Functions proxy, health, telemetry and hosting.
 audience: [developer, operator, architect, ai-agent]
 components: [api-mcp, api-functions, infra]
 related:
@@ -16,7 +16,7 @@ related:
 The `api-mcp` service is one ASP.NET Core (.NET 10) process in [`api-mcp/AdventureWorks/`](../../api-mcp/AdventureWorks/) with two jobs:
 
 - **OAuth authorization server.** It signs in AdventureWorks database users and trusted Azure workloads, and issues JWTs that are bound to one resource: MCP, DAB or Functions.
-- **MCP server.** It serves 63 tools at `/mcp`, each checked against a per-tool authorization policy.
+- **MCP server.** It serves 69 tools at `/mcp`, each checked against a per-tool authorization policy.
 
 This page covers how the service runs. The security design (clients, grants, scopes, roles and ownership rules) is in the [OAuth server design](../features/mcp-oauth/README.md).
 
@@ -45,14 +45,14 @@ The `API_MCP_URL` and `MCP_SERVICE_URL` azd outputs end in `/mcp`. Strip it to g
 
 The server is registered with `AddMcpServer().WithHttpTransport().WithToolsFromAssembly().WithTasks(...)` and mapped with `MapMcp("/mcp").RequireAuthorization("mcp")`. The transport is Streamable HTTP, not SSE.
 
-There are **63 tools** in six classes in [`Tools/`](../../api-mcp/AdventureWorks/Tools/):
+There are **69 tools** in six classes in [`Tools/`](../../api-mcp/AdventureWorks/Tools/):
 
 | Class | Tools | Backend |
 |---|---|---|
 | `AdventureWorksMcpTools` | 20 | SQL directly (orders, products, reviews; vector search uses the `embedding` deployment) |
 | `ManufacturingMcpTools` | 20 | Functions proxy |
 | `SupplyChainMcpTools` | 11 | Functions proxy (one tool reads `Purchasing` tables in SQL) |
-| `BankMcpTools` | 9 | Functions proxy |
+| `FinanceMcpTools` | 15 | Functions proxy (cash ledger, finance drill-downs and AI Finance Manager actions) |
 | `CustomerGeneratorMcpTools` | 2 | In-process random customer profiles (Bogus); no data access |
 | `SimulatorMcpTools` | 1 | Functions proxy |
 
@@ -85,7 +85,7 @@ flowchart TD
 
 ## Functions proxy
 
-Manufacturing, supply-chain, bank and simulator tools call `api-functions` routes under `api/manufacturing/*`, `api/plan/*`, `api/supply/*`, `api/bank/*`, `api/financials/*` and `api/simulators/reset`.
+Manufacturing, supply-chain, finance and simulator tools call `api-functions` routes under `api/manufacturing/*`, `api/plan/*`, `api/supply/*`, `api/finance/*` and `api/simulators/reset`.
 
 - `FunctionsServiceTokenHandler` adds a 5-minute service JWT with the Functions audience, `sub` `service:api-mcp`, the scopes those routes need, and `obo_sub` set to the calling user for audit.
 - Requests go only to the `API_FUNCTIONS_URL` origin. Redirects are not followed and there are no retries.

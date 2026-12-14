@@ -1,12 +1,12 @@
 ---
 title: Warehouse operations
-summary: Always-on, queue-driven warehouse simulation that stores finished goods, picks approved sales orders, receives supplier deliveries, assigns workers, records damage and posts payroll and write-offs to the bank.
+summary: Always-on, queue-driven warehouse simulation that stores finished goods, picks approved sales orders, receives supplier deliveries, assigns workers, records damage and posts payroll and write-offs to the cash ledger.
 audience: [developer, demo-presenter]
 components: [api-functions, app-manufacturing, app-admin]
 related:
   - docs/features/manufacturing/production-simulation.md
   - docs/features/supply-chain/supply-chain.md
-  - docs/features/finance/bank-simulator.md
+  - docs/features/finance/cash-ledger.md
   - docs/features/commerce/order-lifecycle.md
 ---
 
@@ -22,7 +22,7 @@ The warehouse sits between production, sales and purchasing. It has no start or 
 | **Retrieve** | A sales order is approved | Each line is picked; when every line is picked, the order is released to Shipped (status 5) |
 | **ReceiveSupplier** | A purchase order is delivered | Supplier goods are inspected and put away |
 
-Each operation is assigned a warehouse worker, takes a simulated amount of time, may damage some units and posts its costs to the bank.
+Each operation is assigned a warehouse worker, takes a simulated amount of time, may damage some units and posts its costs to the cash ledger.
 
 ## Try it
 
@@ -52,7 +52,7 @@ flowchart LR
     P --> W["Assign worker<br/>(HR department 5)"]
     W --> D["Roll damage"]
     D --> INV[("ProductInventory<br/>location 7")]
-    D --> BANK["Bank: payroll + damage write-off"]
+    D --> BANK["Cash ledger: payroll + damage write-off"]
     P -->|"all lines picked"| SOS["sales-order-status queue<br/>status 5 Shipped"]
     P --> EV["Web PubSub: warehouse"]
 ```
@@ -61,7 +61,7 @@ flowchart LR
 2. Handling time is drawn from the product subcategory's minimum and maximum minutes. Items heavier than 5 kg take proportionally longer. Supplier receipts add inspection time.
 3. Damage is rolled per operation. Damaged units are removed from the quantity, recorded as a damage event and written off at standard cost.
 4. Inventory changes apply to location 7. Quantities are clamped to 32,767 per SKU.
-5. Payroll is `duration hours × worker hourly rate`, posted to the USD bank account as `payroll`; damage write-offs are also posted.
+5. Payroll is `duration hours × worker hourly rate`, posted to the USD cash ledger as `Payroll`; damage write-offs are posted as `WarehouseDamage`.
 6. For Retrieve operations, the warehouse tracks picks per order and queues status 5 on `sales-order-status` once all lines are picked. See [order lifecycle](../commerce/order-lifecycle.md).
 
 ### Default damage rates
@@ -98,7 +98,7 @@ All are under `/api/warehouse/`. Reads need `manufacturing.read`; writes need `m
 | Queue `warehouse-ops-queue` (+ poison) | Pending operations |
 | Queue `sales-order-status` | Shipped release for picked orders |
 | SQL `Production.ProductInventory`, `Production.TransactionHistory` | Stock and inventory movements |
-| Bank `awBankTransactions` | Payroll and damage write-offs |
+| SQL `Finance.CashLedger` | Payroll and damage write-offs |
 
 ## Events
 
@@ -118,10 +118,10 @@ Routes need `manufacturing.read` or `manufacturing.write`. Real-time subscribers
 ## Limits
 
 - Per-SKU inventory cannot exceed 32,767 units.
-- Bank posting failures are logged and do not block the warehouse operation.
+- Cash-ledger posting failures are logged and do not block the warehouse operation.
 
 ## Related code & docs
 
 - `api-functions/Functions/WarehouseFunction.cs`, `WarehouseOperationProcessorFunction.cs`, `api-functions/Services/WarehouseService.cs`
 - `app-manufacturing/src/pages/warehouse/`
-- [Supply chain](../supply-chain/supply-chain.md) · [Bank simulator](../finance/bank-simulator.md) · [Real-time eventing](../../architecture/realtime-eventing.md)
+- [Supply chain](../supply-chain/supply-chain.md) · [Cash ledger](../finance/cash-ledger.md) · [Real-time eventing](../../architecture/realtime-eventing.md)

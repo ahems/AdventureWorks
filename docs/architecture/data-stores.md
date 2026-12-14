@@ -34,7 +34,7 @@ flowchart LR
   evh[["Event Hubs<br/>sql-changes"]]
 
   subgraph st["Azure Storage account"]
-    q[["16 queues + poison"]]
+    q[["17 queues + poison"]]
     t[("13 app tables + awMcpTasks")]
     b[("Blobs<br/>receipts · locales · releases")]
     f[("File share<br/>seed-job-logs")]
@@ -118,7 +118,7 @@ See [AI architecture](ai-architecture.md#embeddings-and-vector-search).
 
 | Object | Used by |
 | ------ | ------- |
-| Change Event Streaming group `RealtimeNotifications` (23 tables, including `Sales.SalesOrderHeader`) and scoped credential `SqlChangesEventHubCredential` | Streams committed DML to the `sql-changes` Event Hub for the `DatabaseChanges` Event Hubs trigger, which also starts post-checkout processing for new orders |
+| Change Event Streaming group `RealtimeNotifications` (24 tables, including `Sales.SalesOrderHeader`) and scoped credential `SqlChangesEventHubCredential` | Streams committed DML to the `sql-changes` Event Hub for the `DatabaseChanges` Event Hubs trigger, which also starts post-checkout processing for new orders |
 
 How these produce live updates is in [real-time eventing](realtime-eventing.md).
 
@@ -153,17 +153,17 @@ producers and consumers.
 
 ```mermaid
 flowchart TB
-  subgraph queues["Queues (16, each with a -poison queue)"]
+  subgraph queues["Queues (17, each with a -poison queue)"]
     qo["Orders: order-receipt-generation, order-email-generation,<br/>sales-order-status, auto-promotion-queue"]
     qai["AI jobs: ai-job-chat-queue, ai-job-image-queue,<br/>ai-job-embeddings-queue, product-thumbnail-generation"]
-    qm["Operations: production-wo-queue, supply-chain-orders-queue,<br/>warehouse-ops-queue, manufacturing-agent-queue"]
+    qm["Operations: production-wo-queue, supply-chain-orders-queue,<br/>warehouse-ops-queue, manufacturing-agent-queue,<br/>finance-agent-queue"]
     qs["Other: simulation-order-queue, review-moderation-queue,<br/>verified-reviews-queue, utility-status-queue"]
   end
-  subgraph tables["Tables (14 + awMcpTasks)"]
+  subgraph tables["Tables (15 + awMcpTasks)"]
     tsim["shoppingSimulator, awOrderPipelineConfig, awAutoPromotionConfig"]
     tmfg["awManufacturing, awSupplyChain, awWarehouse"]
     tagent["awManufacturingAgentConfig, awManufacturingAgentRuns,<br/>awManufacturingProposals"]
-    tbank["awBankAccounts, awBankTransactions"]
+    tfin["awFinanceAgentConfig, awFinanceAgentRuns,<br/>awFinanceProposals"]
     trev["verifiedReviewsJob, reviewModerationJob"]
     tai["aiRateLimits"]
     tmcp["awMcpTasks (api-mcp)"]

@@ -141,6 +141,7 @@ All use `unittest`. Run one module with
 | [`test_hosted_agent_mcp_trust.py`](test_hosted_agent_mcp_trust.py) | Hosted Manufacturing agent trust configuration for api-mcp | Yes |
 | [`test_agent_tools_config.py`](test_agent_tools_config.py) | Foundry agent definition tool lists | Yes |
 | [`test_manufacturing_agent_tools.py`](test_manufacturing_agent_tools.py) | The hosted Manufacturing agent's MCP tool service and its authentication | Yes |
+| [`test_finance_agent_tools.py`](test_finance_agent_tools.py) | The hosted AI Finance Manager's per-mode MCP tools, scopes and mode parsing | Yes |
 | [`test_keyvault_firewall.py`](test_keyvault_firewall.py) | Postprovision Key Vault certificate block with mocked `az`. Run directly: `python3 -B tests/scripts/test_keyvault_firewall.py`. A template test also needs the Bicep CLI. | `KeyVaultFirewallTests` only |
 | [`test_localized_catalog_queries.py`](test_localized_catalog_queries.py) | Source guard: SQL joining the localized category or subcategory tables must select one culture or deduplicate | No |
 | [`test_health_model.py`](test_health_model.py) | Health model front-end signal coverage, observed telemetry role names and 15-minute log refresh. Run directly: `python3 -B tests/scripts/test_health_model.py`. The compile test needs the Bicep CLI. | No |

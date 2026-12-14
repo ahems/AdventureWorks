@@ -30,6 +30,30 @@ const ClickToFillBadge: React.FC<{ filled: boolean }> = ({ filled }) => (
   </span>
 );
 
+const DEMO_PERSONAS = [
+  {
+    label: "Admin",
+    name: "Jean Trenary",
+    email: "jean0@adventure-works.com",
+    password: "ItAdmin1234!",
+    description: "Information Services Manager (it-admin). Runs the store; no access to Finance.",
+  },
+  {
+    label: "Finance",
+    name: "Wendy Kahn",
+    email: "wendy0@adventure-works.com",
+    password: "Finance1234!",
+    description: "Finance Manager (finance-admin). Cash ledger, drill-downs and the AI Finance Manager.",
+  },
+  {
+    label: "Executive",
+    name: "Ken Sánchez",
+    email: "ken0@adventure-works.com",
+    password: "Admin1234!",
+    description: "Chief Executive Officer (executive-admin). Everything, including Finance and monitoring.",
+  },
+] as const;
+
 const LoginPage: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -194,34 +218,35 @@ const LoginPage: React.FC = () => {
               <p className="font-doodle text-sm text-doodle-text/70 mb-3 text-center">
                 Demo Credentials
               </p>
-              <div className="doodle-border-light p-3 bg-doodle-text/5 space-y-2">
-                <button
-                  type="button"
-                  onClick={() => setEmail("ken0@adventure-works.com")}
-                  className="group w-full flex items-center justify-between gap-2 font-doodle text-xs text-doodle-text text-left"
-                  title="Click to fill email"
-                >
-                  <span>
-                    <span className="text-doodle-text/60">Email:</span>{" "}
-                    <span className="underline group-hover:no-underline">ken0@adventure-works.com</span>
-                  </span>
-                  <ClickToFillBadge filled={email === "ken0@adventure-works.com"} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPassword("Admin1234!")}
-                  className="group w-full flex items-center justify-between gap-2 font-doodle text-xs text-doodle-text text-left"
-                  title="Click to fill password"
-                >
-                  <span>
-                    <span className="text-doodle-text/60">Password:</span>{" "}
-                    <span className="underline group-hover:no-underline">Admin1234!</span>
-                  </span>
-                  <ClickToFillBadge filled={password === "Admin1234!"} />
-                </button>
-                <p className="font-doodle text-xs text-doodle-text/50 italic pt-1">
-                  Ken Sánchez, Chief Executive Officer (executive-admin).
-                </p>
+              <div className="space-y-2">
+                {DEMO_PERSONAS.map((persona) => {
+                  const filled = email === persona.email && password === persona.password;
+                  return (
+                    <button
+                      key={persona.email}
+                      type="button"
+                      onClick={() => {
+                        setEmail(persona.email);
+                        setPassword(persona.password);
+                      }}
+                      className="group w-full doodle-border-light p-3 bg-doodle-text/5 font-doodle text-xs text-doodle-text text-left space-y-1"
+                      title={`Click to fill ${persona.name}'s credentials`}
+                    >
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-sm">
+                          {persona.label}: {persona.name}
+                        </span>
+                        <ClickToFillBadge filled={filled} />
+                      </span>
+                      <span className="block">
+                        <span className="text-doodle-text/60">Email:</span> {persona.email}
+                        {" \u00b7 "}
+                        <span className="text-doodle-text/60">Password:</span> {persona.password}
+                      </span>
+                      <span className="block text-doodle-text/50 italic">{persona.description}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 

@@ -735,18 +735,60 @@ builder.Services.AddScoped<OrderPipelineConfigService>(sp =>
     return new OrderPipelineConfigService(logger, sp.GetRequiredService<WebPubSubService>());
 });
 
-// Register BankService for the virtual bank simulator
+// Register BankService — company cash ledger in the Finance SQL schema
 builder.Services.AddScoped<BankService>(sp =>
 {
     var configuration = sp.GetRequiredService<IConfiguration>();
     var connectionString = configuration["SQL_CONNECTION_STRING"]
         ?? throw new InvalidOperationException("SQL_CONNECTION_STRING environment variable is not set");
+    return new BankService(connectionString, sp.GetRequiredService<ILogger<BankService>>(), sp.GetRequiredService<TelemetryClient>());
+});
+
+builder.Services.AddScoped<FinanceReportingService>(sp =>
+{
+    var connectionString = sp.GetRequiredService<IConfiguration>()["SQL_CONNECTION_STRING"]
+        ?? throw new InvalidOperationException("SQL_CONNECTION_STRING environment variable is not set");
+    return new FinanceReportingService(connectionString);
+});
+
+builder.Services.AddScoped<FinanceAnalyticsService>(sp =>
+{
+    var connectionString = sp.GetRequiredService<IConfiguration>()["SQL_CONNECTION_STRING"]
+        ?? throw new InvalidOperationException("SQL_CONNECTION_STRING environment variable is not set");
+    return new FinanceAnalyticsService(connectionString);
+});
+
+builder.Services.AddScoped<FinanceActionService>(sp =>
+{
+    var connectionString = sp.GetRequiredService<IConfiguration>()["SQL_CONNECTION_STRING"]
+        ?? throw new InvalidOperationException("SQL_CONNECTION_STRING environment variable is not set");
+    return new FinanceActionService(connectionString, sp.GetService<WebPubSubService>(),
+        sp.GetRequiredService<ILogger<FinanceActionService>>());
+});
+
+// AI Finance Manager (hosted Foundry agent). Reviews are queued on finance-agent-queue by the
+// DatabaseChanges Finance.Account trigger or a manual run; the queue trigger invokes the hosted agent.
+builder.Services.AddScoped<FinanceAgentConfigService>(sp =>
+    new FinanceAgentConfigService(sp.GetRequiredService<ILogger<FinanceAgentConfigService>>(), sp.GetRequiredService<WebPubSubService>()));
+builder.Services.AddScoped<FinanceProposalService>(sp =>
+    new FinanceProposalService(sp.GetRequiredService<ILogger<FinanceProposalService>>(), sp.GetRequiredService<WebPubSubService>()));
+builder.Services.AddScoped<FinanceAgentRunService>(sp =>
+{
+    var configuration   = sp.GetRequiredService<IConfiguration>();
+    var accountName     = configuration["AzureWebJobsStorage:accountName"] ?? string.Empty;
     var tableServiceUri = configuration["AzureWebJobsStorage:tableServiceUri"]
-        ?? $"https://{configuration["AzureWebJobsStorage:accountName"]}.table.core.windows.net";
-    var logger = sp.GetRequiredService<ILogger<BankService>>();
-    var telemetry = sp.GetRequiredService<TelemetryClient>();
-    var webPubSub = sp.GetRequiredService<WebPubSubService>();
-    return new BankService(connectionString, tableServiceUri, logger, telemetry, webPubSub);
+        ?? $"https://{accountName}.table.core.windows.net";
+    var queueServiceUri = configuration["AzureWebJobsStorage:queueServiceUri"]
+        ?? $"https://{accountName}.queue.core.windows.net";
+    return new FinanceAgentRunService(sp.GetRequiredService<ILogger<FinanceAgentRunService>>(),
+        tableServiceUri, queueServiceUri, sp.GetRequiredService<WebPubSubService>());
+});
+builder.Services.AddScoped<IFinanceAgentTrigger>(sp =>
+{
+    var connectionString = sp.GetRequiredService<IConfiguration>()["SQL_CONNECTION_STRING"]
+        ?? throw new InvalidOperationException("SQL_CONNECTION_STRING environment variable is not set");
+    return new FinanceAgentTrigger(connectionString, sp.GetRequiredService<FinanceAgentConfigService>(),
+        sp.GetRequiredService<FinanceAgentRunService>(), sp.GetRequiredService<ILogger<FinanceAgentTrigger>>());
 });
 
 // Register AIService with Azure OpenAI endpoint

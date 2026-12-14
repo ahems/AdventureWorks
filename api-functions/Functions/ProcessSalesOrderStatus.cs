@@ -212,7 +212,6 @@ public class ProcessSalesOrderStatus
     {
         try
         {
-            await _bankService.InitializeAsync();
             var financials = await _orderService.GetOrderSaleFinancialsAsync(salesOrderId);
             if (financials == null)
             {
@@ -233,12 +232,16 @@ public class ProcessSalesOrderStatus
                 description = $"Order SO-{salesOrderId} shipped — net proceeds (SubTotal excl. tax; free-shipping cost est. {financials.FreeShippingDeductionUsd:N2} USD deducted)";
             }
 
-            await _bankService.PostTransactionAsync(new BankTransactionRequest(
+            var posted = await _bankService.PostTransactionAsync(new BankTransactionRequest(
                 CurrencyCode:    financials.CurrencyCode,
                 Amount:          financials.NetAmount,
                 Description:     description,
                 ReferenceId:     $"SO-{salesOrderId}",
-                TransactionType: "sale"));
+                Category:        CashCategories.Revenue,
+                TransactionType: "sale",
+                SourceType:      "SalesOrder",
+                SalesOrderId:    salesOrderId));
+            if (posted == null) return;
 
             _logger.LogInformation(
                 "[Bank] Credited {Currency} {NetAmount:N2} for SalesOrderID={SalesOrderId} " +

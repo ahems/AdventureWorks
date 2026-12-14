@@ -10,8 +10,8 @@ related: [docs/services/functions.md, docs/reference/functions-routes.md, docs/f
 
 The serverless backend for everything that is not a good fit for Data API builder:
 orders and receipts, email, passwords and addresses, AI chat and content generation,
-semantic search, translations, manufacturing, supply chain, warehouse, bank and
-shopping simulators, reporting, SEO and health checks. The app contains **236
+semantic search, translations, manufacturing, supply chain, warehouse and
+shopping simulators, the finance cash ledger and AI Finance Manager, reporting, SEO and health checks. The app contains **236
 functions, 205 of them HTTP**, plus queue, timer, Durable and Event Hubs triggers. HTTP routes
 validate api-mcp OAuth bearer tokens (`FUNCTIONS_OAUTH_MODE=enforced`); explicit public
 routes stay anonymous. For the full service guide, see
@@ -179,7 +179,7 @@ The `api-functions` service postdeploy hook applies agent settings; see
 - [Functions route reference](../docs/reference/functions-routes.md)
 - [Functions OAuth](../docs/features/functions-oauth/README.md) and [route scope matrix](../docs/features/functions-oauth/ROUTE_SCOPE_MATRIX.md)
 - [Order lifecycle](../docs/features/commerce/order-lifecycle.md) and [email notifications](../docs/features/email/email-notifications.md)
-- [Production simulation](../docs/features/manufacturing/production-simulation.md) and [bank simulator](../docs/features/finance/bank-simulator.md)
+- [Production simulation](../docs/features/manufacturing/production-simulation.md) and [cash ledger](../docs/features/finance/cash-ledger.md)
 - [Manufacturing content](../docs/features/manufacturing/manufacturing-content.md)
 - [Foundry agents](../docs/features/ai/foundry-agents.md) and [Manufacturing agent](../docs/features/manufacturing/manufacturing-agent.md)
 - [Data stores and SQL idle cost](../docs/architecture/data-stores.md)

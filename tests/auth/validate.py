@@ -773,16 +773,33 @@ def parse_principal_id_allowlist(value):
     return set(normalized)
 
 
-def mcp_service_profiles_match(configuration, functions_principal, hosted_principal):
+def mcp_service_profiles_match(configuration, functions_principal, hosted_principal, finance_principal=None):
+    """Each deployed workload principal binds to exactly one api-mcp profile. The hosted finance
+    profile is optional: when no finance agent is deployed api-mcp must not configure one."""
     try:
         functions = uuid.UUID(functions_principal)
         hosted = uuid.UUID(hosted_principal)
+        finance = uuid.UUID(finance_principal) if finance_principal is not None else None
         configured_functions = uuid.UUID(configuration.get("MCP_FUNCTIONS_PRINCIPAL_ID"))
         configured_hosted = uuid.UUID(configuration.get("MCP_HOSTED_MANUFACTURING_PRINCIPAL_ID"))
+        configured_finance_value = configuration.get("MCP_HOSTED_FINANCE_PRINCIPAL_ID")
+        configured_finance = uuid.UUID(configured_finance_value) if configured_finance_value else None
     except (ValueError, TypeError, AttributeError):
         return False
-    return (functions.int != 0 and hosted.int != 0 and functions != hosted and
-            configured_functions == functions and configured_hosted == hosted)
+    principals = [functions, hosted] + ([finance] if finance is not None else [])
+    return (all(principal.int != 0 for principal in principals) and
+            len(set(principals)) == len(principals) and
+            configured_functions == functions and configured_hosted == hosted and
+            configured_finance == finance)
+
+
+def hosted_agent_principal(agents, name):
+    """Returns (valid, principal_id) for a hosted Foundry agent's latest instance identity."""
+    latest = agents.get(name, {}).get("versions", {}).get("latest", {})
+    principal = latest.get("instance_identity", {}).get("principal_id")
+    valid = (latest.get("definition", {}).get("kind") == "hosted" and
+             isinstance(principal, str) and bool(principal.strip()))
+    return valid, principal
 
 
 def seed_acr_pull_is_exact(assignments, principal_id, registry_scope):
@@ -2150,6 +2167,10 @@ def cart_lifecycle_evidence(report):
                "or deployed timer execution. Evidence SHA256: " + json.dumps(sources, sort_keys=True))
 
 
+SERVICE_ACTION_TOOLS = ["begin_manufacturing_run", "place_supply_order", "change_product_list_price",
+                        "discontinue_product", "adjust_promotion", "set_store_credit_hold"]
+
+
 def mcp_dispatch_evidence(report):
     prefix = "AdventureWorks.Tests.McpToolDispatchTests."
     tools = report.inventory.get("mcp", [])
@@ -2160,28 +2181,31 @@ def mcp_dispatch_evidence(report):
         "Human_manufacturing_actions_are_not_bound_to_agent_autonomy",
         "Existing_service_token_stops_dispatching_when_principal_trust_is_removed",
         "Existing_hosted_token_stops_dispatching_when_the_instance_profile_rotates",
+        "Existing_hosted_finance_token_stops_dispatching_when_the_instance_profile_rotates",
+        "Human_finance_actions_are_not_bound_to_agent_autonomy",
         "Service_task_handlers_deny_an_existing_token_after_principal_trust_is_removed",
     ])
     expected.update(
         prefix + "Service_actions_require_the_persisted_autonomy_mode" +
         f'(tool: "{tool}", mode: {mode}, allowed: {allowed})'
-        for tool in ["begin_manufacturing_run", "place_supply_order"]
+        for tool in SERVICE_ACTION_TOOLS
         for mode, allowed in [(0, "False"), (1, "False"), (2, "False"), (3, "True"), (4, "False")]
     )
     expected.update(
-        prefix + f'Service_actions_fail_closed_when_autonomy_cannot_be_confirmed(condition: "{condition}")'
+        prefix + f'{name}_fail_closed_when_autonomy_cannot_be_confirmed(condition: "{condition}")'
+        for name in ["Service_actions", "Finance_service_actions"]
         for condition in ["expired", "inconsistent", "malformed", "unavailable"]
     )
     expected.update(
         prefix + "Service_action_rechecks_autonomy_before_tool_dispatch" +
         f'(tool: "{tool}", task: {task})'
-        for tool in ["begin_manufacturing_run", "place_supply_order"]
+        for tool in SERVICE_ACTION_TOOLS
         for task in ["False", "True"]
     )
     expected.update(
         prefix + "Autonomous_service_action_task_reaches_dispatch_when_mode_remains_enabled" +
         f'(tool: "{tool}")'
-        for tool in ["begin_manufacturing_run", "place_supply_order"]
+        for tool in SERVICE_ACTION_TOOLS
     )
     expected.update(prefix + "Catalogue_only_service_cannot_dispatch_purchase_history_recommendations" +
                     f"(task: {task})" for task in ["False", "True"])
@@ -2197,7 +2221,7 @@ def mcp_dispatch_evidence(report):
                      f'(name: "{name}")')
         expected.update(prefix + "Each_service_profile_enforces_its_tool_boundary" +
                         f'(name: "{name}", profile: "{profile}")'
-                        for profile in ["functions", "hosted"])
+                        for profile in ["functions", "hosted", "finance"])
         expected.add(prefix + "Denied_task_opt_in_returns_authorization_error_not_a_background_task" +
                      f'(name: "{name}")')
         if tool["Policy"]["Mode"] == "SelfOrInternal":
@@ -2213,7 +2237,7 @@ def mcp_dispatch_evidence(report):
                "Current-run TRX requires all " + str(len(expected)) +
                " registry-derived real HTTP/OpenIddict/SDK dispatch cases exactly once: anonymous, "
                "wrong-resource and missing-scope denials, issued staff-token positives, "
-               "both principal-specific service tool matrices, trust-revocation and instance-rotation denials, "
+               "all three principal-specific service tool matrices, trust-revocation and instance-rotation denials, "
                "task opt-in authorization before creation, preserved authorized background dispatch and current service trust, "
                "two-owner injection and malformed/foreign owner denials, plus persisted autonomy checks "
                "before service action creation and execution, mode transitions and unchanged human authorization. An innermost sentinel "
@@ -2425,7 +2449,7 @@ def mcp_functions_target_evidence(report):
     report.add("required:mcp-functions-token-target-offline", "required",
                "FAIL" if failed else "PASS" if complete else "BLOCKED",
                "Current-run TRX requires all six exact MCP-to-Functions credential-target tests once: "
-               "canonical origins, valid signed service tokens for all five registered clients, "
+               "canonical origins, valid signed service tokens for all six registered clients, "
                "foreign targets and supplied headers, missing issuer/signing credentials, and real same- "
                "and cross-origin loopback redirects. This is not deployed invocation evidence. "
                "Evidence SHA256: " + json.dumps(sources, sort_keys=True))
@@ -2972,7 +2996,8 @@ def address_link_contract(report, config):
 
 
 # Admin roles holding customers.read; the admin stale-cart recovery page reads every cart.
-CART_ADMIN_READ_ROLES = {"sales-admin", "marketing-admin", "operations-admin", "executive-admin"}
+CART_ADMIN_READ_ROLES = {"sales-admin", "marketing-admin", "operations-admin", "executive-admin", "it-admin",
+                         "finance-admin"}
 
 
 def cart_contract(report, config):
@@ -4066,23 +4091,24 @@ def infra(report, deployment):
             trusted_principals = parse_principal_id_allowlist(
                 mcp_configuration.get("MCP_TRUSTED_SERVICE_PRINCIPAL_IDS"))
             agents = fetch_agents(d)
-            hosted = agents.get("manufacturing-agent", {})
-            latest = hosted.get("versions", {}).get("latest", {})
-            hosted_identity = latest.get("instance_identity", {})
-            hosted_principal = hosted_identity.get("principal_id")
+            hosted_identity_valid, hosted_principal = hosted_agent_principal(agents, "manufacturing-agent")
             required_principals = {str(uuid.UUID(identity["principalId"]))}
-            hosted_identity_valid = (latest.get("definition", {}).get("kind") == "hosted" and
-                                     isinstance(hosted_principal, str) and bool(hosted_principal.strip()))
             if hosted_identity_valid:
                 required_principals.add(str(uuid.UUID(hosted_principal)))
+            finance_principal = None
+            if "finance-agent" in agents:
+                finance_identity_valid, finance_principal = hosted_agent_principal(agents, "finance-agent")
+                hosted_identity_valid = hosted_identity_valid and finance_identity_valid
+                if finance_identity_valid:
+                    required_principals.add(str(uuid.UUID(finance_principal)))
         except (EvidenceError, ValueError, KeyError, TypeError) as error:
             raise EvidenceError("Cannot resolve exact runtime/hosted-agent api-mcp trust") from error
         report.check("infra:mcp-service-grant-trust", "infra",
                      hosted_identity_valid and required_principals == trusted_principals,
-                     "api-mcp trusts exactly the selected runtime and hosted manufacturing-agent principals")
+                     "api-mcp trusts exactly the selected runtime and hosted manufacturing/finance agent principals")
         report.check("infra:mcp-service-principal-profiles", "infra",
                      hosted_identity_valid and mcp_service_profiles_match(
-                         mcp_configuration, identity["principalId"], hosted_principal),
+                         mcp_configuration, identity["principalId"], hosted_principal, finance_principal),
                      "Scope/tool profiles bind separately to the selected runtime and hosted instance principals")
         account = d.azure("account", "show")
         report.check("infra:mcp-service-grant-tenant", "infra",
@@ -6047,7 +6073,8 @@ def dab_owner_row_isolation(report, url, entities, selectors, consumers, schema_
 
 DAB_WRITE_OPERATIONS = ["create", "update", "delete"]
 DAB_ROLES = ["anonymous", "authenticated", "consumer", "manufacturing-engineer", "sales-admin",
-             "marketing-admin", "inventory-admin", "operations-admin", "executive-admin"]
+             "marketing-admin", "inventory-admin", "operations-admin", "executive-admin", "it-admin",
+             "finance-admin"]
 DAB_OWNER_POLICY = re.compile(r"@item\.([A-Za-z_][A-Za-z0-9_]*) eq @claims\.business_entity_id")
 DAB_REST_ALLOW = {
     ("BadRequest", "A Mutation operation on more than one entity in a single request is not yet supported."),
@@ -6119,7 +6146,8 @@ DAB_WRITE_SCOPE_GROUPS = {
 }
 # Product records are maintained both by the admin catalogue (admin.write) and manufacturing.
 DAB_SHARED_WRITE_ENTITIES = {"Product", "ProductInventory", "ProductModel"}
-DAB_SCOPE_ALIGNED_ROLES = ["sales-admin", "marketing-admin", "inventory-admin", "operations-admin"]
+DAB_SCOPE_ALIGNED_ROLES = ["sales-admin", "marketing-admin", "inventory-admin", "operations-admin", "it-admin",
+                           "finance-admin"]
 
 
 def dab_entity_write_scopes(entity):
@@ -7668,11 +7696,11 @@ def webpubsub_authorization(report, deployment, manufacturing_token, admin_token
         "consumer": {"orders"},
         "manufacturing": {
             "manufacturing-agent", "manufacturing-ops", "warehouse", "supply-chain",
-            "orders", "shopping-simulator", "finance",
+            "orders", "shopping-simulator",
         },
         "admin": {
             "manufacturing-agent", "manufacturing-ops", "warehouse", "supply-chain",
-            "orders", "shopping-simulator", "reviews", "finance", "promotions", "utilities",
+            "orders", "shopping-simulator", "reviews", "finance", "finance-agent", "promotions", "utilities",
         },
     }
     manufacturing_capability = None

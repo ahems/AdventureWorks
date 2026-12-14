@@ -1,6 +1,6 @@
 ---
-title: OAuth and MCP server (api-mcp/) — OpenIddict authorization server with 63 MCP tools
-summary: Component README for api-mcp, the ASP.NET Core service that is both the AdventureWorks OAuth 2.0 authorization server and a protected MCP Streamable HTTP server with 63 tools; folders, tests, configuration and deployment.
+title: OAuth and MCP server (api-mcp/) — OpenIddict authorization server with 69 MCP tools
+summary: Component README for api-mcp, the ASP.NET Core service that is both the AdventureWorks OAuth 2.0 authorization server and a protected MCP Streamable HTTP server with 69 tools; folders, tests, configuration and deployment.
 audience: [developer, operator, security-reviewer, ai-agent]
 components: [api-mcp]
 related: [docs/services/api-mcp.md, docs/features/mcp-oauth/README.md, docs/features/mcp-oauth/TOOL_SCOPE_MATRIX.md, docs/apps/mcp-inspector.md]
@@ -33,7 +33,7 @@ HTTP entry and one tracing, metrics and logging provider with the correct role.
 - **OAuth 2.0 authorization server** (OpenIddict). It signs in AdventureWorks database
   users and trusted Azure workloads and issues RS256 JWTs bound to one resource
   (MCP, DAB or Functions), signed with a Key Vault-backed certificate.
-- **MCP server.** It serves **63 tools** at `/mcp` over **MCP Streamable HTTP**. Each tool
+- **MCP server.** It serves **69 tools** at `/mcp` over **MCP Streamable HTTP**. Each tool
   call is checked against a per-tool scope, role and ownership policy. Commerce tools
   query SQL directly; manufacturing, supply-chain, bank and simulator tools call
   Azure Functions with a short-lived service token.
@@ -53,7 +53,7 @@ the **[OAuth server design](../docs/features/mcp-oauth/README.md)** and the comp
 |---|---|
 | `AdventureWorks/Program.cs` | DI, OAuth server, MCP server, telemetry and health endpoints |
 | `AdventureWorks/Auth/` | OAuth clients, grants, scopes, roles and tool authorization policy |
-| `AdventureWorks/Tools/` | The six MCP tool classes (63 tools) |
+| `AdventureWorks/Tools/` | The six MCP tool classes (69 tools) |
 | `AdventureWorks/Services/` | SQL data access, Functions proxy and AI helpers |
 | `AdventureWorks/Telemetry/` | Application Insights telemetry helpers |
 | `AdventureWorks.Tests/` | xUnit tests (OAuth, tool authorization, inventory) |

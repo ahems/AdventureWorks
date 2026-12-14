@@ -67,16 +67,22 @@ public static class ToolAuthorizationRegistry
         new("get_sales_report_by_status",       OAuthScopes.SalesRead,       ToolAccessMode.InternalOnly),
         new("get_product_performance_summary",  OAuthScopes.SalesRead,       ToolAccessMode.InternalOnly),
 
-        // ---- BankMcpTools (9) ----
-        new("get_bank_status",                  OAuthScopes.SalesRead,       ToolAccessMode.InternalOnly),
-        new("get_bank_account",                 OAuthScopes.SalesRead,       ToolAccessMode.InternalOnly),
-        new("get_bank_transactions",            OAuthScopes.SalesRead,       ToolAccessMode.InternalOnly),
-        new("bank_deposit",                     OAuthScopes.AdminWrite,      ToolAccessMode.InternalOnly),
-        new("bank_withdraw",                    OAuthScopes.AdminWrite,      ToolAccessMode.InternalOnly),
-        new("get_supported_currencies",         OAuthScopes.SalesRead,       ToolAccessMode.InternalOnly),
-        new("get_financial_summary",            OAuthScopes.SalesRead,       ToolAccessMode.InternalOnly),
-        new("get_procurement_transactions",     OAuthScopes.ManufacturingRead, ToolAccessMode.InternalOnly),
-        new("get_manufacturing_financials",     OAuthScopes.ManufacturingRead, ToolAccessMode.InternalOnly),
+        // ---- FinanceMcpTools (15) ----
+        new("get_finance_overview",             OAuthScopes.FinanceRead,     ToolAccessMode.InternalOnly),
+        new("get_cash_flow",                    OAuthScopes.FinanceRead,     ToolAccessMode.InternalOnly),
+        new("get_cash_breakdown",               OAuthScopes.FinanceRead,     ToolAccessMode.InternalOnly),
+        new("get_working_capital",              OAuthScopes.FinanceRead,     ToolAccessMode.InternalOnly),
+        new("search_cash_ledger",               OAuthScopes.FinanceRead,     ToolAccessMode.InternalOnly),
+        new("get_product_margins",              OAuthScopes.FinanceRead,     ToolAccessMode.InternalOnly),
+        new("get_promotion_performance",        OAuthScopes.FinanceRead,     ToolAccessMode.InternalOnly),
+        new("get_ship_method_costs",            OAuthScopes.FinanceRead,     ToolAccessMode.InternalOnly),
+        new("get_store_profitability",          OAuthScopes.FinanceRead,     ToolAccessMode.InternalOnly),
+        new("get_payroll_summary",              OAuthScopes.FinanceRead,     ToolAccessMode.InternalOnly),
+        new("change_product_list_price",        OAuthScopes.FinanceWrite,    ToolAccessMode.InternalOnly),
+        new("discontinue_product",              OAuthScopes.FinanceWrite,    ToolAccessMode.InternalOnly),
+        new("adjust_promotion",                 OAuthScopes.FinanceWrite,    ToolAccessMode.InternalOnly),
+        new("set_store_credit_hold",            OAuthScopes.FinanceWrite,    ToolAccessMode.InternalOnly),
+        new("record_cash_adjustment",           OAuthScopes.FinanceWrite,    ToolAccessMode.InternalOnly),
 
         // ---- CustomerGeneratorMcpTools (2) ----
         new("generate_random_customer",            OAuthScopes.AdminWrite,   ToolAccessMode.InternalOnly),

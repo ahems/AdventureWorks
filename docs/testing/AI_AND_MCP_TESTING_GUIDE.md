@@ -29,7 +29,7 @@ flowchart LR
 
 - api-mcp serves **Streamable HTTP at `/mcp` only**; there is no separate SSE transport endpoint. Clients must accept both `application/json` and `text/event-stream`.
 - Without a token, `POST /mcp` returns `401` with a `WWW-Authenticate` header whose `resource_metadata` points to the protected-resource metadata document.
-- `tools/list` returns all 63 tools to every authenticated caller. Authorization happens on each `tools/call`, based on the token's scopes, user category and record ownership. See the [tool scope matrix](../features/mcp-oauth/TOOL_SCOPE_MATRIX.md).
+- `tools/list` returns all 69 tools to every authenticated caller. Authorization happens on each `tools/call`, based on the token's scopes, user category and record ownership. See the [tool scope matrix](../features/mcp-oauth/TOOL_SCOPE_MATRIX.md).
 - Tool names are snake_case, for example `search_products`, `get_customer_orders` and `get_business_stats`.
 - Functions reaches Foundry agents through the Responses API (`FoundryAgentClient`). For agent definitions, see [Foundry agents](../features/ai/foundry-agents.md).
 
@@ -44,7 +44,7 @@ flowchart LR
 `azure-auth.py request --resource mcp` gets an MCP-audience token and adds the required `Accept` header. The token stays in memory.
 
 ```bash
-# List tools (all 63 are listed; authorization applies per call).
+# List tools (all 69 are listed; authorization applies per call).
 python3 scripts/utilities/azure-auth.py request \
   --identity manufacturing --resource mcp --path /mcp --method POST \
   --data '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'

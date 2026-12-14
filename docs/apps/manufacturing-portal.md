@@ -22,7 +22,7 @@ The manufacturing portal (`app-manufacturing/`, page title "Adventure Works | Ma
 | Question | Answer |
 |---|---|
 | Who uses it | Production staff with the `manufacturing-engineer` role (employees in departments 7 Production and 8 Production Control). Admin employees and customers cannot sign in. |
-| What it demonstrates | DAB REST with OData-style queries against `Production` and `Purchasing` tables, Functions-hosted manufacturing, supply-chain, warehouse and bank simulations, a hosted Foundry agent with human-in-the-loop approvals, manufacturing instructions with SVG illustrations, and fully push-driven screens with Azure Web PubSub. |
+| What it demonstrates | DAB REST with OData-style queries against `Production` and `Purchasing` tables, Functions-hosted manufacturing, supply-chain and warehouse simulations, a hosted Foundry agent with human-in-the-loop approvals, manufacturing instructions with SVG illustrations, and fully push-driven screens with Azure Web PubSub. |
 | Hosting | Azure Container App `app-manufacturing` (0.25 vCPU / 0.5 GiB, 0–3 replicas, external ingress on port 80). The image is built remotely in Azure Container Registry and serves `dist/` with `serve -s`. |
 | Stack | React 18, TypeScript, Vite 5, React Router v6, React Query, shadcn/ui, Recharts, `@azure/web-pubsub-client` and the Application Insights web SDK. |
 | Demo identity | `peter0@adventure-works.com` (Peter Krebs, Production Control Manager, `manufacturing-engineer`). The login page fills it in with one click. Scripts use `--identity manufacturing`; see [authenticated scripts](../testing/AZURE_AUTHENTICATED_SCRIPTS.md). |
@@ -127,7 +127,6 @@ The `App.tsx` route table has **41 routes**: `/login`, `/oauth/callback`, 38 aut
 | `/plan/schedule` | Production schedule for planned and in-progress work. | DAB REST `WorkOrder`, `WorkOrderRouting` | `manufacturing-ops` |
 | `/plan/demand` | **Demand** (Intelligence menu): open customer demand from unfulfilled sales orders and historical 30/90/365-day demand from shipped orders, with Schedule and Reorder actions. | DAB REST `SalesOrderHeader`, `SalesOrderDetail`; Functions `plan/feasibility`, `supply/*`, `manufacturing/begin` | `orders`, `shopping-simulator`, `manufacturing-ops` |
 | `/plan/intelligence` | **Planning** (Intelligence menu): 90-day shortage forecast, material-blocked products, reorder recommendations, overstock and thin-margin lists, with a button to start a manufacturing run. | Functions `plan/catalog`, `plan/shortage-forecast`, `plan/reorder-recommendations`, `plan/overstock`, `plan/thin-margin`, `plan/feasibility`, `manufacturing/begin` | `manufacturing-ops`, `supply-chain` |
-| `/plan/finance` | **Finance** (Intelligence menu): bank balance and transactions from the bank simulator, with procurement and manufacturing spend. | Functions `bank/status`, `bank/transactions`, `financials/summary`, `financials/procurement`, `financials/manufacturing` | `finance` |
 
 ### 4 Execute
 
@@ -184,7 +183,7 @@ flowchart LR
     SPA["Manufacturing portal"] -->|"REST + OData-style $filter/$orderby/$first, X-MS-API-ROLE"| DAB["DAB /api (ODATA_BASE)"]
     SPA -->|"Bearer Functions token"| FN["Functions /api (MANUFACTURING_BASE)"]
     SPA -->|"WebSocket, 7 groups"| WPS["Azure Web PubSub"]
-    FN -->|"timers and queues"| SIM["Manufacturing, supply, warehouse and bank simulations"]
+    FN -->|"timers and queues"| SIM["Manufacturing, supply and warehouse simulations"]
     FN -->|"queue + hosted agent"| AGENT["Manufacturing agent (Foundry)"]
     DAB --> SQL[("Azure SQL")]
     SIM --> SQL
@@ -193,7 +192,7 @@ flowchart LR
 | Backend | Used for |
 |---|---|
 | **DAB REST** (`ODATA_BASE`, which is `API_URL` without `/graphql`) | Production and purchasing tables: `Product`, `ProductModel`, `BillOfMaterials`, `WorkOrder`, `WorkOrderRouting`, `Location`, `ProductInventory`, `PurchaseOrderHeader`/`Detail`, `Vendor`, `SalesOrderHeader`/`Detail`, cost and price history. The app does not use GraphQL. |
-| **Azure Functions** (`MANUFACTURING_BASE`) | Route families `manufacturing/*`, `plan/*`, `supply/*`, `warehouse/*`, `bank/*` and `financials/*`, plus Web PubSub negotiation. |
+| **Azure Functions** (`MANUFACTURING_BASE`) | Route families `manufacturing/*`, `plan/*`, `supply/*` and `warehouse/*`, plus Web PubSub negotiation. |
 | **api-mcp** (`API_MCP_URL`) | OAuth only. The app makes no MCP tool calls and has no chat; the manufacturing agent runs on the server and is controlled through Functions. |
 
 ## Live updates (Web PubSub)
@@ -206,9 +205,8 @@ flowchart LR
 | `manufacturing-agent` | Agent runs, proposals, queue status and agent mode |
 | `supply-chain` | Purchase orders, vendors and supply catalog; inventory and planning lists; cost; work-order status; finance; supply-chain speed setting |
 | `warehouse` | Warehouse status, operations, workforce and settings; inventory, cost, work-order status, purchase orders and vendor quality |
-| `orders` | Demand, inventory and planning lists, work-order status, finance |
+| `orders` | Demand, inventory and planning lists, work-order status |
 | `shopping-simulator` | Demand, inventory and planning lists, work-order status |
-| `finance` | Bank and financial summaries, cost, open sales orders |
 
 The groups overlap on purpose: an event that changes stock, for example, refreshes every inventory view whichever simulation produced it. The **Live** column in the page tables lists each page's main groups.
 
@@ -266,7 +264,7 @@ See [testing strategy](../testing/testing-strategy.md) and [authenticated script
 
 ## Limits and scope
 
-- Data is simulated: work orders, operations, purchase-order deliveries, warehouse moves and bank transactions are produced by Functions timers and queues. See [production simulation](../features/manufacturing/production-simulation.md) and [simulator controls](../features/simulators/simulator-controls.md).
+- Data is simulated: work orders, operations, purchase-order deliveries, warehouse moves and cash-ledger postings are produced by Functions timers and queues. See [production simulation](../features/manufacturing/production-simulation.md) and [simulator controls](../features/simulators/simulator-controls.md).
 - While the AI agent is active, manual create actions on planning, receive and vendor pages are disabled so that the agent and people do not issue conflicting work orders.
 - Fully autonomous agent mode and agent runs call Foundry models, so they have a cost. The auto-shutoff timer limits how long the agent runs.
 - The app has no `/health` page. Use the storefront `/health` page or Functions readiness ([HEALTH_DIAGNOSTICS](../features/monitoring/HEALTH_DIAGNOSTICS.md)).
@@ -283,7 +281,7 @@ See [testing strategy](../testing/testing-strategy.md) and [authenticated script
 | Manufacturing agent | [manufacturing-agent](../features/manufacturing/manufacturing-agent.md), [service](../services/manufacturing-agent.md) |
 | Vendors and purchase orders | [supply-chain](../features/supply-chain/supply-chain.md) |
 | Warehouse | [warehouse-operations](../features/warehouse/warehouse-operations.md) |
-| Bank simulator and finance | [bank-simulator](../features/finance/bank-simulator.md) |
+| Cash ledger (Finance moved to the admin portal) | [cash-ledger](../features/finance/cash-ledger.md) |
 | Simulation settings | [simulator-controls](../features/simulators/simulator-controls.md) |
 | Functions routes | [functions-routes](../reference/functions-routes.md) |
 

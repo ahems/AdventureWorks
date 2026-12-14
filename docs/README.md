@@ -2,7 +2,7 @@
 title: AdventureWorks documentation hub
 summary: Index of all AdventureWorks demo documentation — overview, architecture, apps, features by business domain, security, services, operations, testing and reference — with a one-line description of each page.
 audience: [developer, operator, demo-presenter, security-reviewer, ai-agent]
-components: [app, app-admin, app-manufacturing, api, api-functions, api-mcp, mcp-inspector, manufacturing-agent, seed-job, infra]
+components: [app, app-admin, app-manufacturing, api, api-functions, api-mcp, mcp-inspector, manufacturing-agent, finance-agent, seed-job, infra]
 related: [../README.md, ../QUICKSTART.md, glossary.md, ../llms.txt]
 ---
 
@@ -93,7 +93,8 @@ live in this folder.
 
 - [Shopping simulator](features/simulators/shopping-simulator.md) — AI-generated consumer and B2B orders with auto-stop.
 - [Simulator controls](features/simulators/simulator-controls.md) — start, stop, reset and tune the simulations.
-- [Bank simulator](features/finance/bank-simulator.md) — simulated accounts and transactions driven by orders and purchases.
+- [Cash ledger and finance drill-downs](features/finance/cash-ledger.md) — attributed SQL cash ledger, Finance page analytics and audited finance actions.
+- [AI Finance Manager](features/finance/ai-finance-manager.md) — hosted agent that explains falling cash and proposes fixes.
 - [Reporting](features/finance/reporting.md) — sales, profitability, inventory and customer reports.
 
 ## 6. Security and identity
@@ -110,8 +111,9 @@ live in this folder.
 
 - [Data API builder](services/dab-api.md) — DAB GraphQL, REST and MCP over Azure SQL with role permissions.
 - [Azure Functions](services/functions.md) — Flex Consumption app: triggers, scaling, configuration and structure.
-- [api-mcp](services/api-mcp.md) — OAuth authorization server and MCP server with 63 tools.
+- [api-mcp](services/api-mcp.md) — OAuth authorization server and MCP server with 69 tools.
 - [Hosted Manufacturing agent](services/manufacturing-agent.md) — Foundry hosted agent, identity and MCP tool access.
+- [Hosted AI Finance Manager](services/finance-agent.md) — cash root-cause agent, modes, finance MCP tools and response contract.
 - [Seed job](services/seed-job.md) — Container Apps job that loads data, images and demo extensions.
 
 ## 8. Operations
@@ -149,7 +151,7 @@ live in this folder.
 Component READMEs: [app](../app/README.md) · [app-admin](../app-admin/README.md) ·
 [app-manufacturing](../app-manufacturing/README.md) · [mcp-inspector](../mcp-inspector/README.md) ·
 [api](../api/README.md) · [api-functions](../api-functions/README.md) · [api-mcp](../api-mcp/README.md) ·
-[manufacturing-agent](../manufacturing-agent/mcp-tools/README.md) · [seed-job](../seed-job/README.md) ·
+[manufacturing-agent](../manufacturing-agent/mcp-tools/README.md) · [finance-agent](../finance-agent/README.md) · [seed-job](../seed-job/README.md) ·
 [infra](../infra/README.md) · [scripts](../scripts/README.md) · [tests](../tests/README.md) ·
 [workflows](../.github/workflows/README.md).
 

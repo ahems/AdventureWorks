@@ -343,7 +343,7 @@ public sealed class CheckoutService(ICheckoutStore store) : ICheckoutService
 
 /// <summary>
 /// The single catalogue price query: list price plus the best active offer of one SpecialOffer
-/// category. Products without a positive list price are not returned (not for sale).
+/// category. Products without a positive list price, or with a DiscontinuedDate, are not returned (not for sale).
 /// </summary>
 public static class CatalogPriceQuery
 {
@@ -375,6 +375,7 @@ public static class CatalogPriceQuery
                 ) offer
                 WHERE p.ProductID IN @ProductIds
                   AND p.ListPrice > 0
+                  AND p.DiscontinuedDate IS NULL
                 """, new { ProductIds = productIds, OfferCategory = offerCategory }, transaction)).AsList();
 }
 

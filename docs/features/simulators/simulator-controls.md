@@ -1,13 +1,13 @@
 ---
 title: Simulator controls
-summary: How to start, stop, slow down and reset the manufacturing, supply chain, bank, shopping and agent simulations, which MCP actions ask for confirmation, and how old inventory transactions are archived.
+summary: How to start, stop, slow down and reset the manufacturing, supply chain, shopping and agent simulations, which MCP actions ask for confirmation, and how old inventory transactions are archived.
 audience: [developer, demo-presenter, operator]
 components: [api-functions, api-mcp, app-admin, app-manufacturing]
 related:
   - docs/features/manufacturing/production-simulation.md
   - docs/features/simulators/shopping-simulator.md
   - docs/features/supply-chain/supply-chain.md
-  - docs/features/finance/bank-simulator.md
+  - docs/features/finance/cash-ledger.md
 ---
 
 # Simulator controls
@@ -23,7 +23,8 @@ AdventureWorks runs several cooperating simulations. This page collects the cont
 | [Manufacturing agent](../manufacturing/manufacturing-agent.md) | `PUT manufacturing/agent-config` with mode 1–3 | Mode 0, or the auto-shutoff time |
 | [Supply chain](../supply-chain/supply-chain.md) | Initialized by the maintenance timer on host start | `PUT supply/config` (speed multiplier 1–50) |
 | [Warehouse](../warehouse/warehouse-operations.md) | Always on | Idle when no work arrives |
-| [Bank](../finance/bank-simulator.md) | Seeded by the maintenance timer on host start | Reset only |
+| [Cash ledger](../finance/cash-ledger.md) | Opening balance seeded by the seed job; simulators post as they run | Never reset (append-only audit trail) |
+| [AI Finance Manager](../finance/ai-finance-manager.md) | `PUT finance/agent-config` with mode 1–4, then a cash-floor/runway breach or **Run financial review** | Mode 0, or the auto-shutoff time |
 
 ## Try it
 
@@ -36,7 +37,7 @@ python3 scripts/utilities/azure-auth.py request --identity admin \
   --resource functions --path /api/simulators/reset --method POST
 ```
 
-This is destructive for simulation data: it wipes bank transactions and returns seeded purchase orders to their initial state.
+This is destructive for simulation data: it returns seeded purchase orders to their initial state. The Finance cash ledger is an append-only audit trail and is not reset.
 
 ## How it works
 
@@ -44,12 +45,11 @@ This is destructive for simulation data: it wipes bank transactions and returns 
 flowchart LR
     R["POST /api/simulators/reset"] --> M["1. Clear manufacturing<br/>work-order queue"]
     M --> S["2. Reset supply chain<br/>revert seeded POs, re-seed vendor stock"]
-    S --> B["3. Reset bank<br/>wipe, re-seed USD balance"]
-    B --> SH["4. Stop shopping simulator<br/>clear queue and counters"]
+    S --> SH["3. Stop shopping simulator<br/>clear queue and counters"]
     SH --> RES["Per-step results"]
 ```
 
-The steps run in this order so bank transactions stay consistent with the simulators. If a step fails, the response is HTTP 500 with a per-step result list; other steps may still have succeeded. The USD balance is seeded from a historical profit query.
+If a step fails, the response is HTTP 500 with a per-step result list; other steps may still have succeeded.
 
 ### MCP confirmation
 
@@ -74,7 +74,7 @@ In the Admin portal, **Inventory Transactions** has a **Show Archive** toggle to
 
 ## Data & storage
 
-Reset touches the manufacturing queue, `awSupplyChain`, `Purchasing.PurchaseOrder*`, `awBankAccounts` / `awBankTransactions` and the `shoppingSimulator` table and queue. The archive touches `Production.TransactionHistory` and `Production.TransactionHistoryArchive`.
+Reset touches the manufacturing queue, `awSupplyChain`, `Purchasing.PurchaseOrder*` and the `shoppingSimulator` table and queue. The archive touches `Production.TransactionHistory` and `Production.TransactionHistoryArchive`.
 
 ## Events
 

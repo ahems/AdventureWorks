@@ -40,7 +40,7 @@ public sealed class McpToolDispatchTests : IClassFixture<McpDispatchFixture>
         .SelectMany(policy => new[] { 71, 72 }.Select(owner => new object[] { policy.Tool, owner }));
 
     public static IEnumerable<object[]> ServiceProfiles => ToolAuthorizationRegistry.All
-        .SelectMany(policy => new[] { "functions", "hosted" }
+        .SelectMany(policy => new[] { "functions", "hosted", "finance" }
             .Select(profile => new object[] { policy.Tool, profile }));
 
     private static readonly IReadOnlySet<string> FunctionsTools = new HashSet<string>
@@ -60,6 +60,25 @@ public sealed class McpToolDispatchTests : IClassFixture<McpDispatchFixture>
         "get_active_supply_orders", "get_supply_order_history", "get_order_details",
         "check_inventory_availability", "get_product_details", "begin_manufacturing_run", "place_supply_order",
     };
+
+    private static readonly IReadOnlySet<string> FinanceTools = new HashSet<string>
+    {
+        "get_finance_overview", "get_cash_flow", "get_cash_breakdown", "get_working_capital", "search_cash_ledger",
+        "get_product_margins", "get_promotion_performance", "get_ship_method_costs", "get_store_profitability",
+        "get_payroll_summary", "change_product_list_price", "discontinue_product", "adjust_promotion",
+        "set_store_credit_hold",
+    };
+
+    private static bool IsFinanceAction(string tool) => FinanceAutonomyGuard.IsAction(tool);
+
+    private Task<string> ServiceActionTokenAsync(string tool) => IsFinanceAction(tool)
+        ? _fixture.TokenAsync(OAuthTestFactory.ResourceIdentifier,
+            OAuthScopes.McpAccess + " " + OAuthScopes.FinanceWrite, finance: true)
+        : _fixture.TokenAsync(OAuthTestFactory.ResourceIdentifier,
+            OAuthScopes.McpAccess + " " + OAuthScopes.ManufacturingWrite, hosted: true);
+
+    private static string ExpectedAutonomyPath(string tool) => IsFinanceAction(tool)
+        ? "/api/finance/agent-config" : "/api/manufacturing/agent-config";
 
     [Theory]
     [MemberData(nameof(Denials))]
@@ -100,14 +119,16 @@ public sealed class McpToolDispatchTests : IClassFixture<McpDispatchFixture>
     public async Task Each_service_profile_enforces_its_tool_boundary(string name, string profile)
     {
         var hosted = profile == "hosted";
+        var finance = profile == "finance";
         var scopes = hosted
             ? "mcp.access products.read orders.read inventory.read manufacturing.read manufacturing.write"
+            : finance ? "mcp.access finance.read finance.write"
             : "mcp.access products.read inventory.read customers.read orders.read admin.write";
-        var token = await _fixture.TokenAsync(OAuthTestFactory.ResourceIdentifier, scopes, hosted: hosted);
+        var token = await _fixture.TokenAsync(OAuthTestFactory.ResourceIdentifier, scopes, hosted: hosted, finance: finance);
         using var response = await _fixture.CallAsync(name, token);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var result = await McpDispatchFixture.ReadResultAsync(response);
-        var allowed = (hosted ? HostedTools : FunctionsTools).Contains(name);
+        var allowed = (hosted ? HostedTools : finance ? FinanceTools : FunctionsTools).Contains(name);
         Assert.Equal(!allowed, result.RootElement.GetProperty("result").GetProperty("isError").GetBoolean());
         Assert.Equal(allowed ? 1 : 0, _fixture.Calls.Count);
     }
@@ -150,6 +171,28 @@ public sealed class McpToolDispatchTests : IClassFixture<McpDispatchFixture>
         finally
         {
             options.HostedManufacturingServicePrincipalId = original;
+        }
+    }
+
+    [Fact]
+    public async Task Existing_hosted_finance_token_stops_dispatching_when_the_instance_profile_rotates()
+    {
+        var token = await _fixture.TokenAsync(OAuthTestFactory.ResourceIdentifier, "mcp.access finance.read",
+            finance: true);
+        var options = _fixture.AuthorizationOptions;
+        var original = options.HostedFinanceServicePrincipalId;
+        Assert.Contains(OAuthTestFactory.HostedFinanceServicePrincipalId, options.TrustedServicePrincipalIds);
+        options.HostedFinanceServicePrincipalId = OAuthTestFactory.UnprofiledServicePrincipalId;
+        try
+        {
+            using var response = await _fixture.CallAsync("get_finance_overview", token);
+            using var result = await McpDispatchFixture.ReadResultAsync(response);
+            Assert.True(result.RootElement.GetProperty("result").GetProperty("isError").GetBoolean());
+            Assert.Empty(_fixture.Calls);
+        }
+        finally
+        {
+            options.HostedFinanceServicePrincipalId = original;
         }
     }
 
@@ -196,12 +239,31 @@ public sealed class McpToolDispatchTests : IClassFixture<McpDispatchFixture>
     [InlineData("place_supply_order", 2, false)]
     [InlineData("place_supply_order", 3, true)]
     [InlineData("place_supply_order", 4, false)]
+    [InlineData("change_product_list_price", 0, false)]
+    [InlineData("change_product_list_price", 1, false)]
+    [InlineData("change_product_list_price", 2, false)]
+    [InlineData("change_product_list_price", 3, true)]
+    [InlineData("change_product_list_price", 4, false)]
+    [InlineData("discontinue_product", 0, false)]
+    [InlineData("discontinue_product", 1, false)]
+    [InlineData("discontinue_product", 2, false)]
+    [InlineData("discontinue_product", 3, true)]
+    [InlineData("discontinue_product", 4, false)]
+    [InlineData("adjust_promotion", 0, false)]
+    [InlineData("adjust_promotion", 1, false)]
+    [InlineData("adjust_promotion", 2, false)]
+    [InlineData("adjust_promotion", 3, true)]
+    [InlineData("adjust_promotion", 4, false)]
+    [InlineData("set_store_credit_hold", 0, false)]
+    [InlineData("set_store_credit_hold", 1, false)]
+    [InlineData("set_store_credit_hold", 2, false)]
+    [InlineData("set_store_credit_hold", 3, true)]
+    [InlineData("set_store_credit_hold", 4, false)]
     public async Task Service_actions_require_the_persisted_autonomy_mode(
         string tool, int mode, bool allowed)
     {
         _fixture.SetAutonomy(mode);
-        var token = await _fixture.TokenAsync(OAuthTestFactory.ResourceIdentifier,
-            OAuthScopes.McpAccess + " " + OAuthScopes.ManufacturingWrite, hosted: true);
+        var token = await ServiceActionTokenAsync(tool);
         using var response = await _fixture.CallAsync(tool, token);
         using var result = await McpDispatchFixture.ReadResultAsync(response);
 
@@ -209,6 +271,7 @@ public sealed class McpToolDispatchTests : IClassFixture<McpDispatchFixture>
         Assert.Equal(!allowed, result.RootElement.GetProperty("result").GetProperty("isError").GetBoolean());
         Assert.Equal(allowed ? 1 : 0, _fixture.Calls.Count);
         Assert.Equal(allowed ? 2 : 1, _fixture.AutonomyRequests);
+        Assert.All(_fixture.AutonomyPaths, path => Assert.Equal(ExpectedAutonomyPath(tool), path));
         Assert.True(_fixture.AutonomyRequestAuthenticated);
     }
 
@@ -246,6 +309,40 @@ public sealed class McpToolDispatchTests : IClassFixture<McpDispatchFixture>
         Assert.True(_fixture.AutonomyRequestAuthenticated);
     }
 
+    [Theory]
+    [InlineData("expired")]
+    [InlineData("inconsistent")]
+    [InlineData("malformed")]
+    [InlineData("unavailable")]
+    public async Task Finance_service_actions_fail_closed_when_autonomy_cannot_be_confirmed(string condition)
+    {
+        switch (condition)
+        {
+            case "expired":
+                _fixture.SetAutonomy(3, DateTimeOffset.UtcNow.AddMinutes(-1));
+                break;
+            case "malformed":
+                _fixture.AutonomyBody = """{"mode":"3","private":"do-not-return"}""";
+                break;
+            case "inconsistent":
+                _fixture.AutonomyBody = """{"mode":3,"modeLabel":"ReadOnly","isAgentActive":true,"autoShutoffAt":null}""";
+                break;
+            case "unavailable":
+                _fixture.AutonomyStatus = HttpStatusCode.ServiceUnavailable;
+                _fixture.AutonomyBody = "do-not-return";
+                break;
+        }
+        var token = await ServiceActionTokenAsync("change_product_list_price");
+        using var response = await _fixture.CallAsync("change_product_list_price", token);
+        using var result = await McpDispatchFixture.ReadResultAsync(response);
+
+        Assert.True(result.RootElement.GetProperty("result").GetProperty("isError").GetBoolean());
+        Assert.DoesNotContain("do-not-return", result.RootElement.GetRawText());
+        Assert.Empty(_fixture.Calls);
+        Assert.Equal("/api/finance/agent-config", Assert.Single(_fixture.AutonomyPaths));
+        Assert.True(_fixture.AutonomyRequestAuthenticated);
+    }
+
     [Fact]
     public async Task Future_autonomy_shutoff_permits_a_service_action()
     {
@@ -265,12 +362,19 @@ public sealed class McpToolDispatchTests : IClassFixture<McpDispatchFixture>
     [InlineData("begin_manufacturing_run", true)]
     [InlineData("place_supply_order", false)]
     [InlineData("place_supply_order", true)]
+    [InlineData("change_product_list_price", false)]
+    [InlineData("change_product_list_price", true)]
+    [InlineData("discontinue_product", false)]
+    [InlineData("discontinue_product", true)]
+    [InlineData("adjust_promotion", false)]
+    [InlineData("adjust_promotion", true)]
+    [InlineData("set_store_credit_hold", false)]
+    [InlineData("set_store_credit_hold", true)]
     public async Task Service_action_rechecks_autonomy_before_tool_dispatch(string tool, bool task)
     {
         _fixture.SetAutonomy(3);
         _fixture.DisableAutonomyAfterFirstRequest = true;
-        var token = await _fixture.TokenAsync(OAuthTestFactory.ResourceIdentifier,
-            OAuthScopes.McpAccess + " " + OAuthScopes.ManufacturingWrite, hosted: true);
+        var token = await ServiceActionTokenAsync(tool);
 
         using var response = await _fixture.CallAsync(tool, token, task: task);
         using var result = await McpDispatchFixture.ReadResultAsync(response);
@@ -294,11 +398,14 @@ public sealed class McpToolDispatchTests : IClassFixture<McpDispatchFixture>
     [Theory]
     [InlineData("begin_manufacturing_run")]
     [InlineData("place_supply_order")]
+    [InlineData("change_product_list_price")]
+    [InlineData("discontinue_product")]
+    [InlineData("adjust_promotion")]
+    [InlineData("set_store_credit_hold")]
     public async Task Autonomous_service_action_task_reaches_dispatch_when_mode_remains_enabled(string tool)
     {
         _fixture.SetAutonomy(3);
-        var token = await _fixture.TokenAsync(OAuthTestFactory.ResourceIdentifier,
-            OAuthScopes.McpAccess + " " + OAuthScopes.ManufacturingWrite, hosted: true);
+        var token = await ServiceActionTokenAsync(tool);
 
         using var response = await _fixture.CallAsync(tool, token, task: true);
         using var result = await McpDispatchFixture.ReadResultAsync(response);
@@ -336,6 +443,20 @@ public sealed class McpToolDispatchTests : IClassFixture<McpDispatchFixture>
         var token = await _fixture.TokenAsync(OAuthTestFactory.ResourceIdentifier,
             OAuthScopes.McpAccess + " " + OAuthScopes.ManufacturingWrite, manufacturing: true);
         using var response = await _fixture.CallAsync("begin_manufacturing_run", token);
+        using var result = await McpDispatchFixture.ReadResultAsync(response);
+
+        Assert.False(result.RootElement.GetProperty("result").GetProperty("isError").GetBoolean());
+        Assert.Single(_fixture.Calls);
+        Assert.Equal(0, _fixture.AutonomyRequests);
+    }
+
+    [Fact]
+    public async Task Human_finance_actions_are_not_bound_to_agent_autonomy()
+    {
+        _fixture.SetAutonomy(0);
+        var token = await _fixture.TokenAsync(OAuthTestFactory.ResourceIdentifier,
+            string.Join(' ', OAuthScopes.All), admin: true);
+        using var response = await _fixture.CallAsync("change_product_list_price", token);
         using var result = await McpDispatchFixture.ReadResultAsync(response);
 
         Assert.False(result.RootElement.GetProperty("result").GetProperty("isError").GetBoolean());
@@ -498,11 +619,12 @@ public sealed class McpDispatchFixture : IDisposable
     private readonly WebApplicationFactory<Program> _server;
     private readonly HttpClient _client;
     private readonly HttpClient? _simulatorHttp;
-    private readonly Dictionary<(string Resource, string Scope, int? Consumer, bool Manufacturing, bool Admin, bool Hosted), string> _tokens = [];
+    private readonly Dictionary<(string Resource, string Scope, int? Consumer, bool Manufacturing, bool Admin, bool Hosted, bool Finance), string> _tokens = [];
 
     public List<(string Name, Dictionary<string, JsonElement> Arguments)> Calls { get; } = [];
     public int SimulatorRequests { get; private set; }
     public int AutonomyRequests { get; private set; }
+    public List<string> AutonomyPaths { get; } = [];
     public bool AutonomyRequestAuthenticated { get; private set; }
     public HttpStatusCode AutonomyStatus { get; set; }
     public string AutonomyBody { get; set; } = "";
@@ -516,6 +638,7 @@ public sealed class McpDispatchFixture : IDisposable
         Calls.Clear();
         SetAutonomy(3);
         AutonomyRequests = 0;
+        AutonomyPaths.Clear();
         AutonomyRequestAuthenticated = false;
         DisableAutonomyAfterFirstRequest = false;
         NextDispatch = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -582,6 +705,8 @@ public sealed class McpDispatchFixture : IDisposable
             authorizationOptions.PublicBaseUrl = "https://mcp.adventureworks.test";
             services.AddHttpClient<ManufacturingAutonomyGuard>()
                 .ConfigurePrimaryHttpMessageHandler(() => new AutonomyHandler(this));
+            services.AddHttpClient<FinanceAutonomyGuard>()
+                .ConfigurePrimaryHttpMessageHandler(() => new AutonomyHandler(this));
             if (simulatorFailure)
             {
                 services.RemoveAll<SimulatorService>();
@@ -613,11 +738,12 @@ public sealed class McpDispatchFixture : IDisposable
     }
 
     public async Task<string> TokenAsync(string resource, string scope, int? consumer = null,
-        bool manufacturing = false, bool admin = false, bool hosted = false)
+        bool manufacturing = false, bool admin = false, bool hosted = false, bool finance = false)
     {
-        if ((consumer.HasValue ? 1 : 0) + (manufacturing ? 1 : 0) + (admin ? 1 : 0) + (hosted ? 1 : 0) > 1)
+        if ((consumer.HasValue ? 1 : 0) + (manufacturing ? 1 : 0) + (admin ? 1 : 0) + (hosted ? 1 : 0) +
+            (finance ? 1 : 0) > 1)
             throw new ArgumentException("Only one test user category may be selected.");
-        var key = (resource, scope, consumer, manufacturing, admin, hosted);
+        var key = (resource, scope, consumer, manufacturing, admin, hosted, finance);
         if (_tokens.TryGetValue(key, out var cached)) return cached;
         Dictionary<string, string> form;
         if (consumer.HasValue || manufacturing || admin)
@@ -667,7 +793,8 @@ public sealed class McpDispatchFixture : IDisposable
                 ["client_id"] = AuthorizationServerOptions.ServiceClientId,
                 ["resource"] = resource,
                 ["scope"] = scope,
-                ["assertion"] = hosted ? OAuthTestFactory.ValidHostedAssertion : OAuthTestFactory.ValidServiceAssertion,
+                ["assertion"] = hosted ? OAuthTestFactory.ValidHostedAssertion
+                    : finance ? OAuthTestFactory.ValidHostedFinanceAssertion : OAuthTestFactory.ValidServiceAssertion,
             };
         }
         using var response = await _client.PostAsync("/token", new FormUrlEncodedContent(form));
@@ -754,8 +881,11 @@ public sealed class McpDispatchFixture : IDisposable
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             Assert.Equal(HttpMethod.Get, request.Method);
-            Assert.Equal("/api/manufacturing/agent-config", request.RequestUri!.AbsolutePath);
+            var path = request.RequestUri!.AbsolutePath;
+            var finance = path == "/api/finance/agent-config";
+            Assert.True(finance || path == "/api/manufacturing/agent-config", path);
             fixture.AutonomyRequests++;
+            fixture.AutonomyPaths.Add(path);
             var status = fixture.AutonomyStatus;
             var body = fixture.AutonomyBody;
             if (fixture.AutonomyRequests == 1 && fixture.DisableAutonomyAfterFirstRequest)
@@ -768,9 +898,11 @@ public sealed class McpDispatchFixture : IDisposable
                     token.Subject == FunctionsServiceTokenHandler.Subject &&
                     token.Audiences.Contains(OAuthTestFactory.FunctionsResourceIdentifier) &&
                     token.TryGetClaim("scope", out var scope) &&
-                    scope.Value.Split(' ').Contains(OAuthScopes.ManufacturingRead) &&
+                    scope.Value.Split(' ').Contains(finance ? OAuthScopes.FinanceRead : OAuthScopes.ManufacturingRead) &&
                     token.TryGetClaim("obo_sub", out var onBehalfOf) &&
-                    onBehalfOf.Value == "service:" + OAuthTestFactory.HostedServicePrincipalId;
+                    onBehalfOf.Value == "service:" + (finance
+                        ? OAuthTestFactory.HostedFinanceServicePrincipalId
+                        : OAuthTestFactory.HostedServicePrincipalId);
             }
             return Task.FromResult(new HttpResponseMessage(status)
             {

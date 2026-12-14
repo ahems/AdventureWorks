@@ -307,6 +307,12 @@ public class SilentAuthAndServiceGrantTests : IClassFixture<OAuthTestFactory>
     [InlineData("hosted", "mcp.access manufacturing.read manufacturing.write", true)]
     [InlineData("hosted", "mcp.access admin.write", false)]
     [InlineData("hosted", "mcp.access mcp.admin", false)]
+    [InlineData("finance", "mcp.access finance.read finance.write", true)]
+    [InlineData("finance", "finance.read", true)]
+    [InlineData("finance", "mcp.access manufacturing.write", false)]
+    [InlineData("finance", "mcp.access admin.write", false)]
+    [InlineData("hosted", "mcp.access finance.read", false)]
+    [InlineData("functions", "mcp.access finance.write", false)]
     [InlineData("unprofiled", "mcp.access products.read", false)]
     public async Task Service_grant_enforces_the_validated_principals_scope_profile(
         string profile, string scopes, bool allowed)
@@ -315,6 +321,7 @@ public class SilentAuthAndServiceGrantTests : IClassFixture<OAuthTestFactory>
         {
             "functions" => OAuthTestFactory.ValidServiceAssertion,
             "hosted" => OAuthTestFactory.ValidHostedAssertion,
+            "finance" => OAuthTestFactory.ValidHostedFinanceAssertion,
             _ => OAuthTestFactory.ValidUnprofiledAssertion,
         };
         using var factory = new OAuthTestFactory();
@@ -346,8 +353,13 @@ public class SilentAuthAndServiceGrantTests : IClassFixture<OAuthTestFactory>
         }
     }
 
-    [Fact]
-    public async Task Service_grant_fails_closed_when_principal_profiles_overlap()
+    [Theory]
+    [InlineData("functions", "manufacturing", OAuthTestFactory.ValidServiceAssertion, "products.read")]
+    [InlineData("functions", "finance", OAuthTestFactory.ValidServiceAssertion, "products.read")]
+    [InlineData("manufacturing", "finance", OAuthTestFactory.ValidHostedAssertion, "manufacturing.read")]
+    [InlineData("finance", "manufacturing", OAuthTestFactory.ValidHostedFinanceAssertion, "finance.read")]
+    public async Task Service_grant_fails_closed_when_principal_profiles_overlap(
+        string source, string target, string assertion, string scope)
     {
         using var factory = new OAuthTestFactory();
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
@@ -356,17 +368,27 @@ public class SilentAuthAndServiceGrantTests : IClassFixture<OAuthTestFactory>
             HandleCookies = false,
         });
         var options = factory.Services.GetRequiredService<AuthorizationServerOptions>();
-        var original = options.HostedManufacturingServicePrincipalId;
-        options.HostedManufacturingServicePrincipalId = options.FunctionsServicePrincipalId;
+        var originals = (options.FunctionsServicePrincipalId, options.HostedManufacturingServicePrincipalId,
+            options.HostedFinanceServicePrincipalId);
+        var sourceId = source switch
+        {
+            "functions" => options.FunctionsServicePrincipalId,
+            "manufacturing" => options.HostedManufacturingServicePrincipalId,
+            _ => options.HostedFinanceServicePrincipalId,
+        };
+        if (target == "manufacturing")
+            options.HostedManufacturingServicePrincipalId = sourceId;
+        else
+            options.HostedFinanceServicePrincipalId = sourceId;
         try
         {
             var response = await PostAsync(client, new()
             {
                 ["grant_type"] = ManagedIdentityGrant.GrantType,
                 ["client_id"] = AuthorizationServerOptions.ServiceClientId,
-                ["assertion"] = OAuthTestFactory.ValidServiceAssertion,
+                ["assertion"] = assertion,
                 ["resource"] = OAuthTestFactory.ResourceIdentifier,
-                ["scope"] = "products.read",
+                ["scope"] = scope,
             });
             Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
             Assert.Equal("invalid_scope", response.RootElement.GetProperty("error").GetString());
@@ -374,7 +396,8 @@ public class SilentAuthAndServiceGrantTests : IClassFixture<OAuthTestFactory>
         }
         finally
         {
-            options.HostedManufacturingServicePrincipalId = original;
+            (options.FunctionsServicePrincipalId, options.HostedManufacturingServicePrincipalId,
+                options.HostedFinanceServicePrincipalId) = originals;
         }
     }
 

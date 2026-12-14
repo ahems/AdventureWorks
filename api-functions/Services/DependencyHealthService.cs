@@ -91,11 +91,11 @@ public class DependencyHealthService(
         "sales-order-status", "production-wo-queue", "supply-chain-orders-queue",
         "simulation-order-queue", "warehouse-ops-queue", "review-moderation-queue",
         "manufacturing-agent-queue", "auto-promotion-queue", "utility-status-queue",
-        "verified-reviews-queue"
+        "verified-reviews-queue", "finance-agent-queue"
     ];
     public static readonly string[] ApplicationTables = [
         "shoppingSimulator", "awOrderPipelineConfig", "awSupplyChain", "awManufacturing",
-        "awBankAccounts", "awBankTransactions", "awWarehouse", "awManufacturingAgentConfig",
+        "awFinanceAgentConfig", "awFinanceAgentRuns", "awFinanceProposals", "awWarehouse", "awManufacturingAgentConfig",
         "awManufacturingAgentRuns", "awManufacturingProposals", "verifiedReviewsJob",
         "reviewModerationJob", "awAutoPromotionConfig", "awOrderPlacements", "aiRateLimits", "awMonitoringCapture"
     ];
@@ -281,6 +281,8 @@ public class DependencyHealthService(
             "Chat agent and project configured; no inference or tool execution performed.");
         yield return ConfigurationProbe("manufacturing-agent", "Hosted manufacturing agent configuration",
             ["MANUFACTURING_AGENT_ENDPOINT"], "Endpoint configured only; does not invoke the autonomous agent.");
+        yield return ConfigurationProbe("finance-agent", "Hosted finance agent configuration",
+            ["FINANCE_AGENT_ENDPOINT"], "Endpoint configured only; does not invoke the autonomous agent.");
         yield return ConfigurationProbe("email", "Email configuration",
             ["COMMUNICATION_SERVICE_ENDPOINT", "EMAIL_SENDER_DOMAIN"],
             "Sender configured only; delivery and receipt generation are not exercised.");

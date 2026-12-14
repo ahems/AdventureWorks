@@ -26,13 +26,13 @@ and what CI covers, see **[CI/CD workflows](../../docs/operations/ci-cd.md)**.
   when every deterministic gate passes and the remaining live coverage is explicitly
   blocked. JSON, JUnit and TRX evidence is uploaded. It does not authorize live mutations.
 - `build-check` runs `docker build` for `api`, `seed-job`, `api-mcp`,
-  `app-admin`, `app-manufacturing`, `mcp-inspector`, `manufacturing-agent` and
-  `.devcontainer`, and `dotnet publish` for `api-functions`.
+  `app-admin`, `app-manufacturing`, `mcp-inspector`, `manufacturing-agent`,
+  `finance-agent` and `.devcontainer`, and `dotnet publish` for `api-functions`.
 - `offline-tests` runs `npm run typecheck` for the three frontends, the
   `app-admin` and `app-manufacturing` Vitest suites, the storefront and
   `mcp-inspector` `node --test` suites, the offline frontend harnesses in
   `tests/scripts`, `pytest tests/scripts`, the seed-job Python tests and a
-  `manufacturing-agent` `dotnet build`. Every step runs; the last step reports all
+  `manufacturing-agent` and `finance-agent` `dotnet build`. Every step runs; the last step reports all
   failures.
 - `swa-build` runs `swa build` for the storefront.
 
@@ -390,7 +390,7 @@ lookup or an identity mismatch stops deployment.
 The runner uses the repository's existing lifecycle hooks and service deploy
 definitions. Before `azd up`, it installs the `azure.ai.agents` azd extension
 (pinned to 1.2.0, with its dependencies) required by the hosted
-`manufacturing-agent` service; a local `azd up` offers to install it instead.
+`manufacturing-agent` and `finance-agent` services; a local `azd up` offers to install it instead.
 The runner uses Node.js 24 for the storefront build and checks that the Azure
 CLI's built-in `containerapp` commands are available. Deployments with the same
 resolved environment name are serialized; a running deployment is not

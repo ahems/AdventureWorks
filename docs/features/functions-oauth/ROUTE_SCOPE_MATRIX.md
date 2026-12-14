@@ -42,23 +42,25 @@ implements this matrix, and `FUNCTIONS_OAUTH_MODE=enforced` is provisioned.
 | **P** | Anonymous | 20 |
 | **A** | Authenticated (handler-scoped) | 1 |
 | **C** | Consumer (ownership) | 20 |
-| **I** | Internal-only (40 of them also MCP-proxied) | 171 |
-| | **Total** | **212** |
+| **I** | Internal-only (46 of them also MCP-proxied) | 190 |
+| | **Total** | **231** |
 
 ### Function policies per required scope (all protected tiers)
 
 | Required scope | Route count | In existing catalog? |
 | -------------- | ----------- | -------------------- |
-| `admin.write` | 42 | yes |
-| `manufacturing.read` | 43 | yes |
-| `sales.read` | 23 | yes |
-| `manufacturing.write` | 27 | yes |
+| `admin.write` | 40 | yes |
+| `manufacturing.read` | 38 | yes |
+| `manufacturing.write` | 28 | yes |
 | `admin.read` | 19 | yes |
+| `sales.read` | 19 | yes |
+| `finance.read` | 15 | **new — finance-admin, executive-admin** |
+| `finance.write` | 14 | **new — finance-admin, executive-admin** |
 | `orders.write` | 9 | yes |
 | `customers.write` | 9 | yes |
 | `orders.read` | 7 | yes |
 | `customers.read` | 5 | yes |
-| `realtime.connect` | 1 | **new — added by this work** |
+| `realtime.connect` | 1 | yes |
 | `monitoring.read` | 5 | yes; initially executive-admin only |
 | `monitoring.write` | 2 | yes; initially executive-admin only |
 
@@ -69,21 +71,21 @@ invalidation signals only.
 
 ## MCP-proxied routes — api-mcp service token
 
-`api-mcp` proxies 40 of these endpoints over HTTP to back its manufacturing, supply-chain,
-bank and simulator MCP tools (`ManufacturingService`, `SupplyChainService`, `BankService`,
-`SimulatorService`). These routes were previously left anonymous (the former "Tier M" descope).
+`api-mcp` proxies 46 of these endpoints over HTTP to back its manufacturing, supply-chain,
+finance and simulator MCP tools (`ManufacturingService`, `SupplyChainService`, `FinanceService`,
+`SimulatorService`); `FinanceAutonomyGuard` also reads `GET /api/finance/agent-config`. These routes were previously left anonymous (the former "Tier M" descope).
 They are now ordinary **Internal-only** routes:
 
 - Each outbound call from api-mcp carries a short-lived (5 min) **service token** minted
   in-process by [`FunctionsServiceTokenHandler`](../../../api-mcp/AdventureWorks/Auth/FunctionsServiceTokenHandler.cs),
   signed with the authorization server's own key: `iss` = the shared issuer,
   `aud` = `{issuer}/functions`, `category=service`, `sub=service:api-mcp`. It carries only the
-  scopes the proxied routes need (`manufacturing.*`, `inventory.read`, `sales.read`, `admin.*`)
+  scopes the proxied routes need (`manufacturing.*`, `inventory.read`, `sales.read`, `admin.*`, `finance.*`)
   and an audit-only `obo_sub` with the MCP caller's subject.
 - The MCP tool itself still enforces the **end user's** scope first (e.g. `begin_manufacturing`
   requires `manufacturing.write`), so the service token never widens what a user can do.
 - Browsers can reach the same routes only with their own per-user Functions token, so e.g.
-  the manufacturing portal (manufacturing-engineer) can drive manufacturing but not the bank.
+  the manufacturing portal (manufacturing-engineer) can drive manufacturing but not finance (`finance.*` is held only by finance-admin and executive-admin).
 
 SQL-only active-operation and purchase-order read Functions have been removed.
 The Manufacturing site reads these through OAuth-authenticated DAB REST calls;
@@ -145,7 +147,8 @@ order/customer identifiers, status, count, or entity metadata.
 | `orders` | `orders.read`, `manufacturing.read` | Consumer or internal; payload is generic invalidation only |
 | `shopping-simulator` | `admin.read`, `manufacturing.read` | Internal |
 | `reviews` | `admin.read` | Internal |
-| `finance` | `sales.read`, `manufacturing.read` | Internal; payload is generic invalidation only |
+| `finance` | `finance.read` | Internal; payload is generic invalidation only |
+| `finance-agent` | `finance.read` | Internal |
 | `promotions` | `admin.read` | Internal |
 | `utilities` | `admin.read` | Internal |
 
@@ -509,19 +512,43 @@ client-supplied; this ownership guard is not a pricing or inventory guarantee.
 | `GET /api/supply/vendors` | I | `manufacturing.read` | Internal-only (MCP-proxied) | — |
 | `GET /api/supply/vendors/{vendorId}` | I | `manufacturing.read` | Internal-only (MCP-proxied) | — |
 
-### Bank & financials (12)
+### Finance ledger, analytics & actions (16)
+
+Only `finance-admin` and `executive-admin` carry `finance.read` / `finance.write`; `it-admin` and the other admin roles get 403.
 
 | Method / route | Tier | Required scope | Access mode | Ownership key |
 | -------------- | ---- | -------------- | ----------- | ------------- |
-| `GET /api/bank/accounts` | I | `sales.read` | Internal-only | — |
-| `GET /api/bank/accounts/{currencyCode}` | I | `sales.read` | Internal-only (MCP-proxied) | — |
-| `GET /api/bank/currencies` | I | `sales.read` | Internal-only (MCP-proxied) | — |
-| `POST /api/bank/initialize` | I | `manufacturing.write` | Internal-only (manufacturing Finance page) | — |
-| `POST /api/bank/deposit` | I | `admin.write` | Internal-only (MCP-proxied) | — |
-| `GET /api/bank/status` | I | `manufacturing.read` | Internal-only (MCP-proxied; manufacturing Finance page) | — |
-| `GET /api/bank/transactions` | I | `manufacturing.read` | Internal-only (MCP-proxied; manufacturing Finance page) | — |
-| `GET /api/bank/transactions/{currencyCode}` | I | `sales.read` | Internal-only (MCP-proxied) | — |
-| `POST /api/bank/withdraw` | I | `admin.write` | Internal-only (MCP-proxied) | — |
-| `GET /api/financials/manufacturing` | I | `manufacturing.read` | Internal-only (MCP-proxied) | — |
-| `GET /api/financials/procurement` | I | `manufacturing.read` | Internal-only (MCP-proxied) | — |
-| `GET /api/financials/summary` | I | `manufacturing.read` | Internal-only (MCP-proxied; manufacturing Finance page) | — |
+| `GET /api/finance/overview` | I | `finance.read` | Internal-only (MCP-proxied) | — |
+| `GET /api/finance/cashflow` | I | `finance.read` | Internal-only (MCP-proxied) | — |
+| `GET /api/finance/breakdown/{dimension}` | I | `finance.read` | Internal-only (MCP-proxied) | — |
+| `GET /api/finance/working-capital` | I | `finance.read` | Internal-only (MCP-proxied) | — |
+| `GET /api/finance/ledger` | I | `finance.read` | Internal-only (MCP-proxied) | — |
+| `GET /api/finance/ledger/{entryId}` | I | `finance.read` | Internal-only | — |
+| `POST /api/finance/adjustments` | I | `finance.write` | Internal-only (MCP-proxied) | — |
+| `GET /api/finance/analytics/product-margins` | I | `finance.read` | Internal-only (MCP-proxied) | — |
+| `GET /api/finance/analytics/promotions` | I | `finance.read` | Internal-only (MCP-proxied) | — |
+| `GET /api/finance/analytics/ship-methods` | I | `finance.read` | Internal-only (MCP-proxied) | — |
+| `GET /api/finance/analytics/stores` | I | `finance.read` | Internal-only (MCP-proxied) | — |
+| `GET /api/finance/analytics/payroll` | I | `finance.read` | Internal-only (MCP-proxied) | — |
+| `POST /api/finance/actions/list-price` | I | `finance.write` | Internal-only (MCP-proxied) | — |
+| `POST /api/finance/actions/discontinue-product` | I | `finance.write` | Internal-only (MCP-proxied) | — |
+| `POST /api/finance/actions/promotion` | I | `finance.write` | Internal-only (MCP-proxied) | — |
+| `POST /api/finance/actions/store-credit-hold` | I | `finance.write` | Internal-only (MCP-proxied) | — |
+
+### Finance agent & proposals (13)
+
+| Method / route | Tier | Required scope | Access mode | Ownership key |
+| -------------- | ---- | -------------- | ----------- | ------------- |
+| `GET /api/finance/agent-config` | I | `finance.read` | Internal-only (MCP-proxied) | — |
+| `PUT /api/finance/agent-config` | I | `finance.write` | Internal-only | — |
+| `GET /api/finance/agent-runs` | I | `finance.read` | Internal-only | — |
+| `POST /api/finance/agent-runs` | I | `finance.write` | Internal-only | — |
+| `POST /api/finance/agent-runs/{id}/step` | I | `finance.write` | Internal-only | — |
+| `GET /api/finance/agent-queue-status` | I | `finance.read` | Internal-only | — |
+| `DELETE /api/finance/agent-queue` | I | `finance.write` | Internal-only | — |
+| `DELETE /api/finance/agent-queue/poison` | I | `finance.write` | Internal-only | — |
+| `GET /api/finance/proposals` | I | `finance.read` | Internal-only | — |
+| `POST /api/finance/proposals/{id}/approve` | I | `finance.write` | Internal-only | — |
+| `POST /api/finance/proposals/{id}/reject` | I | `finance.write` | Internal-only | — |
+| `POST /api/finance/proposals/approve-all` | I | `finance.write` | Internal-only | — |
+| `POST /api/finance/proposals/reject-all` | I | `finance.write` | Internal-only | — |

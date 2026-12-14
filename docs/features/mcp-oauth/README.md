@@ -1,6 +1,6 @@
 ---
 title: MCP OAuth authorization server and protected MCP tools
-summary: How api-mcp acts as a self-contained OpenIddict OAuth 2.0 authorization server for AdventureWorks database users and protects its 63 MCP tools with audience-bound JWTs, business-domain scopes, ownership and service-principal policies.
+summary: How api-mcp acts as a self-contained OpenIddict OAuth 2.0 authorization server for AdventureWorks database users and protects its 69 MCP tools with audience-bound JWTs, business-domain scopes, ownership and service-principal policies.
 audience: [developer, security-reviewer, demo-presenter, ai-agent]
 components: [api-mcp, api-functions, app, app-admin, app-manufacturing, mcp-inspector, manufacturing-agent, infra]
 related: [../authentication/END_TO_END_AUTHENTICATION.md, ../../architecture/identity-and-auth.md, TOOL_SCOPE_MATRIX.md, ../functions-oauth/README.md, ../../testing/AZURE_AUTHENTICATED_SCRIPTS.md]
@@ -104,7 +104,7 @@ flowchart LR
     disc["Discovery + JWKS\n/.well-known/*"]
     val["JWT validation + scope/ownership policies"]
     mcp["/mcp (protected MCP resource)"]
-    tools["63 MCP tools"]
+    tools["69 MCP tools"]
   end
 
   func["api-functions\n(agent host / MCP client)"]
@@ -332,7 +332,7 @@ only.
 
 ## Tool-to-scope matrix
 
-Every one of the **63** MCP tools is classified. The complete matrix — tool wire name,
+Every one of the **69** MCP tools is classified. The complete matrix — tool wire name,
 required scope, access mode, and ownership argument — is in
 **[TOOL_SCOPE_MATRIX.md](TOOL_SCOPE_MATRIX.md)**, generated from the single source of
 truth [`ToolAuthorizationPolicy.cs`](../../../api-mcp/AdventureWorks/Auth/ToolAuthorizationPolicy.cs).
@@ -581,13 +581,18 @@ restricted to the e-shop client and consumer accounts.
   the assertion against `MCP_ENTRA_TENANT_ID` and only accepts principal IDs listed in
   `MCP_TRUSTED_SERVICE_PRINCIPAL_IDS`. Bicep (`infra/modules/aca-api-mcp.bicep`) sets
   `MCP_ENTRA_TENANT_ID` and seeds the trusted list with the Functions identity; the
-  `postdeploy` hook then rewrites the list to add the hosted manufacturing agent's
-  principal, which it also stores as `MCP_HOSTED_MANUFACTURING_PRINCIPAL_ID`.
+  `postdeploy` hook then rewrites the list to add the hosted manufacturing and finance
+  agents' principals, which it also stores as `MCP_HOSTED_MANUFACTURING_PRINCIPAL_ID`
+  and `MCP_HOSTED_FINANCE_PRINCIPAL_ID`. Overlapping profile IDs fail closed.
 - **Service-principal tool limits.** `ServicePrincipalPolicy` restricts each trusted
   workload further: the Functions identity may call 12 tools across 6 scopes, and the
-  hosted manufacturing agent 20 tools. `ManufacturingAutonomyGuard` allows the agent's
+  hosted manufacturing agent 20 tools and the hosted finance agent 14 finance tools
+  (never `record_cash_adjustment`). `ManufacturingAutonomyGuard` allows the agent's
   `begin_manufacturing_run` and `place_supply_order` only while the manufacturing agent
   configuration is in FullyAutonomous mode (3) with an unexpired `autoShutoffAt`.
+  `FinanceAutonomyGuard` applies the same rule to the finance agent's
+  `change_product_list_price`, `discontinue_product`, `adjust_promotion` and
+  `set_store_credit_hold`, using `GET api/finance/agent-config`.
 - Authorization codes are strictly single-use.
 - **Manufacturing app.** `app-manufacturing` uses the same silent flow with the
   `adventureworks-manufacturing` client (`app-manufacturing/src/services/dabAuth.ts`).
