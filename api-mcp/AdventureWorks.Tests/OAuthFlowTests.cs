@@ -40,6 +40,16 @@ public class OAuthFlowTests : IClassFixture<OAuthTestFactory>
             CustomerId = 29485,
             BusinessEntityId = 2001,
         });
+        _factory.Directory.Add("engineer@demo.test", "pw-engineer", new ResolvedUser
+        {
+            Subject = "22222222-2222-2222-2222-222222222222",
+            Category = UserCategories.Employee,
+            Roles = new[] { ApplicationRoles.ManufacturingEngineer },
+            Scopes = new[] { OAuthScopes.McpAccess, OAuthScopes.ProductsRead },
+            DisplayName = "Demo Engineer",
+            BusinessEntityId = 2002,
+            JobTitle = "Production Control Manager",
+        });
     }
 
     private HttpClient CreateClient() => _factory.CreateClient(new WebApplicationFactoryClientOptions
@@ -77,6 +87,23 @@ public class OAuthFlowTests : IClassFixture<OAuthTestFactory>
         var iat = payload.GetProperty("iat").GetInt64();
         var exp = payload.GetProperty("exp").GetInt64();
         Assert.InRange(exp - iat, 570, 630); // ~10 minutes
+    }
+
+    [Fact]
+    public async Task Employee_tokens_carry_the_job_title_and_consumer_tokens_do_not()
+    {
+        var engineer = CreateClient();
+        var verifier = CreateVerifier();
+        await LoginAsync(engineer, "engineer@demo.test", "pw-engineer");
+        var code = await AuthorizeAsync(engineer, Challenge(verifier), "mcp.access products.read", state: "job-title");
+        var payload = DecodeJwtPayload(await ExchangeAsync(engineer, code!, verifier));
+        Assert.Equal("Production Control Manager", payload.GetProperty("job_title").GetString());
+
+        var consumer = CreateClient();
+        verifier = CreateVerifier();
+        await LoginAsync(consumer, "consumer@demo.test", "pw-consumer");
+        code = await AuthorizeAsync(consumer, Challenge(verifier), "mcp.access products.read", state: "no-job-title");
+        Assert.False(DecodeJwtPayload(await ExchangeAsync(consumer, code!, verifier)).TryGetProperty("job_title", out _));
     }
 
     [Fact]

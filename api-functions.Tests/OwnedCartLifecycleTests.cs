@@ -162,6 +162,32 @@ public sealed class OwnedCartLifecycleTests
         Assert.Equal(0, connection.CartReads);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Cleanup_only_runs_when_guest_cart_schema_exists(bool schemaExists)
+    {
+        var connection = new Connection(ExpiresAt) { GuestCartSchemaExists = schemaExists };
+        var service = new Service(connection, new Clock(ExpiresAt));
+
+        Assert.Equal(schemaExists, await service.TryCleanupAsync(default));
+        if (schemaExists)
+            Assert.Single(connection.Mutations);
+        else
+            Assert.Empty(connection.Mutations);
+    }
+
+    [Fact]
+    public async Task Cleanup_does_not_hide_mutation_timeout()
+    {
+        var connection = new Connection(ExpiresAt) { MutationTimeout = new TimeoutException() };
+        var service = new Service(connection, new Clock(ExpiresAt));
+
+        await Assert.ThrowsAsync<TimeoutException>(() => service.TryCleanupAsync(default));
+
+        Assert.False(connection.Transaction.Committed);
+    }
+
     private static Task Invoke(OwnedCartService service, string operation) => operation switch
     {
         "READ" => service.ReadAsync(new(null, Hash, CartId), default),
@@ -193,6 +219,8 @@ public sealed class OwnedCartLifecycleTests
         public DateTimeOffset ExpiresAt { get; } = expiresAt;
         public DateTimeOffset? RetiredAt { get; init; }
         public int? MergedOwner { get; init; }
+        public bool GuestCartSchemaExists { get; init; } = true;
+        public TimeoutException? MutationTimeout { get; init; }
         public Action? OnLock { get; set; }
         public int LockCount { get; private set; }
         public int CartReads { get; private set; }
@@ -243,9 +271,18 @@ public sealed class OwnedCartLifecycleTests
             }
             else
             {
+                if (MutationTimeout is not null)
+                    throw MutationTimeout;
                 Mutations.Add(new(sql, parameters));
             }
             return 1;
+        }
+
+        public object ExecuteScalar(string sql)
+        {
+            if (sql.Contains("OBJECT_ID", StringComparison.Ordinal))
+                return GuestCartSchemaExists ? 1 : DBNull.Value;
+            return 0L;
         }
     }
 
@@ -281,7 +318,7 @@ public sealed class OwnedCartLifecycleTests
         public override void Prepare() { }
         public override int ExecuteNonQuery() => connection.Execute(CommandText,
             Parameters.Cast<DbParameter>().ToDictionary(parameter => parameter.ParameterName, parameter => parameter.Value));
-        public override object ExecuteScalar() => 0L;
+        public override object ExecuteScalar() => connection.ExecuteScalar(CommandText);
         protected override DbDataReader ExecuteDbDataReader(CommandBehavior behavior) => connection.Read(CommandText);
     }
 }

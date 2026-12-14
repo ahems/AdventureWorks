@@ -270,6 +270,11 @@ const AdminHeader: React.FC = () => {
                           <p className="font-doodle font-bold text-doodle-text">
                             {user.firstName} {user.lastName}
                           </p>
+                          {user.jobTitle && (
+                            <p className="font-doodle text-xs text-doodle-text/80" data-testid="user-job-title">
+                              {user.jobTitle}
+                            </p>
+                          )}
                           <p className="font-doodle text-xs text-doodle-text/60 truncate">
                             {user.email}
                           </p>

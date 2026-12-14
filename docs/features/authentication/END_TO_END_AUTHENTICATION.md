@@ -783,10 +783,11 @@ Coverage:
 - Browser: add while signed out, persist, reload, checkout redirects to sign-in,
   merge on sign-in and retirement (the retired capability returns 401).
 - `guest-cart:cleanup:timer-execution`: reads aggregate Application Insights
-  requests for the `CleanupExpiredGuestCarts` timer over 24 hours. Only
-  invocations after the latest successful seed execution count, because the seed
-  creates `Sales.GuestCartSession` asynchronously. No samples is `BLOCKED`;
-  failed invocations fail.
+  requests and cleanup logs for the `CleanupExpiredGuestCarts` timer over 24
+  hours. The timer logs a skip if `Sales.GuestCartSession` is unavailable during
+  asynchronous seeding. After the latest successful seed, a failed invocation
+  or logged skip fails the check. Without evidence of a completed cleanup
+  batch, the check is `BLOCKED` even if an invocation succeeded.
 
 ### Internal session-transition matrix
 
@@ -906,6 +907,9 @@ actions and unclassified roles fail the contract. It asserts:
   (`AuthorizationEndpoints.cs`), so such inherited grants fail closed for staff.
   Live REST reads by manufacturing-engineer on inherited owner-policy entities
   return 403 "User does not possess all the claims required".
+  Employee tokens instead carry a display-only `job_title` claim
+  (`HumanResources.Employee.JobTitle`) that the internal apps show in the header; it
+  grants nothing.
 
 **Live probes.** The live matrix sends zero-effect write probes. Each is rejected
 by DAB request validation *after* authorization, so no SQL statement runs:

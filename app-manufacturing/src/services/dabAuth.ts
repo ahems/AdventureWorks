@@ -116,6 +116,8 @@ const REQUESTED_SCOPES = [
 interface DabTokenClaims {
   sub?: string;
   name?: string;
+  /** Display-only employee job title from HumanResources.Employee. */
+  job_title?: string;
   exp?: number;
   category?: string;
   role?: string;

@@ -32,6 +32,12 @@ public static class AwClaims
     /// Functions-audience consumer tokens and resolved server-side from the subject.
     /// </summary>
     public const string BusinessEntityId = "business_entity_id";
+
+    /// <summary>
+    /// Display-only employee job title (HumanResources.Employee.JobTitle) shown by the internal
+    /// portals. Present only in employee tokens; never used for authorization.
+    /// </summary>
+    public const string JobTitle = "job_title";
 }
 
 /// <summary>Helpers to read the AdventureWorks identity from a validated token principal.</summary>

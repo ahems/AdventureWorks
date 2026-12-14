@@ -12,6 +12,17 @@ namespace ApiFunctions.Tests;
 public class ActivityHistoryTests
 {
     [Fact]
+    public void Expired_promotion_ids_are_distinct_across_culture_rows()
+    {
+        // Sales.SpecialOffer is keyed by (SpecialOfferID, CultureID); without DISTINCT the history
+        // reported each expired offer once per culture (e.g. "Expired 92" for 4 offers).
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "AdventureWorks.sln"))) dir = dir.Parent;
+        var source = File.ReadAllText(Path.Combine(dir!.FullName, "api-functions", "Services", "SpecialOfferService.cs"));
+        Assert.Contains("SELECT DISTINCT SpecialOfferID FROM @ExpiredIds", source);
+    }
+
+    [Fact]
     public async Task Range_summary_totals_priced_usage_and_counts_unpriced_activities()
     {
         TableEntity Row(string? model, int? input, int? output, int? cached = null)

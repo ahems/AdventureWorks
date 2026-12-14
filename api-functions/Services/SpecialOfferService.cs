@@ -120,7 +120,8 @@ WHERE so.StartDate <= GETDATE()
             WHERE pi.ProductID = sop.ProductID AND pi.Quantity > 0
         )
   );
-SELECT SpecialOfferID FROM @ExpiredIds;");
+-- SpecialOffer has one row per CultureID, so OUTPUT repeats each expired offer.
+SELECT DISTINCT SpecialOfferID FROM @ExpiredIds ORDER BY SpecialOfferID;");
         return expiredIds.ToList();
     }
 }

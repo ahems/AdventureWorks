@@ -559,9 +559,10 @@ public class ManufacturingAgentQueueTrigger
                     ? errorCode.GetString() : "unspecified";
             // The hosting adapter reports every agent exception as server_error; the hosted agent
             // marks model throttling with a fixed, content-free message (ModelCapacity.cs).
-            var rateLimitMessage = error.ValueKind == JsonValueKind.Object &&
+            var messageText = error.ValueKind == JsonValueKind.Object &&
                 error.TryGetProperty("message", out var message) && message.ValueKind == JsonValueKind.String
-                    ? RateLimitMessage.Match(message.GetString()!) : System.Text.RegularExpressions.Match.Empty;
+                    ? message.GetString()! : string.Empty;
+            var rateLimitMessage = RateLimitMessage.Match(messageText);
             if (code == "rate_limit_exceeded" || (code == "server_error" && rateLimitMessage.Success))
                 throw new ManufacturingAgentRateLimitedException(
                     rateLimitMessage.Groups[1].Success ? int.Parse(rateLimitMessage.Groups[1].Value,
@@ -569,6 +570,8 @@ public class ManufacturingAgentQueueTrigger
             if (code is not ("server_error" or "unauthorized" or "invalid_scope" or "tool_failure" or
                 "rate_limit_exceeded" or "invalid_request_error" or "authentication_error" or "permission_denied"))
                 code = "unrecognized";
+            if (code == "server_error")
+                throw new InvalidOperationException(DescribeServerError(messageText));
             throw new InvalidOperationException($"Hosted agent reported an error ({code}).");
         }
         if (value.TryGetProperty("incomplete_details", out var details) && details.ValueKind != JsonValueKind.Null)
@@ -577,6 +580,21 @@ public class ManufacturingAgentQueueTrigger
             type.ValueKind == JsonValueKind.String &&
             type.GetString() is "error" or "mcp_error" or "refusal")
             throw new InvalidOperationException("Hosted agent output reports an error or refusal.");
+    }
+
+    /// <summary>
+    /// Explains a hosted-agent server_error without echoing upstream text: the agent sends a
+    /// sanitized model error code, the adapter's own fallback text means the model stream ended
+    /// with an unspecified error, and anything else is an unhandled exception inside the agent.
+    /// </summary>
+    internal static string DescribeServerError(string message)
+    {
+        var modelError = ModelErrorMessage.Match(message);
+        if (modelError.Success)
+            return $"Hosted agent reported an error (server_error): the model returned error code '{modelError.Groups[1].Value}' mid-run.";
+        if (message == "An error occurred during agent execution.")
+            return "Hosted agent reported an error (server_error): the model stream ended with an error but gave no detail.";
+        return "Hosted agent reported an error (server_error): unhandled exception in the manufacturing agent; see its container logs.";
     }
 
     private static List<string>? DeserializeStringArray(JsonElement root, string property)
@@ -706,6 +724,10 @@ public class ManufacturingAgentQueueTrigger
 
     private static readonly System.Text.RegularExpressions.Regex RateLimitMessage = new(
         @"^rate_limit_exceeded(?: retry_after=(\d{1,5}))?$",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    private static readonly System.Text.RegularExpressions.Regex ModelErrorMessage = new(
+        @"^model_error code=([A-Za-z0-9_.-]{1,64})$",
         System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     private const string ModelCapacityReason = "Waiting for model capacity (rate limited; shared backoff).";

@@ -30,6 +30,8 @@ interface User {
   role: "employee";
   /** Application role granted by the authorization server, e.g. "manufacturing-engineer". */
   appRole?: string;
+  /** Display-only job title from the token's job_title claim, e.g. "Production Control Manager". */
+  jobTitle?: string;
   createdAt: string;
 }
 
@@ -129,6 +131,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
       lastName: rest.join(" "),
       role: "employee",
       appRole: getDabRole() ?? undefined,
+      jobTitle: typeof claims.job_title === "string" && claims.job_title.trim() ? claims.job_title.trim() : undefined,
       createdAt: new Date().toISOString(),
     };
     sessionStorage.removeItem(PENDING_EMAIL_KEY);
@@ -206,6 +209,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
     </AuthContext.Provider>
   );
 };
+
+/** Like useAuth, but returns undefined outside an AuthProvider instead of throwing. */
+export const useOptionalAuth = () => useContext(AuthContext);
 
 export const useAuth = () => {
   const context = useContext(AuthContext);

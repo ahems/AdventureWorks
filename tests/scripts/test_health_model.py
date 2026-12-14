@@ -48,14 +48,40 @@ class HealthModelTests(unittest.TestCase):
         self.assertIn("var logRefresh = 'PT15M'", self.source)
 
     @unittest.skipUnless(shutil.which("az"), "Azure CLI with Bicep is required")
-    def test_template_compiles_with_journey_alerts(self):
+    def test_template_connects_application_to_builtin_root_with_health_objective(self):
         result = subprocess.run(
             ["az", "bicep", "build", "--file", str(SOURCE), "--stdout"],
             capture_output=True, text=True, timeout=180,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         template = json.loads(result.stdout)
-        journeys = template["resources"]["journeys"]
+        resources = template["resources"]
+        root = resources["rootEntity"]
+        model_name = resources["healthModel"]["name"]
+        model_expression = model_name[1:-1]
+        self.assertEqual(
+            root["name"],
+            f"[format('{{0}}/{{1}}', {model_expression}, {model_expression})]",
+        )
+        self.assertEqual(root["properties"]["healthObjective"], 99)
+        self.assertEqual(
+            root["properties"]["signalGroups"]["dependencies"],
+            "[variables('worstOf')]",
+        )
+        self.assertEqual(template["variables"]["worstOf"], {"aggregationType": "WorstOf"})
+        application = resources["applicationEntity"]
+        link = resources["rootToApplication"]["properties"]
+        self.assertEqual(link["parentEntityName"], model_name)
+        self.assertEqual(link["childEntityName"], "adventureworks")
+        self.assertEqual(
+            application["name"],
+            f"[format('{{0}}/{{1}}', {model_expression}, 'adventureworks')]",
+        )
+        self.assertIn(
+            "map(journeyEntities, j => { parent: 'adventureworks', child: j.name })",
+            self.source,
+        )
+        journeys = resources["journeys"]
         self.assertIn("unhealthy", journeys["properties"]["alerts"])
 
 

@@ -98,7 +98,7 @@ The hosted agent exchanges its managed-identity assertion for an api-mcp token (
 
 Functions sends Guided runs to the hosted agent as `Mode=ProposePending (2)`, so the agent and its tool set are unchanged. api-mcp's `ManufacturingAutonomyGuard` only allows write tools when the mode is 3 and the auto-shutoff has not passed. Postdeploy sets the service trust list (`MCP_TRUSTED_SERVICE_PRINCIPAL_IDS`, `MCP_HOSTED_MANUFACTURING_PRINCIPAL_ID`, `MCP_FUNCTIONS_PRINCIPAL_ID`).
 
-### Component sourcing and human attention
+### Component sourcing and escalations
 
 When an order leaves a manufactured finished good below its safety stock or reorder
 point, the agent calls `get_production_feasibility`. The tool lists shortfall
@@ -156,21 +156,38 @@ All are under `/api/manufacturing/`. Reads need `manufacturing.read`; changes ne
 
 `/manufacturing-agent` shows the run feed, step timeline, queue depth with a drain estimate and a warning above 20 pending runs. `AgentControlBanner` disables manual work-order creation while the agent is active. **Settings** can clear the queue and the poison queue.
 
-Runs with `humanAttention` items show an amber **Needs human attention** badge and
-a supply-bottleneck box that links to the product's inventory and the component's
+The UI names the person who must act by role rather than "human": the signed-in
+employee's job title (`HumanResources.Employee.JobTitle`, carried in the api-mcp
+`job_title` claim; Peter Krebs is a Production Control Manager), falling back to
+"Manufacturing Engineer". Runs with `humanAttention` items show an amber **Needs
+{role} attention** badge and a supply-bottleneck box that links to the component's
 supply page. A banner above the feed lists the last 24 hours of such runs, and the
-history Status filter has a **Needs human attention** option.
+history Status filter has a **Needs {role} attention** option. The API field and the
+`status=attention` filter keep their names.
 
 Every run carries an outcome badge and coloured edge: **Agent took action** (autonomous
-actions or proposals, with executed/rejected counts), **Proposal expired — no human
+actions or proposals, with executed/rejected counts), **Proposal expired — no {role}
 response** (rose; the agent did its job but nobody approved in time) or **No action
 taken** (nothing ordered or manufactured). The agent cannot create sales orders: its only
 write tools are `begin_manufacturing_run` and `place_supply_order`, and the sales order is
 the trigger for the run, so "no action" also means no sale was created. Each proposal is listed with its outcome and
 execution result. The agent writes products and vendors as `Product #ID` / `Vendor #ID`;
 run reads return a `names` map from the cached catalog (`CatalogNameService`) and the
-feed shows names as links. Order and customer numbers stay as numbers; tool details
+feed shows names as underlined links to the product definition (`/define/products/{id}`)
+or vendor page. Order and customer numbers stay as numbers; tool details
 keep raw IDs.
+
+A run that hit a hosted-agent problem shows a notice below its header: amber **Model
+rate limited — expected in this demo** when the shared chat deployment ran out of token
+quota and the run waited and retried; orange **Recovered … from a hosted-agent error**
+with the error and run ID when it succeeded after another error; and a red alert with the
+full error when it failed. The hosting adapter reports a model error that arrives inside
+the response stream (for example a 429 mid tool loop) as a generic `server_error`, so the
+agent converts top-level stream errors itself: rate limits become the content-free
+`rate_limit_exceeded` signal (shared backoff) and other model errors become
+`model_error code=X`. Functions explains the remaining `server_error` cases (model error
+code, model stream ended without detail, or an unhandled agent exception) without
+storing upstream text.
 
 The recent feed shows **five activities**. **Activity History** remains accessible
 while Off. Changing Status or Duration (Previous hour, the default; Previous day;

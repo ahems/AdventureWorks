@@ -237,7 +237,7 @@ public sealed class OwnedCartFunctionsTests : IDisposable
             Actor = new(businessEntityId, hash);
             return Task.CompletedTask;
         }
-        public Task CleanupAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<bool> TryCleanupAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     private sealed class Context : FunctionContext

@@ -230,6 +230,11 @@ const ProductionHeader: React.FC = () => {
                       <p className="font-doodle font-bold text-doodle-text">
                         {user.firstName} {user.lastName}
                       </p>
+                      {user.jobTitle && (
+                        <p className="font-doodle text-xs text-doodle-text/80" data-testid="user-job-title">
+                          {user.jobTitle}
+                        </p>
+                      )}
                       <p className="font-doodle text-xs text-doodle-text/60 truncate">
                         {user.email}
                       </p>
@@ -308,6 +313,7 @@ const ProductionHeader: React.FC = () => {
                 <div className="border-t-2 border-dashed border-doodle-text/30 my-2 pt-2">
                   <p className="font-doodle text-xs text-doodle-text/50 mb-2">
                     {user.firstName} {user.lastName}
+                    {user.jobTitle && <> · {user.jobTitle}</>}
                   </p>
                   <button
                     onClick={() => {

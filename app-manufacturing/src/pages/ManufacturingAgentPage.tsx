@@ -20,7 +20,6 @@ import {
   Zap,
   GitPullRequest,
   PowerOff,
-  Wrench,
   ListChecks,
   Timer,
   Scale,
@@ -71,6 +70,7 @@ import {
   type AgentProposal,
 } from "@/services/agentApi";
 import { toast } from "sonner";
+import { useOptionalAuth } from "@/context/AuthContext";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -106,16 +106,24 @@ function formatCountdown(iso: string | null | undefined): string | null {
 }
 
 const linkClass = "font-medium underline-offset-2 hover:underline";
+// Always underlined so names stand out from the surrounding agent prose.
+const refLinkClass = "font-medium underline decoration-1 underline-offset-2 hover:decoration-2";
 
-/** A product shown by its current name when known, linked to its inventory page. */
+/** Role shown wherever a person must act on the agent's work: the signed-in user's job title. */
+const DEFAULT_APPROVER_ROLE = "Manufacturing Engineer";
+function useApproverRole(): string {
+  return useOptionalAuth()?.user?.jobTitle ?? DEFAULT_APPROVER_ROLE;
+}
+
+/** A product shown by its current name when known, linked to its product definition. */
 const ProductRef: React.FC<{ id: number; names?: CatalogNames | null; fallback?: string }> = ({ id, names, fallback }) => (
-  <Link to={`/receive/products/${id}/inventory`} className={`${linkClass} text-foreground`} title={`Product #${id}`}>
+  <Link to={`/define/products/${id}`} className={`${refLinkClass} decoration-foreground/40 text-foreground`} title={`Product #${id} — open product definition`}>
     {names?.products[String(id)] ?? fallback ?? `Product #${id}`}
   </Link>
 );
 
 const VendorRef: React.FC<{ id: string | number; names?: CatalogNames | null }> = ({ id, names }) => (
-  <Link to={`/supply/vendors/${id}`} className={`${linkClass} text-muted-foreground`} title={`Vendor #${id}`}>
+  <Link to={`/supply/vendors/${id}`} className={`${refLinkClass} decoration-muted-foreground/40 text-muted-foreground`} title={`Vendor #${id}`}>
     {names?.vendors[String(id)] ?? `Vendor #${id}`}
   </Link>
 );
@@ -255,6 +263,7 @@ type ShutoffPreset = (typeof SHUTOFF_PRESETS)[number];
 
 const ModeSelector: React.FC = () => {
   const qc = useQueryClient();
+  const approverRole = useApproverRole();
   const { data: config, isLoading } = useQuery({
     queryKey: ["manufacturing-agent-config"],
     queryFn: fetchAgentConfig,
@@ -306,7 +315,7 @@ const ModeSelector: React.FC = () => {
       if (
         !confirm(
           "Switch to Fully Autonomous mode?\n\n" +
-            "The agent will place supply orders and start manufacturing runs without any human approval. " +
+            `The agent will place supply orders and start manufacturing runs without any ${approverRole} approval. ` +
             "This will disable manual create actions on Plan, Supply, and Receive pages.\n\n" +
             "You can switch back to Off at any time.",
         )
@@ -500,7 +509,7 @@ const modeConfig: Record<
   ProposePending: {
     icon: GitPullRequest,
     colour: "text-amber-500",
-    title: "Propose + Approve — awaiting human review",
+    title: "Propose + Approve — awaiting approval",
   },
   FullyAutonomous: {
     icon: Zap,
@@ -510,7 +519,7 @@ const modeConfig: Record<
   Guided: {
     icon: Scale,
     colour: "text-violet-500",
-    title: "Guided — AI-triaged proposals awaiting human review",
+    title: "Guided — AI-triaged proposals awaiting approval",
   },
 };
 
@@ -644,8 +653,10 @@ const TimingTable: React.FC<{ run: AgentRun }> = ({ run }) => (
   ]} />
 );
 
-const AttentionList: React.FC<{ items: AgentAttentionItem[]; names?: CatalogNames | null }> = ({ items, names }) => (
-  <div role="note" aria-label="Supply bottlenecks needing human attention"
+const AttentionList: React.FC<{ items: AgentAttentionItem[]; names?: CatalogNames | null }> = ({ items, names }) => {
+  const approverRole = useApproverRole();
+  return (
+  <div role="note" aria-label={`Supply bottlenecks needing ${approverRole} attention`}
     className="mt-2 rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
     <p className="font-semibold flex items-center gap-1 mb-1">
       <AlertTriangle className="h-3.5 w-3.5 shrink-0" /> Supply bottleneck — the agent could not resolve this
@@ -656,7 +667,7 @@ const AttentionList: React.FC<{ items: AgentAttentionItem[]; names?: CatalogName
           <span className="font-medium">
             {item.productId != null && <ProductRef id={item.productId} names={names} />}
             {item.componentId != null && <> · component{" "}
-              <Link className="underline" to={`/supply/product/${item.componentId}`} title={`Product #${item.componentId} — open supply options`}>
+              <Link className={`${refLinkClass} decoration-amber-700/50`} to={`/supply/product/${item.componentId}`} title={`Product #${item.componentId} — open supply options`}>
                 {names?.products[String(item.componentId)] ?? `#${item.componentId}`}
               </Link></>}
             {item.shortfall != null && <> · {item.shortfall.toLocaleString()} short</>}
@@ -668,21 +679,22 @@ const AttentionList: React.FC<{ items: AgentAttentionItem[]; names?: CatalogName
       ))}
     </ul>
   </div>
-);
+  );
+};
 
-const proposalOutcomeConfig: Record<ProposalOutcome, { label: string; className: string; icon: React.ElementType }> = {
-  executed: { label: "Executed — human approved", className: "border-emerald-500 text-emerald-700 bg-emerald-50", icon: CheckCircle2 },
-  "awaiting-approval": { label: "Awaiting human approval", className: "border-blue-400 text-blue-700 bg-blue-50", icon: Hourglass },
-  expired: { label: "Expired — no human response", className: "border-rose-500 text-rose-700 bg-rose-50", icon: UserX },
+const proposalOutcomeConfig = (role: string): Record<ProposalOutcome, { label: string; className: string; icon: React.ElementType }> => ({
+  executed: { label: `Executed — ${role} approved`, className: "border-emerald-500 text-emerald-700 bg-emerald-50", icon: CheckCircle2 },
+  "awaiting-approval": { label: `Awaiting ${role} approval`, className: "border-blue-400 text-blue-700 bg-blue-50", icon: Hourglass },
+  expired: { label: `Expired — no ${role} response`, className: "border-rose-500 text-rose-700 bg-rose-50", icon: UserX },
   rejected: { label: "Rejected by planner", className: "border-slate-400 text-slate-600 bg-slate-50", icon: XCircle },
   skipped: { label: "Skipped by AI triage", className: "border-slate-400 text-slate-600 bg-slate-50", icon: Scale },
   approved: { label: "Approved — execution failed", className: "border-amber-500 text-amber-700 bg-amber-50", icon: AlertTriangle },
-};
+});
 
 type RunOutcomeKind = "acted" | "proposed" | "expired" | "none";
 
-/** What the agent did on a completed run, and what humans did with its proposals. */
-function runOutcome(run: AgentRun): { kind: RunOutcomeKind; label: string; className: string; icon: React.ElementType; border: string } | null {
+/** What the agent did on a completed run, and what the approver did with its proposals. */
+function runOutcome(run: AgentRun, role: string): { kind: RunOutcomeKind; label: string; className: string; icon: React.ElementType; border: string } | null {
   if (run.status !== "completed") return null;
   const executed = run.actionsExecuted?.length ?? 0;
   const proposals = run.proposals ?? [];
@@ -695,7 +707,7 @@ function runOutcome(run: AgentRun): { kind: RunOutcomeKind; label: string; class
     const done = proposals.filter(p => p.outcome === "executed").length;
     const label = `Agent took action · ${proposed} proposed${done ? ` · ${done} executed` : ""}`;
     return expired > 0
-      ? { kind: "expired", label: `${label} · ${expired} expired — no human response`, icon: UserX,
+      ? { kind: "expired", label: `${label} · ${expired} expired — no ${role} response`, icon: UserX,
           className: "border-rose-500 text-rose-700 bg-rose-50", border: "border-l-rose-500" }
       : { kind: "proposed", label, icon: GitPullRequest,
           className: "border-emerald-500 text-emerald-700 bg-emerald-50", border: "border-l-emerald-500" };
@@ -704,10 +716,54 @@ function runOutcome(run: AgentRun): { kind: RunOutcomeKind; label: string; class
     icon: Ban, className: "border-slate-300 text-slate-600 bg-slate-50", border: "border-l-transparent" };
 }
 
-const ProposalOutcomes: React.FC<{ proposals: AgentRunProposal[]; names?: CatalogNames | null }> = ({ proposals, names }) => (
+const RATE_LIMIT_PATTERN = /rate[ -]?limit|model capacity/i;
+
+/**
+ * Explains a run's last hosted-agent problem up front instead of leaving it at the end of the
+ * tool evidence. Model rate limiting is expected in this demo (the chat deployment's token quota
+ * is shared by every AI feature), so it is a warning; anything else is an error to diagnose.
+ */
+function runIssue(run: Pick<AgentRun, "status" | "lastError" | "waitingForModelCapacity" | "retryCount">):
+  { kind: "rate-limit" | "recovered" | "failed"; title: string; detail: string } | null {
+  if (!run.lastError || run.status === "retrying" || run.status === "pending" || run.status === "running") return null;
+  const rateLimited = run.waitingForModelCapacity || RATE_LIMIT_PATTERN.test(run.lastError);
+  if (run.status === "failed")
+    return { kind: "failed", title: rateLimited ? "Failed — model capacity unavailable" : "Agent run failed", detail: run.lastError };
+  if (rateLimited)
+    return { kind: "rate-limit", title: "Model rate limited",
+      detail: "The shared model deployment ran out of token quota, so the agent waited and retried automatically. " +
+        "The result below is from the successful retry." };
+  const attempts = run.retryCount > 0 ? ` after ${run.retryCount} ${run.retryCount === 1 ? "retry" : "retries"}` : "";
+  return { kind: "recovered", title: `Recovered${attempts} from a hosted-agent error`, detail: run.lastError };
+}
+
+const RunIssueNotice: React.FC<{ run: AgentRun }> = ({ run }) => {
+  const issue = runIssue(run);
+  if (!issue) return null;
+  const style = issue.kind === "failed"
+    ? "border-red-400 bg-red-50 text-red-900"
+    : issue.kind === "recovered" ? "border-orange-400 bg-orange-50 text-orange-900" : "border-amber-300 bg-amber-50 text-amber-900";
+  const IssueIcon = issue.kind === "rate-limit" ? Timer : AlertTriangle;
+  return (
+    <div role={issue.kind === "failed" ? "alert" : "note"} data-issue={issue.kind}
+      className={`mt-1.5 rounded border p-2 text-xs ${style}`}>
+      <p className="font-semibold flex items-center gap-1"><IssueIcon className="h-3.5 w-3.5 shrink-0" /> {issue.title}</p>
+      <p className="mt-0.5 whitespace-pre-wrap break-words">{issue.detail}</p>
+      {issue.kind !== "rate-limit" && (
+        <p className="mt-0.5 opacity-80 break-all">
+          Diagnose with run {run.runId}: search Application Insights for this run ID (api-functions and manufacturing-agent roles).
+        </p>
+      )}
+    </div>
+  );
+};
+
+const ProposalOutcomes: React.FC<{ proposals: AgentRunProposal[]; names?: CatalogNames | null }> = ({ proposals, names }) => {
+  const outcomes = proposalOutcomeConfig(useApproverRole());
+  return (
   <ul className="mt-1.5 space-y-1.5" aria-label="Actions the agent proposed">
     {proposals.map((p) => {
-      const cfg = proposalOutcomeConfig[p.outcome] ?? proposalOutcomeConfig["awaiting-approval"];
+      const cfg = outcomes[p.outcome] ?? outcomes["awaiting-approval"];
       const OutcomeIcon = cfg.icon;
       const TypeIcon = p.type === "supply" ? Truck : Factory;
       return (
@@ -727,7 +783,8 @@ const ProposalOutcomes: React.FC<{ proposals: AgentRunProposal[]; names?: Catalo
       );
     })}
   </ul>
-);
+  );
+};
 
 const RunEntry: React.FC<{ run: AgentRun }> = ({ run }) => {
   const cfg = statusConfig[run.status] ?? statusConfig.pending;
@@ -736,7 +793,8 @@ const RunEntry: React.FC<{ run: AgentRun }> = ({ run }) => {
     ? run.steps
     : [];
   const summary = parseFinding(run.findingsSummary);
-  const outcome = runOutcome(run);
+  const approverRole = useApproverRole();
+  const outcome = runOutcome(run, approverRole);
   const OutcomeIcon = outcome?.icon;
 
   return (
@@ -764,7 +822,7 @@ const RunEntry: React.FC<{ run: AgentRun }> = ({ run }) => {
             )}
             {(run.attention?.length ?? 0) > 0 && (
               <Badge variant="outline" className="text-xs border-amber-500 text-amber-700 bg-amber-50 gap-1">
-                <AlertTriangle className="h-3 w-3" /> Needs human attention
+                <AlertTriangle className="h-3 w-3" /> Needs {approverRole} attention
               </Badge>
             )}
             {/* Mode icon — hover for full mode name */}
@@ -787,6 +845,8 @@ const RunEntry: React.FC<{ run: AgentRun }> = ({ run }) => {
               {formatRelative(run.enqueuedAt)}
             </span>
           </div>
+
+          <RunIssueNotice run={run} />
 
           {/* Step progress (running) */}
           {run.status === "running" && steps.length > 0 && (
@@ -860,26 +920,8 @@ const RunEntry: React.FC<{ run: AgentRun }> = ({ run }) => {
                   <p>Result</p><pre className="whitespace-pre-wrap break-words">{toolResultText(tool.result, tool.name)}</pre>
                 </details>) : <p className="text-muted-foreground">Not recorded for this run.</p>}
               </div>
-              {run.lastError && <p className="text-destructive whitespace-pre-wrap break-words">{run.lastError}</p>}
             </div>
           </details>
-
-          {/* Tools used — compact chips with wrench prefix */}
-          {run.status === "completed" &&
-            run.toolsUsed &&
-            run.toolsUsed.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1 mt-1.5">
-                <Wrench className="h-3 w-3 text-muted-foreground/60 shrink-0" />
-                {run.toolsUsed.map((t) => (
-                  <span
-                    key={t}
-                    className="inline-block bg-secondary text-muted-foreground text-[10px] px-1.5 py-0.5 rounded"
-                  >
-                    {t}
-                  </span>
-                ))}
-              </div>
-            )}
 
           {/* Proposals created, when their outcomes could not be loaded */}
           {(run.proposalIds?.length ?? 0) > 0 && !(run.proposals?.length) && (
@@ -919,12 +961,6 @@ const RunEntry: React.FC<{ run: AgentRun }> = ({ run }) => {
             </p>
           )}
 
-          {/* Failed */}
-          {run.status === "failed" && run.lastError && (
-            <p className="text-xs text-destructive mt-1 whitespace-pre-wrap break-words">
-              {run.lastError}
-            </p>
-          )}
         </div>
       </div>
     </div>
@@ -1110,6 +1146,7 @@ const durationOptions: { value: HistoryDuration; label: string }[] = [
 
 /** Surfaces recent unresolved supply bottlenecks so a planner can act on what the agent could not. */
 const AttentionBanner: React.FC = () => {
+  const approverRole = useApproverRole();
   const { data } = useQuery({
     queryKey: ["agent-run-history", "attention-banner"],
     queryFn: () => fetchAgentHistory({ status: "attention", from: historyFrom("day") }),
@@ -1125,7 +1162,7 @@ const AttentionBanner: React.FC = () => {
         </CardTitle>
         <CardDescription>
           Review the component's supply options, find another vendor or adjust production. Filter Activity History by
-          "Needs human attention" to see every case.
+          "Needs {approverRole} attention" to see every case.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-2">
@@ -1141,6 +1178,7 @@ const AttentionBanner: React.FC = () => {
 };
 
 const ActivityHistory: React.FC = () => {
+  const approverRole = useApproverRole();
   const [status, setStatus] = useState("");
   const [duration, setDuration] = useState<HistoryDuration>("hour");
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
@@ -1164,7 +1202,7 @@ const ActivityHistory: React.FC = () => {
       <div className="flex flex-wrap gap-2 items-end">
         <label className="text-xs">Status<select aria-label="History status" className="block border rounded p-2 bg-background" value={status} onChange={e => { setStatus(e.target.value); reset(); }}>
           <option value="">All statuses</option>{Object.keys(statusConfig).map(value => <option key={value} value={value}>{statusConfig[value as keyof typeof statusConfig].label}</option>)}
-          <option value="attention">Needs human attention</option>
+          <option value="attention">Needs {approverRole} attention</option>
         </select></label>
         <label className="text-xs">Duration<select aria-label="History duration" className="block border rounded p-2 bg-background" value={duration} onChange={e => { setDuration(e.target.value as HistoryDuration); reset(); }}>
           {durationOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}

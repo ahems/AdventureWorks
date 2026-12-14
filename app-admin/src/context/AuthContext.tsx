@@ -30,6 +30,8 @@ interface User {
   role: "admin";
   /** Application role granted by the authorization server, e.g. "executive-admin". */
   appRole?: string;
+  /** Display-only job title from the token's job_title claim, e.g. "Production Control Manager". */
+  jobTitle?: string;
   createdAt: string;
 }
 
@@ -129,6 +131,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({
       lastName: rest.join(" "),
       role: "admin",
       appRole: getDabRole() ?? undefined,
+      jobTitle: typeof claims.job_title === "string" && claims.job_title.trim() ? claims.job_title.trim() : undefined,
       createdAt: new Date().toISOString(),
     };
     sessionStorage.removeItem(PENDING_EMAIL_KEY);

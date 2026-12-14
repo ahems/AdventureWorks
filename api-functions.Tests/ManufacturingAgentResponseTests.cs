@@ -179,6 +179,18 @@ public class ManufacturingAgentResponseTests
         Assert.Equal("ManufacturingAgentThrottledException", exception.InnerException!.GetType().Name);
     }
 
+    [Theory]
+    [InlineData("model_error code=content_filter", "model returned error code 'content_filter' mid-run")]
+    [InlineData("An error occurred during agent execution.", "model stream ended with an error but gave no detail")]
+    [InlineData("NullReferenceException at private-sentinel", "unhandled exception in the manufacturing agent")]
+    public void Server_errors_are_explained_without_echoing_upstream_text(string message, string expected)
+    {
+        var body = JsonSerializer.Serialize(new { status = "failed", error = new { code = "server_error", message }, output = Array.Empty<object>() });
+        var exception = Assert.Throws<TargetInvocationException>(() => Parse(body));
+        Assert.Contains(expected, exception.InnerException!.Message);
+        Assert.DoesNotContain("private-sentinel", exception.InnerException.Message);
+    }
+
     [Fact]
     public void Human_attention_escalations_are_parsed_sanitized_and_numeric_vendor_ids_accepted()
     {

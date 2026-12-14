@@ -569,6 +569,8 @@ public static class AuthorizationEndpoints
         identity.SetClaim(Claims.Name, user.DisplayName);
         identity.SetClaim(AwClaims.Category, user.Category);
         identity.SetClaim(AwClaims.Application, clientId);
+        if (!user.IsConsumer && !string.IsNullOrWhiteSpace(user.JobTitle))
+            identity.SetClaim(AwClaims.JobTitle, user.JobTitle);
 
         foreach (var role in user.Roles)
         {

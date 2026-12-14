@@ -45,7 +45,7 @@ public interface IOwnedCartService
     Task DeleteAsync(CartActor actor, int? itemId, CancellationToken cancellationToken);
     Task RetireAsync(byte[] hash, CancellationToken cancellationToken);
     Task MergeAsync(int businessEntityId, byte[] hash, CancellationToken cancellationToken);
-    Task CleanupAsync(CancellationToken cancellationToken);
+    Task<bool> TryCleanupAsync(CancellationToken cancellationToken);
 }
 
 public class OwnedCartService(IConfiguration configuration, TimeProvider clock) : IOwnedCartService
@@ -312,9 +312,16 @@ public class OwnedCartService(IConfiguration configuration, TimeProvider clock) 
             return true;
         }, cancellationToken);
 
-    public async Task CleanupAsync(CancellationToken cancellationToken) =>
-        _ = await TransactionAsync(async (connection, transaction) =>
+    public Task<bool> TryCleanupAsync(CancellationToken cancellationToken) =>
+        TransactionAsync(async (connection, transaction) =>
         {
+            await using (var schema = Command(connection, transaction,
+                "SELECT OBJECT_ID(N'Sales.GuestCartSession', N'U');"))
+            {
+                if (await schema.ExecuteScalarAsync(cancellationToken) is DBNull)
+                    return false;
+            }
+
             await using var cleanup = Command(connection, transaction, """
                 DECLARE @expired TABLE (CartID varchar(50) PRIMARY KEY);
                 INSERT @expired SELECT TOP (500) CartID FROM Sales.GuestCartSession WITH (UPDLOCK, HOLDLOCK)

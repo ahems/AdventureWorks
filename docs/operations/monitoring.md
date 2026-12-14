@@ -366,14 +366,18 @@ three user journeys:
 
 | Level | Entities |
 |---|---|
-| Root | `adventureworks` |
+| Built-in root (portal overview) | `aw-health-<token>` (display name AdventureWorks health), with a 99% demo health objective |
+| Application aggregate | `adventureworks`, connected as a child of the built-in root |
 | User journeys | Storefront shopping and checkout, admin operations, manufacturing operations |
 | Platform | `storefront-swa`, `admin-app`, `manufacturing-app`, `functions`, `dab-api`, `api-mcp`, `sql-database`, `storage`, `web-pubsub`, `key-vault` (impact Limited), `foundry`, `event-hubs` (impact Limited) |
 
 Each journey depends on its front end plus Functions, DAB, api-mcp, Web PubSub and
 Foundry. Functions, DAB and api-mcp depend on SQL; Functions also depends on storage and
 the SQL change-stream Event Hubs namespace, and api-mcp on Key Vault. Health rolls up
-worst-of. The model has a system-assigned identity with Monitoring Reader on the
+worst-of, from platform entities through journeys and the application aggregate to the
+built-in root. Azure automatically creates this root using the **model's resource
+name**; a separate entity named `adventureworks` does not replace it. The model has a
+system-assigned identity with Monitoring Reader on the
 resource group.
 
 ### Signals
@@ -413,8 +417,10 @@ signals query Application Insights in the shared workspace.
 
 Traffic-based log signals report 0 when there is no traffic, so an idle demo shows
 healthy rather than failing. Restart metrics may show **Unknown** while an app is
-scaled to zero. Unknown does not make a parent unhealthy. Generate some traffic, such
-as browsing the storefront or running the shopping simulator, to see the signals move.
+scaled to zero. Unknown does not make a parent unhealthy. Browser signals require
+browsing the corresponding app; server-side simulators do not generate browser
+telemetry. Successful simulation traffic need not change failure signals from zero.
+Use SQL CPU, Web PubSub utilization and the monitoring workbook to inspect activity.
 
 ### Alerts
 
@@ -438,6 +444,24 @@ scale-to-zero container apps awake.
 - **View it** in the Azure portal under **Azure Monitor → Health models**, or open the
   `aw-health-*` resource in the resource group. The graph view shows each journey's
   health, and selecting an entity shows its signals and history.
+- **Overview versus measurements.** Overview and its timeline show the built-in
+  root's health state and state changes, not request counts or simulator throughput.
+  A successful run can leave the timeline consistently healthy. The root's 99%
+  objective populates Health attainment; it is a demo target, not a measured
+  end-to-end availability guarantee. Use **Graph → entity → Signals** for current
+  measurements and signal history. Metric signals refresh every five minutes and
+  log signals every 15 minutes, plus source ingestion/evaluation delay.
+- **Diagnosing Unknown.** If the overview is Unknown but journeys and
+  `adventureworks` are Healthy, check that the built-in `aw-health-*` entity has a
+  dependency rollup and a relationship to `adventureworks`. Older templates left
+  that root disconnected and set objectives only on journeys, so the overview
+  stayed Unknown and showed "Target not set" despite working signal evaluations.
+  Running simulators cannot fix a disconnected root. Some individual Resource
+  Health inputs also legitimately report Unknown: Functions Consumption does not
+  provide that platform health status, and other resource types may have no
+  available status. Inspect the entity's metric/log signals rather than upgrading
+  SKUs merely to populate Resource Health. Empty metric series, such as site errors
+  with no reported samples, may likewise remain Unknown.
 - **Region.** Health models are offered in a limited region set. When the deployment
   region (for example East US 2 or Poland Central) is not supported, the model is
   created in Sweden Central; it still monitors the resources in the resource group.
@@ -448,7 +472,8 @@ scale-to-zero container apps awake.
   `GET /api/health/readiness` and MCP `GET /ready` remain the dependency-readiness
   contracts.
 - **Guarded by** [`test_health_model.py`](../../tests/scripts/test_health_model.py),
-  which checks front-end signal coverage, telemetry role names and the log refresh tier.
+  which checks built-in root wiring and its objective, front-end signal coverage,
+  telemetry role names and the log refresh tier.
 
 ## Diagnostic queries
 

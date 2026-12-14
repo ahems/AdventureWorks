@@ -441,6 +441,18 @@ resource authSetting 'Microsoft.CloudHealth/healthmodels/authenticationsettings@
 
 resource rootEntity 'Microsoft.CloudHealth/healthmodels/entities@2026-11-01' = {
   parent: healthModel
+  // Azure creates the overview's root with the model's name, not the application name.
+  name: healthModel.name
+  properties: {
+    displayName: 'AdventureWorks health'
+    impact: 'Standard'
+    healthObjective: 99
+    signalGroups: { dependencies: worstOf }
+  }
+}
+
+resource applicationEntity 'Microsoft.CloudHealth/healthmodels/entities@2026-11-01' = {
+  parent: healthModel
   name: 'adventureworks'
   properties: {
     displayName: 'AdventureWorks'
@@ -478,6 +490,15 @@ resource platform 'Microsoft.CloudHealth/healthmodels/entities@2026-11-01' = [fo
   dependsOn: [authSetting]
 }]
 
+resource rootToApplication 'Microsoft.CloudHealth/healthmodels/relationships@2026-11-01' = {
+  parent: healthModel
+  name: 'root--adventureworks'
+  properties: {
+    parentEntityName: rootEntity.name
+    childEntityName: applicationEntity.name
+  }
+}
+
 resource links 'Microsoft.CloudHealth/healthmodels/relationships@2026-11-01' = [for r in relationships: {
   parent: healthModel
   name: '${r.parent}--${r.child}'
@@ -485,7 +506,7 @@ resource links 'Microsoft.CloudHealth/healthmodels/relationships@2026-11-01' = [
     parentEntityName: r.parent
     childEntityName: r.child
   }
-  dependsOn: [rootEntity, journeys, platform]
+  dependsOn: [applicationEntity, journeys, platform]
 }]
 
 output healthModelName string = healthModel.name

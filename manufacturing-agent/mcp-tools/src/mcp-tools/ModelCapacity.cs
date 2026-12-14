@@ -1,5 +1,6 @@
 using System.ClientModel;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Azure;
 
 namespace McpTools;
@@ -41,6 +42,37 @@ internal sealed class ModelCapacityException(int? retryAfterSeconds)
         return null;
     }
 
+    private static readonly Regex RateLimitText = new(
+        @"rate[ _-]?limit|too many requests|tokens per min|token rate limit",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static readonly Regex RetryAfterText = new(
+        @"(?:try again|retry after|retry)\s+(?:in\s+)?(\d{1,5})\s*(?:s\b|sec|second)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static readonly Regex SafeCode = new(@"\A[A-Za-z0-9_.-]{1,64}\z", RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// The Foundry hosting adapter turns a model error that arrives inside the response stream
+    /// (for example a mid-run 429 while the Responses service runs MCP tools) into
+    /// <c>server_error</c> carrying the upstream message, which callers cannot classify. Converts
+    /// it to the content-free rate-limit signal, or to <c>model_error code=X</c> for anything else.
+    /// Upstream message text is only pattern-matched, never echoed.
+    /// </summary>
+    public static Exception FromStreamError(string? code, string? message)
+    {
+        var normalized = code?.Trim().ToLowerInvariant();
+        if (normalized is "rate_limit_exceeded" or "too_many_requests" or "429" or "ratelimitexceeded" ||
+            (message is not null && RateLimitText.IsMatch(message)))
+        {
+            var retry = message is null ? null : RetryAfterText.Match(message);
+            return new ModelCapacityException(retry is { Success: true } &&
+                int.TryParse(retry.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds) && seconds > 0
+                    ? Clamp(seconds) : null);
+        }
+        return new ModelStreamException(normalized is not null && SafeCode.IsMatch(normalized) ? normalized : "unspecified");
+    }
+
     internal static int? RetryAfter(Func<string, string?> header)
     {
         if (double.TryParse(header("retry-after-ms"), NumberStyles.Float, CultureInfo.InvariantCulture, out var ms) && ms > 0)
@@ -57,4 +89,10 @@ internal sealed class ModelCapacityException(int? retryAfterSeconds)
     }
 
     private static int Clamp(double seconds) => (int)Math.Ceiling(Math.Min(seconds, MaxRetryAfterSeconds));
+}
+
+/// <summary>A non-throttling model error reported inside the response stream; the message carries only the sanitized code.</summary>
+internal sealed class ModelStreamException(string code) : Exception($"model_error code={code}")
+{
+    public string Code { get; } = code;
 }

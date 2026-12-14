@@ -156,7 +156,9 @@ public sealed class OwnedCartFunctions(
     [Function("CleanupExpiredGuestCarts")]
     public async Task Cleanup([TimerTrigger("0 */10 * * * *")] TimerInfo timer, FunctionContext context)
     {
-        await carts.CleanupAsync(context.CancellationToken);
-        logger.LogInformation("Expired guest-cart cleanup batch completed");
+        if (await carts.TryCleanupAsync(context.CancellationToken))
+            logger.LogInformation("Expired guest-cart cleanup batch completed");
+        else
+            logger.LogWarning("Expired guest-cart cleanup skipped: Sales.GuestCartSession is not available");
     }
 }

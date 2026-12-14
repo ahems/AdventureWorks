@@ -20,7 +20,11 @@ internal static class ToolCallEvidence
         AgentRunOptions? options, AIAgent inner, CancellationToken cancellationToken)
     {
         var response = await inner.RunAsync(messages, session, options, cancellationToken);
-        foreach (var message in response.Messages) Rewrite(message.Contents);
+        foreach (var message in response.Messages)
+        {
+            ThrowIfStreamError(message.Contents);
+            Rewrite(message.Contents);
+        }
         return response;
     }
 
@@ -30,8 +34,22 @@ internal static class ToolCallEvidence
     {
         await foreach (var update in inner.RunStreamingAsync(messages, session, options, cancellationToken))
         {
+            ThrowIfStreamError(update.Contents);
             Rewrite(update.Contents);
             yield return update;
+        }
+    }
+
+    /// <summary>
+    /// A model error inside the stream (not an exception) would otherwise be emitted by the
+    /// hosting adapter as a generic server_error. Tool-level errors are nested in MCP result
+    /// contents and are evidence, not run failures, so only top-level errors are checked.
+    /// </summary>
+    internal static void ThrowIfStreamError(IList<AIContent> contents)
+    {
+        foreach (var content in contents)
+        {
+            if (content is ErrorContent error) throw McpTools.ModelCapacityException.FromStreamError(error.ErrorCode, error.Message);
         }
     }
 

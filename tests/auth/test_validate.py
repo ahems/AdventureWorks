@@ -838,21 +838,25 @@ class ContractTests(unittest.TestCase):
             {"properties": {"status": "Failed", "endTime": "2026-11-14T03:00:00+00:00"}},
             {"properties": {"status": "Succeeded", "endTime": "2026-11-14T01:01:20+00:00"}},
             {"properties": {"status": "Running", "endTime": None}}]
+        latest = "2026-11-14T01:50:00Z"
         for scenario, values, expected in [
-                ("success", [6, 6, 0, "2026-11-14T01:50:00Z", 0], "PASS"),
-                ("pre-seed-failure-excluded", [6, 6, 0, "2026-11-14T01:50:00Z", 1], "PASS"),
-                ("fractional-ticks", [6, 6, 0, "2026-11-14T01:50:00.0071013Z", 0], "PASS"),
-                ("failure", [6, 5, 1, "2026-11-14T01:50:00Z", 0], "FAIL"),
-                ("absent", [0, 0, 0, None, 0], "BLOCKED"),
-                ("absent-empty-max", [0, 0, 0, "", 2], "BLOCKED"),
-                ("unknown-status", [1, 0, 0, "2026-11-14T01:50:00Z", 0], "BLOCKED"),
-                ("inconsistent", [1, 2, 0, "2026-11-14T01:50:00Z", 0], None),
-                ("boolean", [True, 1, 0, "2026-11-14T01:50:00Z", 0], None),
-                ("negative-pre-seed", [1, 1, 0, "2026-11-14T01:50:00Z", -1], None),
-                ("invalid-time", [1, 1, 0, "not-a-date", 0], None)]:
+                ("success", [6, 6, 0, latest, 0, 6, 0], "PASS"),
+                ("pre-seed-failure-excluded", [6, 6, 0, latest, 1, 6, 0], "PASS"),
+                ("fractional-ticks", [6, 6, 0, "2026-11-14T01:50:00.0071013Z", 0, 6, 0], "PASS"),
+                ("failure", [6, 5, 1, latest, 0, 5, 0], "FAIL"),
+                ("post-seed-skip", [6, 6, 0, latest, 0, 5, 1], "FAIL"),
+                ("request-without-cleanup-evidence", [1, 1, 0, latest, 0, 0, 0], "BLOCKED"),
+                ("absent", [0, 0, 0, None, 0, 0, 0], "BLOCKED"),
+                ("absent-empty-max", [0, 0, 0, "", 2, 0, 0], "BLOCKED"),
+                ("unknown-status", [1, 0, 0, latest, 0, 0, 0], "BLOCKED"),
+                ("inconsistent", [1, 2, 0, latest, 0, 1, 0], None),
+                ("inconsistent-completed", [1, 1, 0, latest, 0, 2, 0], None),
+                ("boolean", [True, 1, 0, latest, 0, 1, 0], None),
+                ("negative-pre-seed", [1, 1, 0, latest, -1, 1, 0], None),
+                ("invalid-time", [1, 1, 0, "not-a-date", 0, 1, 0], None)]:
             result = {"tables": [{"columns": [{"name": name} for name in
                                              ["invocations", "successes", "failures", "latest",
-                                              "preSeedFailures"]],
+                                              "preSeedFailures", "completedBatches", "postSeedSkips"]],
                                    "rows": [values]}]}
             deployment = SimpleNamespace(
                 required=lambda _: "selected",
@@ -869,6 +873,8 @@ class ContractTests(unittest.TestCase):
                     inventory = report.inventory["guestCartCleanupTimer"]
                     self.assertEqual(inventory["invocations"], values[0])
                     self.assertEqual(inventory["preSeedFailures"], values[4])
+                    self.assertEqual(inventory["completedBatches"], values[5])
+                    self.assertEqual(inventory["postSeedSkips"], values[6])
                     self.assertEqual(inventory["seedCompleted"], "2026-11-14T01:01:20.000000Z")
                 query = deployment.azure.call_args_list[-1].args[-1]
                 self.assertIn("ago(24h)", query)
@@ -914,7 +920,10 @@ class ContractTests(unittest.TestCase):
             "Merge_rechecks_expiry_after_waiting_for_the_account_lock",
             "New_session_has_fixed_lifetime_and_persists_only_hashed_proof",
             "Expected_cart_mismatch_is_denied_before_lock_or_data_access",
+            "Cleanup_does_not_hide_mutation_timeout",
         ])
+        names.update(prefix + f"Cleanup_only_runs_when_guest_cart_schema_exists(schemaExists: {exists})"
+                     for exists in ["False", "True"])
         for scenario, expected_status in [
                 ("complete", "PASS"), ("missing", "BLOCKED"), ("duplicate", "BLOCKED"),
                 ("skipped", "BLOCKED"), ("failed", "FAIL"), ("absent", "BLOCKED")]:

@@ -164,6 +164,7 @@ public sealed class SqlUserDirectory : IUserDirectory
 
         string category;
         IReadOnlyList<string> roles;
+        string? jobTitle = null;
 
         var personCategory = ClassifyPersonType(person.PersonType);
         if (personCategory is null)
@@ -186,6 +187,10 @@ public sealed class SqlUserDirectory : IUserDirectory
             string role = ApplicationRoles.RoleForDepartment(departmentId);
             roles = new[] { role };
             category = ApplicationRoles.CategoryFor(role);
+            jobTitle = (await conn.QueryFirstOrDefaultAsync<string?>(
+                new CommandDefinition(
+                    @"SELECT e.JobTitle FROM HumanResources.Employee e WHERE e.BusinessEntityID = @Beid",
+                    new { Beid = businessEntityId }, cancellationToken: ct)))?.Trim();
         }
         else
         {
@@ -211,6 +216,7 @@ public sealed class SqlUserDirectory : IUserDirectory
             DisplayName = displayName,
             CustomerId = category == UserCategories.Consumer ? customerId : null,
             BusinessEntityId = person.BusinessEntityID,
+            JobTitle = string.IsNullOrWhiteSpace(jobTitle) || category == UserCategories.Consumer ? null : jobTitle,
         };
     }
 

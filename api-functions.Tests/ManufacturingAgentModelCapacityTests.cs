@@ -33,6 +33,28 @@ public class ManufacturingAgentModelCapacityTests
         Assert.Null(ModelCapacityException.From(new HttpRequestException("rate limit", null, System.Net.HttpStatusCode.TooManyRequests)));
     }
 
+    [Theory]
+    [InlineData("rate_limit_exceeded", "upstream detail", "rate_limit_exceeded")]
+    [InlineData(null, "Requests have exceeded token rate limit. Please retry after 4 seconds.", "rate_limit_exceeded retry_after=4")]
+    [InlineData("too_many_requests", null, "rate_limit_exceeded")]
+    public void In_stream_rate_limits_become_content_free_capacity_signal(string? code, string? message, string expected)
+    {
+        var exception = ModelCapacityException.FromStreamError(code, message);
+        Assert.IsType<ModelCapacityException>(exception);
+        Assert.Equal(expected, exception.Message);
+    }
+
+    [Theory]
+    [InlineData("content_filter", "secret upstream text", "model_error code=content_filter")]
+    [InlineData("bad code with spaces", "secret upstream text", "model_error code=unspecified")]
+    [InlineData(null, null, "model_error code=unspecified")]
+    public void Other_in_stream_errors_report_only_a_sanitized_code(string? code, string? message, string expected)
+    {
+        var exception = ModelCapacityException.FromStreamError(code, message);
+        Assert.IsNotType<ModelCapacityException>(exception);
+        Assert.Equal(expected, exception.Message);
+    }
+
     private sealed class FakeResponse(int status, params (string Name, string Value)[] headers) : PipelineResponse
     {
         public override int Status => status;

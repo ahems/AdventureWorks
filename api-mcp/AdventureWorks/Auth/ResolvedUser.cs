@@ -31,5 +31,11 @@ public sealed class ResolvedUser
     /// <summary>Person.BusinessEntityID. Kept server-side only; never exposed in tokens.</summary>
     public int BusinessEntityId { get; init; }
 
+    /// <summary>
+    /// Employee job title (HumanResources.Employee.JobTitle) for portal display. Null for
+    /// consumers. Display-only: never used for authorization.
+    /// </summary>
+    public string? JobTitle { get; init; }
+
     public bool IsConsumer => Category == UserCategories.Consumer;
 }

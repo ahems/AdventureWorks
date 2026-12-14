@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { fetchAgentConfig, fetchAgentHistory, fetchAgentHistorySummary, fetchAgentProposals, fetchAgentQueueStatus, fetchAgentRuns } from "@/services/agentApi";
 import ManufacturingAgentPage from "./ManufacturingAgentPage";
+import { useOptionalAuth } from "@/context/AuthContext";
 
 vi.mock("@/services/agentApi", () => ({
   fetchAgentConfig: vi.fn(),
@@ -22,6 +23,7 @@ vi.mock("@/services/agentApi", () => ({
   AGENT_MODE_LABELS: { 0: "Off", 1: "Read-Only", 2: "Propose", 3: "Autonomous", 4: "Guided" },
   AGENT_MODE_DESCRIPTIONS: { 0: "", 1: "", 2: "", 3: "", 4: "" },
 }));
+vi.mock("@/context/AuthContext", () => ({ useOptionalAuth: vi.fn() }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() } }));
 
 afterEach(() => {
@@ -136,7 +138,7 @@ it("keeps five recent activities and expandable history available while Off", as
   expect(expanded.getByText("check_inventory_availability")).toBeTruthy();
 });
 
-it("shows names instead of IDs and highlights what the agent and humans did", async () => {
+it("shows linked names instead of IDs and highlights what the agent and the approver did", async () => {
   vi.mocked(fetchAgentConfig).mockResolvedValue({ mode: 4, modeLabel: "Guided" } as never);
   vi.mocked(fetchAgentQueueStatus).mockResolvedValue({ pending: 0, poisonQueue: 0, isProcessing: false } as never);
   vi.mocked(fetchAgentProposals).mockResolvedValue([]);
@@ -160,15 +162,15 @@ it("shows names instead of IDs and highlights what the agent and humans did", as
   const noAction = await screen.findByText("No action taken");
   expect(noAction.closest("[data-outcome]")?.getAttribute("data-outcome")).toBe("none");
   // Products are shown by name (bare follow-on IDs too); order and customer numbers stay.
-  expect(screen.getAllByRole("link", { name: "Road-750 Black, 44" })[0].getAttribute("href")).toBe("/receive/products/848/inventory");
+  expect(screen.getAllByRole("link", { name: "Road-750 Black, 44" })[0].getAttribute("href")).toBe("/define/products/848");
   expect(screen.getAllByRole("link", { name: "Road-750 Black, 52" }).length).toBeGreaterThan(0);
   expect(screen.getByText(/Order #75260 for Customer #30224/)).toBeTruthy();
   expect(screen.queryByText(/Product #848/)).toBeNull();
 
-  const acted = screen.getByText(/Agent took action · 2 proposed · 1 executed · 1 expired — no human response/);
+  const acted = screen.getByText(/Agent took action · 2 proposed · 1 executed · 1 expired — no Manufacturing Engineer response/);
   expect(acted.closest("[data-outcome]")?.getAttribute("data-outcome")).toBe("expired");
-  expect(screen.getByText(/Executed — human approved/)).toBeTruthy();
-  expect(screen.getByText(/Expired — no human response$/)).toBeTruthy();
+  expect(screen.getByText(/Executed — Manufacturing Engineer approved/)).toBeTruthy();
+  expect(screen.getByText(/Expired — no Manufacturing Engineer response$/)).toBeTruthy();
   expect(screen.getAllByRole("link", { name: "Bike Satellite Inc." })[0].getAttribute("href")).toBe("/supply/vendors/1688");
   expect(screen.getAllByRole("link", { name: "Bearing Ball" }).length).toBeGreaterThan(1);
   expect(screen.getByRole("link", { name: "PO #12" }).getAttribute("href")).toBe("/supply/orders/12");
@@ -201,7 +203,7 @@ it("refreshes on status/duration changes, totals range cost and pages through se
   expect(screen.getByText("Page 1")).toBeTruthy();
 });
 
-it("flags unresolved supply bottlenecks for a human and labels withheld customer data", async () => {
+it("flags unresolved supply bottlenecks for the role-holder and labels withheld customer data", async () => {
   vi.mocked(fetchAgentConfig).mockResolvedValue({ mode: 4 } as never);
   vi.mocked(fetchAgentQueueStatus).mockResolvedValue({ pending: 0, poisonQueue: 0 } as never);
   const run = {
@@ -218,10 +220,41 @@ it("flags unresolved supply bottlenecks for a human and labels withheld customer
   const banner = await screen.findByRole("region", { name: "Supply bottlenecks needing attention" });
   expect(within(banner).getByText(/1 order in the last 24 hours/)).toBeTruthy();
   expect(within(banner).getByRole("link", { name: "#2" }).getAttribute("href")).toBe("/supply/product/2");
-  expect(screen.getAllByText("Needs human attention").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("Needs Manufacturing Engineer attention").length).toBeGreaterThan(0);
   expect(screen.getAllByText(/Suggested: Find another Bearing Ball vendor/)).toHaveLength(2);
   fireEvent.click(screen.getByText("Full activity details"));
   expect(screen.getByText(/\[Customer data not logged/)).toBeTruthy();
   fireEvent.change(screen.getByLabelText("History status"), { target: { value: "attention" } });
   await waitFor(() => expect(fetchAgentHistory).toHaveBeenLastCalledWith(expect.objectContaining({ status: "attention", cursor: undefined })));
+});
+
+it("shows the signed-in user's job title as the approver role", async () => {
+  vi.mocked(fetchAgentConfig).mockResolvedValue({ mode: 4 } as never);
+  vi.mocked(fetchAgentQueueStatus).mockResolvedValue({ pending: 0, poisonQueue: 0 } as never);
+  vi.mocked(fetchAgentRuns).mockResolvedValue([]);
+  vi.mocked(useOptionalAuth).mockReturnValue({ user: { jobTitle: "Production Control Manager" } } as never);
+  renderPage();
+  expect(await screen.findByRole("option", { name: "Needs Production Control Manager attention" })).toBeTruthy();
+});
+
+it("surfaces rate limits as expected warnings and other errors prominently, without tool chips", async () => {
+  vi.mocked(fetchAgentConfig).mockResolvedValue({ mode: 1 } as never);
+  vi.mocked(fetchAgentQueueStatus).mockResolvedValue({ pending: 0, poisonQueue: 0 } as never);
+  const base = { customerId: 1, modeLabel: "Read-Only", retryCount: 1, enqueuedAt: new Date().toISOString(),
+    findingsSummary: "All good.", toolsUsed: ["get_order_details"] };
+  vi.mocked(fetchAgentRuns).mockResolvedValue([
+    { ...base, runId: "r-rate", salesOrderId: 1, status: "completed", waitingForModelCapacity: true,
+      lastError: "Waiting for model capacity (rate limited; shared backoff)." },
+    { ...base, runId: "r-recovered", salesOrderId: 2, status: "completed",
+      lastError: "Hosted agent response rejected: Hosted agent reported an error (server_error): unhandled exception in the manufacturing agent; see its container logs." },
+    { ...base, runId: "r-failed", salesOrderId: 3, status: "failed", lastError: "Hosted agent endpoint is not configured." },
+  ] as never);
+  renderPage();
+  const rate = await screen.findByText("Model rate limited");
+  expect(rate.closest("[data-issue]")?.getAttribute("data-issue")).toBe("rate-limit");
+  const recovered = screen.getByText("Recovered after 1 retry from a hosted-agent error");
+  expect(recovered.closest("[data-issue]")?.textContent).toContain("unhandled exception in the manufacturing agent");
+  expect(recovered.closest("[data-issue]")?.textContent).toContain("r-recovered");
+  expect(within(screen.getByRole("alert")).getByText("Hosted agent endpoint is not configured.")).toBeTruthy();
+  expect(screen.queryByText("get_order_details")).toBeNull();
 });
