@@ -1,6 +1,6 @@
 ---
 title: Database seed job (seed-job/) — Azure Container Apps job that builds and loads AdventureWorks
-summary: Component README for the PowerShell seed job that creates the AdventureWorks schema, loads sample and AI-generated data and images, applies manufacturing overlays, Azure SQL Change Event Streaming setup and runtime SQL grants over the private network; files, modes, logs, troubleshooting and tests.
+summary: Component README for the PowerShell seed job that creates the AdventureWorks schema, loads sample and AI-generated data and images, applies manufacturing overlays, the finance cash ledger, Azure SQL Change Event Streaming setup and runtime SQL grants over the private network; files, modes, logs, troubleshooting and tests.
 audience: [developer, operator, ai-agent]
 components: [seed-job, infra]
 related: [docs/services/seed-job.md, seed-job/sql/README.md, docs/operations/seed-data-generation.md, docs/operations/deployment.md]
@@ -27,7 +27,7 @@ in the `azd up` result.
 
 | Path | Purpose |
 |---|---|
-| `seed-database.ps1` | Entry point: schema, CSV loads, images, overlays, date shift, Change Event Streaming, grants |
+| `seed-database.ps1` | Entry point: schema, CSV loads, images, overlays, date shift, demo sign-ins, finance ledger, Change Event Streaming, grants |
 | `RuntimeDatabaseAccess.psm1` | Creates the runtime identity's SQL user by SID, grants runtime access and runs `Initialize-ChangeEventStreaming` |
 | `ManufacturingOverlays.psm1` | Validated, transactional import of the approved manufacturing overlays |
 | `SeedDataFiles.psm1` | Resolves `<name>.csv` to `<name>.csv.gz`, decompresses gzip seed data, detects Git LFS pointers and provides the staged set-based upsert/update used for AI CSVs |
@@ -94,11 +94,11 @@ Evidence is written under the git-ignored `.auth-results/`. See the
 - **Fresh database:** full seed (drops user objects, then creates and loads everything).
 - **Existing database** (`SEED_SKIP_EXISTING=true`, set by the hook): if `ProductModel`,
   `Product`, `Person` and `SalesOrderHeader` all contain data, base data is kept and only
-  the guest-cart schema, overlays and grants are applied. A partially seeded
+  the guest-cart and finance ledger schemas, overlays and grants are applied. A partially seeded
   database fails rather than being wiped.
 - **Targeted modes:** `-ManufacturingOverlaysOnly` (optionally with `-VerifyOnly`),
-  `-RealtimeNotificationsOnly` (re-applies Change Event Streaming and the order Change
-  Tracking grants) and `-GuestCartsOnly`, used for tests and content
+  `-RealtimeNotificationsOnly` (verifies the finance ledger schema and re-applies Change
+  Event Streaming and the order Change Tracking grants) and `-GuestCartsOnly`, used for tests and content
   publication. Do not use them to repair a deployed demo; seed changes reach Azure
   through a recreated environment.
 

@@ -1,6 +1,6 @@
 ---
 title: Production simulation
-summary: How a manufacturing run explodes a bill of materials into work orders and drives each routing operation through a self-rescheduling queue, with capacity, shortages, scrap, workforce and bank postings.
+summary: How a manufacturing run explodes a bill of materials into work orders and drives each routing operation through a self-rescheduling queue, with capacity, shortages, scrap, workforce and cash-ledger postings.
 audience: [developer, demo-presenter, operator]
 components: [api-functions, app-manufacturing, api-mcp]
 related:

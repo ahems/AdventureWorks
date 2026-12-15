@@ -2,7 +2,7 @@
 title: "AdventureWorks: Azure AI e-commerce & manufacturing demo"
 summary: An end-to-end Azure demo built on the AdventureWorks sample database — a storefront, admin portal and manufacturing portal backed by Data API Builder, Azure Functions, an OAuth/MCP server, Microsoft Foundry agents and real-time Web PubSub push, deployed with one `azd up`.
 audience: [developer, operator, demo-presenter, security-reviewer, ai-agent]
-components: [app, app-admin, app-manufacturing, api, api-functions, api-mcp, mcp-inspector, manufacturing-agent, seed-job, infra]
+components: [app, app-admin, app-manufacturing, api, api-functions, api-mcp, mcp-inspector, manufacturing-agent, finance-agent, seed-job, infra]
 related: [QUICKSTART.md, docs/README.md, docs/overview/feature-catalog.md, docs/architecture/system-overview.md, llms.txt]
 ---
 
@@ -36,15 +36,15 @@ lists every user-visible feature with its route, backend and documentation page.
   assistant.
 - **Admin portal** ([docs](docs/apps/admin-portal.md)) — dashboard with an AI business assistant,
   product and category management with AI-generated copy, images and translations, customers, orders
-  and the simulated order pipeline, review moderation, AI promotions, profitability reports, and an
-  AI-driven shopping simulator that generates realistic orders.
+  and the simulated order pipeline, review moderation, AI promotions, profitability reports, a role-gated Finance area (cash ledger,
+  drill-downs and the AI Finance Manager) and an AI-driven shopping simulator that generates realistic
+  orders.
 - **Manufacturing portal** ([docs](docs/apps/manufacturing-portal.md)) — seven stages (Define,
   Engineer, Plan, Execute, Supply, Receive, Warehouse) covering bills of materials, routings, work
-  orders, a live shop-floor simulation, purchase orders, inventory, costing, warehouse operations and a
-  bank/finance view.
+  orders, a live shop-floor simulation, purchase orders, inventory, costing and warehouse operations.
 - **AI and agents** ([docs](docs/architecture/ai-architecture.md)) — 15 Microsoft Foundry prompt
-  agents plus a hosted Manufacturing agent that can observe, propose or
-  autonomously act on production and procurement, with human approval of proposals.
+  agents plus hosted Manufacturing and Finance agents that can observe, propose or autonomously act on
+  production, procurement and company cash, with human approval of proposals.
 - **MCP server** ([docs](docs/services/api-mcp.md)) — 69 MCP tools with per-tool OAuth scopes,
   ownership checks and confirmation prompts for destructive actions; explore them with the bundled
   [MCP Inspector](docs/apps/mcp-inspector.md).
@@ -108,14 +108,14 @@ The demo deploys these Azure services (details in
   MCP Inspector on Azure Container Apps.
 - **Data API Builder (DAB)** on Container Apps — GraphQL, REST and an MCP endpoint over the
   AdventureWorks schema, with JWT role-based permissions.
-- **Azure Functions on Flex Consumption** — 236 .NET 10 isolated-worker functions (HTTP, queue, timer,
+- **Azure Functions on Flex Consumption** — 260 .NET 10 isolated-worker functions (HTTP, queue, timer,
   Event Hubs and Durable) for business logic, AI calls and simulations. SQL change notifications and
   new-order processing arrive through Azure SQL Change Event Streaming and Event Hubs, so the app
   scales to zero when idle.
 - **api-mcp** on Container Apps — a self-contained OpenIddict OAuth authorization server that signs
   in AdventureWorks database users and issues resource-bound tokens, plus the MCP server with 69 tools.
 - **Microsoft Foundry** — chat and embedding model deployments, 15 prompt agents and the hosted Manufacturing
-  agent.
+  and Finance agents.
 - **Platform services** — Azure SQL Database (serverless, private endpoint only), Storage (queues,
   tables, blobs, file share), Web PubSub, Azure Communication Services email, Key Vault (OAuth signing
   certificate), Container Registry, Application Insights and Log Analytics.
@@ -136,18 +136,19 @@ Firewall) that a demo does not need.
 
 ## azd services
 
-`azure.yaml` defines eight services, all deployed by `azd up` / `azd deploy`:
+`azure.yaml` defines nine services, all deployed by `azd up` / `azd deploy`:
 
 | Service | Folder | Azure host | Purpose |
 | --- | --- | --- | --- |
 | `app` | [`app/`](app/README.md) | Static Web App | Public storefront (React + Vite) |
-| `app-admin` | [`app-admin/`](app-admin/README.md) | Container App | Back-office admin portal |
+| `app-admin` | [`app-admin/`](app-admin/README.md) | Container App | Back-office admin portal, including Finance |
 | `app-manufacturing` | [`app-manufacturing/`](app-manufacturing/README.md) | Container App | Manufacturing and supply-chain portal |
 | `mcp-inspector` | [`mcp-inspector/`](mcp-inspector/README.md) | Container App | Browser MCP Inspector for api-mcp and DAB MCP |
 | `api` | [`api/`](api/README.md) | Container App | Data API Builder (GraphQL / REST / MCP) |
 | `api-functions` | [`api-functions/`](api-functions/README.md) | Function App (Flex Consumption) | Business logic, AI, simulations, real-time push |
 | `api-mcp` | [`api-mcp/`](api-mcp/README.md) | Container App | OAuth authorization server and MCP tools |
 | `manufacturing-agent` | [`manufacturing-agent/mcp-tools/`](manufacturing-agent/mcp-tools/README.md) | Foundry hosted agent | Autonomous manufacturing agent |
+| `finance-agent` | [`finance-agent/`](finance-agent/README.md) | Foundry hosted agent | AI Finance Manager (cash review and finance actions) |
 
 The [seed job](seed-job/README.md) is provisioned by Bicep and started by a deployment hook; it is not
 an azd service.
@@ -162,6 +163,7 @@ an azd service.
 | `api-functions/`, `api-functions.Tests/` | Azure Functions app and its tests |
 | `api-mcp/` | OAuth server, MCP tools and tests |
 | `manufacturing-agent/` | Hosted Manufacturing agent (Foundry `azure.ai.agent`) |
+| `finance-agent/` | Hosted AI Finance Manager agent (Foundry `azure.ai.agent`) |
 | `seed-job/` | Database seed container, SQL scripts and CSV data |
 | `infra/` | Bicep modules and the least-privilege deployer role |
 | `scripts/` | azd hooks, Foundry agent creation, utilities, data-management exports and data generators |

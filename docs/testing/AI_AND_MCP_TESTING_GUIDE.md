@@ -37,7 +37,7 @@ flowchart LR
 
 - A deployed environment selected in azd, with the seed job complete.
 - Python 3, plus `jq` for the examples.
-- The seeded identities described in [Authenticated scripts](AZURE_AUTHENTICATED_SCRIPTS.md): `manufacturing` (Peter) and `admin` (Ken). For customer-owned tools, use a disposable consumer account.
+- The seeded identities described in [Authenticated scripts](AZURE_AUTHENTICATED_SCRIPTS.md): `manufacturing` (Peter), `admin` (Ken), `finance` (Wendy) and `it-admin` (Jean). For customer-owned tools, use a disposable consumer account.
 
 ## Direct MCP calls
 

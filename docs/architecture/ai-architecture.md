@@ -1,9 +1,9 @@
 ---
 title: "AI architecture: Microsoft Foundry, agents, MCP tools and models"
-summary: How AdventureWorks uses one Microsoft Foundry account, quota-selected model deployments, 15 Foundry prompt agents plus a hosted manufacturing agent, delegated MCP tokens, Foundry guardrails and SQL vector search.
+summary: How AdventureWorks uses one Microsoft Foundry account, quota-selected model deployments, 15 Foundry prompt agents plus hosted Manufacturing and Finance agents, delegated MCP tokens, Foundry guardrails and SQL vector search.
 audience: [developer, security-reviewer, demo-presenter, ai-agent]
-components: [api-functions, api-mcp, manufacturing-agent, app, app-admin, app-manufacturing, seed-job, infra]
-related: [../features/ai/foundry-agents.md, ../features/manufacturing/manufacturing-agent.md, ../services/manufacturing-agent.md, ../services/api-mcp.md, identity-and-auth.md, request-flows.md]
+components: [api-functions, api-mcp, manufacturing-agent, finance-agent, app, app-admin, app-manufacturing, seed-job, infra]
+related: [../features/ai/foundry-agents.md, ../features/manufacturing/manufacturing-agent.md, ../services/manufacturing-agent.md, ../services/finance-agent.md, ../features/finance/ai-finance-manager.md, ../services/api-mcp.md, identity-and-auth.md, request-flows.md]
 ---
 
 # AI architecture: Microsoft Foundry, agents, MCP tools and models
@@ -24,6 +24,7 @@ flowchart LR
     sf["Storefront chat,<br/>Help Me Choose, search"]
     adm["Admin chat,<br/>AI generation"]
     mfg["Manufacturing agent control"]
+    finui["AI Finance Manager control"]
   end
 
   subgraph fn["Azure Functions"]
@@ -32,6 +33,7 @@ flowchart LR
     fac["FoundryAgentClient"]
     srch["Semantic search"]
     mq["ManufacturingAgentQueueTrigger"]
+    fq["Finance agent queue trigger"]
   end
 
   subgraph foundry["Microsoft Foundry account + project"]
@@ -40,6 +42,7 @@ flowchart LR
     dep["Deployments: chat · embedding<br/>· optional gpt-image-2"]
     rai["RAI policy AdventureWorks-Eshop"]
     hosted["Hosted manufacturing-agent<br/>(Agent Framework, .NET 10)"]
+    hostedFin["Hosted finance-agent<br/>(Agent Framework, .NET 10)"]
   end
 
   mcp["api-mcp /mcp<br/>69 tools"]
@@ -50,6 +53,7 @@ flowchart LR
   adm --> gen
   sf --> srch
   mfg -->|"mode config"| mq
+  finui -->|"mode config, manual review"| fq
   chat --> fac
   gen --> fac
   fac -->|"GET definition"| defs
@@ -62,6 +66,9 @@ flowchart LR
   mq --> hosted
   hosted --> dep
   hosted -->|"managed-identity token"| mcp
+  fq --> hostedFin
+  hostedFin --> dep
+  hostedFin -->|"managed-identity token"| mcp
   mcp --> sql
 ```
 
@@ -180,6 +187,26 @@ Microsoft Agent Framework on .NET 10 and the Responses protocol.
 See [request flows](request-flows.md#7-hosted-manufacturing-agent-run),
 [manufacturing agent feature](../features/manufacturing/manufacturing-agent.md) and
 [hosted agent service](../services/manufacturing-agent.md).
+
+## Hosted AI Finance Manager
+
+The `finance-agent` azd service is a second Foundry hosted agent with the same structure,
+authentication and deployment as the Manufacturing agent.
+
+- The finance agent queue trigger calls `FINANCE_AGENT_ENDPOINT` after a manual review
+  request or when the `DatabaseChanges` handler sees cash fall below the configured floor
+  or runway.
+- **ReadOnly**, **ProposePending** and **Guided** use `mcp.access` and `finance.read` with
+  10 read tools. **FullyAutonomous** adds `finance.write` and four action tools
+  (`change_product_list_price`, `discontinue_product`, `adjust_promotion`,
+  `set_store_credit_hold`), which api-mcp allows only while the finance agent is in
+  FullyAutonomous mode with an unexpired auto-shutoff time.
+- The agent separates timing effects from structural losses and returns root causes with
+  evidence. In Guided mode a Decision model triages each proposal before a finance user
+  approves it in the admin portal.
+
+See [AI Finance Manager feature](../features/finance/ai-finance-manager.md) and
+[hosted agent service](../services/finance-agent.md).
 
 ## Embeddings and vector search
 

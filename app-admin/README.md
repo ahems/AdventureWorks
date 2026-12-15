@@ -9,9 +9,9 @@ related: [docs/apps/admin-portal.md, docs/architecture/realtime-eventing.md, doc
 # Admin portal app (`app-admin/`)
 
 The internal back-office for AdventureWorks employees: dashboard KPIs, products,
-customers, orders, B2B stores, reviews, promotions, stale carts, reports, simulators
-and AI utilities. Only employees can sign in (api-mcp OAuth, authorization code +
-PKCE). For the page map and feature tour, see
+customers, orders, B2B stores, reviews, promotions, stale carts, finance (cash ledger,
+drill-downs and the AI Finance Manager), reports, simulators and AI utilities. Only
+employees can sign in (api-mcp OAuth, authorization code + PKCE). For the page map and feature tour, see
 **[docs/apps/admin-portal.md](../docs/apps/admin-portal.md)**.
 
 **Tech and hosting:** React 18.3, TypeScript, Vite, Tailwind CSS, shadcn/ui, TanStack

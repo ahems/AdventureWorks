@@ -39,7 +39,7 @@ The `API_MCP_URL` and `MCP_SERVICE_URL` azd outputs end in `/mcp`. Strip it to g
 - Tokens are RS256 JWTs signed with the `mcp-signing` certificate, which api-mcp reads from Key Vault (`MCP_SIGNING_KEY_VAULT_URI`, `MCP_SIGNING_CERTIFICATE_NAME`) with its managed identity.
 - Each token's audience is one resource: `<issuer>/mcp`, `<issuer>/dab` or `<issuer>/functions`. DAB and Functions validate the issuer and their own audience.
 - Tokens are self-contained. The OpenIddict client and scope store is an in-memory EF Core database that is rebuilt on every start, so there is no token database.
-- First-party clients are `adventureworks-eshop`, `adventureworks-admin`, `adventureworks-manufacturing` and `adventureworks-inspector`. Azure workloads (the Functions app and the hosted Manufacturing agent) use `adventureworks-agents` with the managed-identity grant.
+- First-party clients are `adventureworks-eshop`, `adventureworks-admin`, `adventureworks-manufacturing` and `adventureworks-inspector`. Azure workloads (the Functions app and the hosted Manufacturing and Finance agents) use `adventureworks-agents` with the managed-identity grant.
 
 ## MCP tools
 

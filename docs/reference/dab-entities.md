@@ -48,6 +48,8 @@ A caller picks a role with the `X-MS-API-ROLE` header. The role must be in the `
 | `inventory-admin` | Admin portal inventory staff (read-only) | 65 | 0 |
 | `operations-admin` | Admin portal operations staff | 66 | 10 |
 | `executive-admin` | Admin portal executives (all entities) | 69 | 62 |
+| `it-admin` | Admin portal regular administrator (Information Services) | 67 | 55 |
+| `finance-admin` | Admin portal finance staff (read-only through DAB) | 67 | 0 |
 | `manufacturing-engineer` | Manufacturing portal users | 46 | 8 |
 
 Consumer and authenticated writes are limited to their own rows on `BusinessEntity`, `Customer`, `EmailAddress`, `Person`, `PersonCreditCard`, `PersonPhone` and `ProductReview`. Manufacturing engineers can write `BillOfMaterials`, `Location`, `Product`, `ProductInventory`, `ProductModel`, `ScrapReason`, `WorkOrder` and `WorkOrderRouting`.
@@ -56,13 +58,13 @@ Admin-role writes follow the role's api-mcp Functions write scopes (`Application
 
 | Entities | Write scope | Admin roles that can write |
 |---|---|---|
-| Customer data: `BusinessEntity`, `BusinessEntityAddress`, `BusinessEntityContact`, `CreditCard`, `Customer`, `EmailAddress`, `Person`, `PersonCreditCard`, `PersonPhone`, `Store` | `customers.write` | sales, marketing, operations, executive |
-| Orders: `SalesOrderHeader`, `SalesOrderDetail`, `SalesOrderHeaderSalesReason` | `orders.write` | executive |
-| `Product`, `ProductModel`, `ProductInventory` | `admin.write` or `manufacturing.write` | marketing, executive (plus `manufacturing-engineer`) |
+| Customer data: `BusinessEntity`, `BusinessEntityAddress`, `BusinessEntityContact`, `CreditCard`, `Customer`, `EmailAddress`, `Person`, `PersonCreditCard`, `PersonPhone`, `Store` | `customers.write` | sales, marketing, operations, IT, executive |
+| Orders: `SalesOrderHeader`, `SalesOrderDetail`, `SalesOrderHeaderSalesReason` | `orders.write` | IT, executive |
+| `Product`, `ProductModel`, `ProductInventory` | `admin.write` or `manufacturing.write` | marketing, IT, executive (plus `manufacturing-engineer`) |
 | Manufacturing tables: `BillOfMaterials`, `Location`, `ScrapReason`, `TransactionHistory`, `TransactionHistoryArchive`, `WorkOrder`, `WorkOrderRouting` | `manufacturing.write` | executive (plus `manufacturing-engineer`) |
-| Everything else (catalog, promotions, reviews, reference data, HR, purchasing) | `admin.write` | marketing, executive |
+| Everything else (catalog, promotions, reviews, reference data, HR, purchasing) | `admin.write` | marketing, IT, executive |
 
-Other admin roles keep read access. `inventory-admin` has no write scope and is read-only. `executive-admin` keeps every admin write, including manufacturing tables it has no `manufacturing.write` scope for, because the validator requires it to be a superset of the other roles. `tests/auth/validate.py` (`dab_write_decision_violations`) enforces this alignment.
+Other admin roles keep read access. `inventory-admin` and `finance-admin` have no DAB write scope and are read-only; finance changes go through the Functions finance routes. `executive-admin` keeps every admin write, including manufacturing tables it has no `manufacturing.write` scope for, because the validator requires it to be a superset of the other roles. `tests/auth/validate.py` (`dab_write_decision_violations`) enforces this alignment.
 
 ## Row-level policies
 
@@ -78,7 +80,7 @@ DAB database policies filter rows by claims in the token, so shoppers only see a
 
 Shoppers cannot update or delete a `ProductReview` through DAB. Helpful votes go through the Functions route `POST`/`DELETE /api/reviews/{id}/vote`, which stores one `Production.ProductReviewVote` row per shopper and review and changes `HelpfulVotes` in the same transaction. Shoppers cannot vote for their own review.
 
-The sales, marketing, operations and executive admin roles (the roles with `customers.read`) can read every `ShoppingCartItem` for the admin Smart Cart Recovery page. Only shoppers can change carts, through owned Functions routes.
+The sales, marketing, operations, IT, finance and executive admin roles (the roles with `customers.read`) can read every `ShoppingCartItem` for the admin Smart Cart Recovery page. Only shoppers can change carts, through owned Functions routes.
 
 ## Tables not exposed through DAB
 
@@ -98,97 +100,97 @@ Permission letters: **C** create, **R** read, **U** update, **D** delete, **—*
 
 ### `Production` schema (27 entities)
 
-| Entity | Source | GraphQL list / single | anon | consumer, authenticated | sales | marketing | inventory | operations | executive | mfg engineer | Field limits and row policies |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| `UnitMeasure` | `Production.UnitMeasure` | `unitMeasures` / `unitMeasure_by_pk` | R | R | R | CRUD | R | R | CRUD | R | — |
-| `Culture` | `Production.Culture` | `cultures` / `culture_by_pk` | R | R | R | CRUD | R | R | CRUD | R | — |
-| `Illustration` | `Production.Illustration` | `illustrations` / `illustration_by_pk` | R | R | R | CRUD | R | R | CRUD | R | — |
-| `Location` | `Production.Location` | `locations` / `location_by_pk` | — | — | R | R | R | R | CRUD | CRUD | — |
-| `ProductCategory` | `Production.ProductCategory` | `productCategories` / `productCategory_by_pk` | R | R | R | CRUD | R | R | CRUD | R | — |
-| `ProductSubcategory` | `Production.ProductSubcategory` | `productSubcategories` / `productSubcategory_by_pk` | R | R | R | CRUD | R | R | CRUD | R | — |
-| `ProductModel` | `Production.ProductModel` | `productModels` / `productModel_by_pk` | R | R | R | CRUD | R | R | CRUD | CRUD | — |
-| `ProductDescription` | `Production.ProductDescription` | `productDescriptions` / `productDescription_by_pk` | R | R | R | CRUD | R | R | CRUD | R | — |
-| `ProductModelProductDescriptionCulture` | `Production.ProductModelProductDescriptionCulture` | `productModelProductDescriptionCultures` / `productModelProductDescriptionCulture_by_pk` | R | R | R | CRUD | R | R | CRUD | R | — |
-| `ProductSearch` | `Production.vProductSearch` (view; keys ProductID, ProductDescriptionID) | `productSearches` / `productSearch_by_pk` | R | R | R | R | R | R | R | R | — |
-| `ProductModelIllustration` | `Production.ProductModelIllustration` | `productModelIllustrations` / `productModelIllustration_by_pk` | R | R | R | CRUD | R | R | CRUD | R | — |
-| `Product` | `Production.Product` | `products` / `product_by_pk` | R | R | R | CRUD | R | R | CRUD | CRUD | anonymous/authenticated/consumer read: excludes StandardCost, SafetyStockLevel, ReorderPoint, DaysToManufacture |
-| `ProductName` | `Production.ProductName` | `productNames` / `productName_by_pk` | R | R | R | CRUD | R | R | CRUD | R | — |
-| `ProductCostHistory` | `Production.ProductCostHistory` | `productCostHistories` / `productCostHistory_by_pk` | — | — | R | CRUD | R | R | CRUD | R | — |
-| `ProductListPriceHistory` | `Production.ProductListPriceHistory` | `productListPriceHistories` / `productListPriceHistory_by_pk` | R | R | R | CRUD | R | R | CRUD | R | — |
-| `ProductInventory` | `Production.ProductInventory` | `productInventories` / `productInventory_by_pk` | R | R | R | CRUD | R | R | CRUD | CRUD | anonymous/authenticated/consumer read: excludes Shelf, Bin |
-| `ScrapReason` | `Production.ScrapReason` | `scrapReasons` / `scrapReason_by_pk` | — | — | — | — | R | R | CRUD | CRUD | — |
-| `ProductPhoto` | `Production.ProductPhoto` | `productPhotos` / `productPhoto_by_pk` | R | R | R | CRUD | R | R | CRUD | R | — |
-| `ProductProductPhoto` | `Production.ProductProductPhoto` | `productProductPhotos` / `productProductPhoto_by_pk` | R | R | R | CRUD | R | R | CRUD | R | — |
-| `TransactionHistory` | `Production.TransactionHistory` | `transactionHistories` / `transactionHistory_by_pk` | — | — | R | R | R | R | CRUD | R | — |
-| `TransactionHistoryArchive` | `Production.TransactionHistoryArchive` | `transactionHistoryArchives` / `transactionHistoryArchive_by_pk` | — | — | R | R | R | R | CRUD | — | — |
-| `WorkOrder` | `Production.WorkOrder` | `workOrders` / `workOrder_by_pk` | — | — | — | — | R | R | CRUD | CRUD | — |
-| `WorkOrderRouting` | `Production.WorkOrderRouting` | `workOrderRoutings` / `workOrderRouting_by_pk` | — | — | — | — | R | R | CRUD | CRUD | — |
-| `ProductReview` | `Production.ProductReview` | `productReviews` / `productReview_by_pk` | R | CR | R | CRUD | R | R | CRUD | R | anonymous/authenticated/consumer/manufacturing-engineer read: excludes EmailAddress<br>authenticated/consumer create: only ProductID, ReviewerName, ReviewDate, EmailAddress, Rating, Comments, UserID; policy `@item.UserID eq @claims.business_entity_id`<br>no consumer update or delete; helpful votes use `POST /api/reviews/{id}/vote` |
-| `ProductReviewReply` | `Production.ProductReviewReply` | `productReviewReplies` / `productReviewReply_by_pk` | R | R | R | CRUD | R | R | CRUD | — | — |
-| `BillOfMaterials` | `Production.BillOfMaterials` | `billOfMaterials` / `billOfMaterials_by_pk` | — | — | — | — | R | R | CRUD | CRUD | — |
-| `HelpMeChoose` | `Production.vHelpMeChoose` (view; keys CultureID, ProductID) | `helpMeChooses` / `helpMeChoose_by_pk` | R | R | R | R | R | R | R | R | — |
+| Entity | Source | GraphQL list / single | anon | consumer, authenticated | sales | marketing | inventory | operations | executive | IT | finance | mfg engineer | Field limits and row policies |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `UnitMeasure` | `Production.UnitMeasure` | `unitMeasures` / `unitMeasure_by_pk` | R | R | R | CRUD | R | R | CRUD | CRUD | R | R | — |
+| `Culture` | `Production.Culture` | `cultures` / `culture_by_pk` | R | R | R | CRUD | R | R | CRUD | CRUD | R | R | — |
+| `Illustration` | `Production.Illustration` | `illustrations` / `illustration_by_pk` | R | R | R | CRUD | R | R | CRUD | CRUD | R | R | — |
+| `Location` | `Production.Location` | `locations` / `location_by_pk` | — | — | R | R | R | R | CRUD | R | R | CRUD | — |
+| `ProductCategory` | `Production.ProductCategory` | `productCategories` / `productCategory_by_pk` | R | R | R | CRUD | R | R | CRUD | CRUD | R | R | — |
+| `ProductSubcategory` | `Production.ProductSubcategory` | `productSubcategories` / `productSubcategory_by_pk` | R | R | R | CRUD | R | R | CRUD | CRUD | R | R | — |
+| `ProductModel` | `Production.ProductModel` | `productModels` / `productModel_by_pk` | R | R | R | CRUD | R | R | CRUD | CRUD | R | CRUD | — |
+| `ProductDescription` | `Production.ProductDescription` | `productDescriptions` / `productDescription_by_pk` | R | R | R | CRUD | R | R | CRUD | CRUD | R | R | — |
+| `ProductModelProductDescriptionCulture` | `Production.ProductModelProductDescriptionCulture` | `productModelProductDescriptionCultures` / `productModelProductDescriptionCulture_by_pk` | R | R | R | CRUD | R | R | CRUD | CRUD | R | R | — |
+| `ProductSearch` | `Production.vProductSearch` (view; keys ProductID, ProductDescriptionID) | `productSearches` / `productSearch_by_pk` | R | R | R | R | R | R | R | R | R | R | — |
+| `ProductModelIllustration` | `Production.ProductModelIllustration` | `productModelIllustrations` / `productModelIllustration_by_pk` | R | R | R | CRUD | R | R | CRUD | CRUD | R | R | — |
+| `Product` | `Production.Product` | `products` / `product_by_pk` | R | R | R | CRUD | R | R | CRUD | CRUD | R | CRUD | anonymous/authenticated/consumer read: excludes StandardCost, SafetyStockLevel, ReorderPoint, DaysToManufacture |
+| `ProductName` | `Production.ProductName` | `productNames` / `productName_by_pk` | R | R | R | CRUD | R | R | CRUD | CRUD | R | R | — |
+| `ProductCostHistory` | `Production.ProductCostHistory` | `productCostHistories` / `productCostHistory_by_pk` | — | — | R | CRUD | R | R | CRUD | CRUD | R | R | — |
+| `ProductListPriceHistory` | `Production.ProductListPriceHistory` | `productListPriceHistories` / `productListPriceHistory_by_pk` | R | R | R | CRUD | R | R | CRUD | CRUD | R | R | — |
+| `ProductInventory` | `Production.ProductInventory` | `productInventories` / `productInventory_by_pk` | R | R | R | CRUD | R | R | CRUD | CRUD | R | CRUD | anonymous/authenticated/consumer read: excludes Shelf, Bin |
+| `ScrapReason` | `Production.ScrapReason` | `scrapReasons` / `scrapReason_by_pk` | — | — | — | — | R | R | CRUD | R | R | CRUD | — |
+| `ProductPhoto` | `Production.ProductPhoto` | `productPhotos` / `productPhoto_by_pk` | R | R | R | CRUD | R | R | CRUD | CRUD | R | R | — |
+| `ProductProductPhoto` | `Production.ProductProductPhoto` | `productProductPhotos` / `productProductPhoto_by_pk` | R | R | R | CRUD | R | R | CRUD | CRUD | R | R | — |
+| `TransactionHistory` | `Production.TransactionHistory` | `transactionHistories` / `transactionHistory_by_pk` | — | — | R | R | R | R | CRUD | R | R | R | — |
+| `TransactionHistoryArchive` | `Production.TransactionHistoryArchive` | `transactionHistoryArchives` / `transactionHistoryArchive_by_pk` | — | — | R | R | R | R | CRUD | R | R | — | — |
+| `WorkOrder` | `Production.WorkOrder` | `workOrders` / `workOrder_by_pk` | — | — | — | — | R | R | CRUD | R | R | CRUD | — |
+| `WorkOrderRouting` | `Production.WorkOrderRouting` | `workOrderRoutings` / `workOrderRouting_by_pk` | — | — | — | — | R | R | CRUD | R | R | CRUD | — |
+| `ProductReview` | `Production.ProductReview` | `productReviews` / `productReview_by_pk` | R | CR | R | CRUD | R | R | CRUD | CRUD | R | R | anonymous/authenticated/consumer/manufacturing-engineer read: excludes EmailAddress<br>authenticated/consumer create: only ProductID, ReviewerName, ReviewDate, EmailAddress, Rating, Comments, UserID; policy `@item.UserID eq @claims.business_entity_id`<br>no consumer update or delete; helpful votes use `POST /api/reviews/{id}/vote` |
+| `ProductReviewReply` | `Production.ProductReviewReply` | `productReviewReplies` / `productReviewReply_by_pk` | R | R | R | CRUD | R | R | CRUD | CRUD | R | — | — |
+| `BillOfMaterials` | `Production.BillOfMaterials` | `billOfMaterials` / `billOfMaterials_by_pk` | — | — | — | — | R | R | CRUD | R | R | CRUD | — |
+| `HelpMeChoose` | `Production.vHelpMeChoose` (view; keys CultureID, ProductID) | `helpMeChooses` / `helpMeChoose_by_pk` | R | R | R | R | R | R | R | R | R | R | — |
 
 ### `Sales` schema (19 entities)
 
-| Entity | Source | GraphQL list / single | anon | consumer, authenticated | sales | marketing | inventory | operations | executive | mfg engineer | Field limits and row policies |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| `Currency` | `Sales.Currency` | `currencies` / `currency_by_pk` | R | R | R | CRUD | R | R | CRUD | R | — |
-| `SalesReason` | `Sales.SalesReason` | `salesReasons` / `salesReason_by_pk` | R | R | R | CRUD | R | R | CRUD | R | — |
-| `CreditCard` | `Sales.CreditCard` | `creditCards` / `creditCard_by_pk` | — | — | CRUD | CRUD | R | CRUD | CRUD | — | — |
-| `CurrencyRate` | `Sales.CurrencyRate` | `currencyRates` / `currencyRate_by_pk` | R | R | R | CRUD | R | R | CRUD | R | — |
-| `SalesTerritory` | `Sales.SalesTerritory` | `salesTerritories` / `salesTerritory_by_pk` | R | R | R | CRUD | R | R | CRUD | R | — |
-| `PersonCreditCard` | `Sales.PersonCreditCard` | `personCreditCards` / `personCreditCard_by_pk` | — | RD | CRUD | CRUD | R | CRUD | CRUD | — | authenticated/consumer read: policy `@item.BusinessEntityID eq @claims.business_entity_id`<br>authenticated/consumer delete: policy `@item.BusinessEntityID eq @claims.business_entity_id` |
-| `SalesPerson` | `Sales.SalesPerson` | `salesPeople` / `salesPerson_by_pk` | — | — | R | CRUD | R | R | CRUD | — | — |
-| `Store` | `Sales.Store` | `stores` / `store_by_pk` | — | — | CRUD | CRUD | R | CRUD | CRUD | — | — |
-| `Customer` | `Sales.Customer` | `customers` / `customer_by_pk` | — | CR | CRUD | CRUD | R | CRUD | CRUD | — | authenticated/consumer read: excludes rowguid, ModifiedDate; policy `@item.PersonID eq @claims.business_entity_id`<br>authenticated/consumer create: only PersonID, TerritoryID; policy `@item.PersonID eq @claims.business_entity_id` |
-| `SpecialOffer` | `Sales.SpecialOffer` | `specialOffers` / `specialOffer_by_pk` | R | R | R | CRUD | R | R | CRUD | R | — |
-| `SpecialOfferProduct` | `Sales.SpecialOfferProduct` | `specialOfferProducts` / `specialOfferProduct_by_pk` | R | R | R | CRUD | R | R | CRUD | R | — |
-| `SalesOrderHeader` | `Sales.SalesOrderHeader` | `salesOrderHeaders` / `salesOrderHeader_by_pk` | — | R | R | R | R | R | CRUD | R | authenticated/consumer read: policy `@item.CustomerID eq @claims.customer_id`<br>manufacturing-engineer read: only SalesOrderID, SalesOrderNumber, OrderDate, DueDate, Status, OnlineOrderFlag, CustomerID, TotalDue |
-| `SalesOrderDetail` | `Sales.SalesOrderDetail` | `salesOrderDetails` / `salesOrderDetail_by_pk` | — | — | R | R | R | R | CRUD | R | manufacturing-engineer read: only SalesOrderID, SalesOrderDetailID, ProductID, OrderQty, LineTotal |
-| `SalesOrderHeaderSalesReason` | `Sales.SalesOrderHeaderSalesReason` | `salesOrderHeaderSalesReasons` / `salesOrderHeaderSalesReason_by_pk` | — | — | R | R | R | R | CRUD | — | — |
-| `ShoppingCartItem` | `Sales.ShoppingCartItem` | `shoppingCartItems` / `shoppingCartItem_by_pk` | — | R | R | R | — | R | R | — | authenticated/consumer read: policy `@item.ShoppingCartID eq @claims.business_entity_id`<br>sales/marketing/operations/executive admin: read only |
-| `CountryRegionCurrency` | `Sales.CountryRegionCurrency` | `countryRegionCurrencies` / `countryRegionCurrency_by_pk` | R | R | R | CRUD | R | R | CRUD | R | — |
-| `SalesTaxRate` | `Sales.SalesTaxRate` | `salesTaxRates` / `salesTaxRate_by_pk` | R | R | R | CRUD | R | R | CRUD | R | — |
-| `SalesPersonQuotaHistory` | `Sales.SalesPersonQuotaHistory` | `salesPersonQuotaHistories` / `salesPersonQuotaHistory_by_pk` | — | — | R | CRUD | R | R | CRUD | — | — |
-| `SalesTerritoryHistory` | `Sales.SalesTerritoryHistory` | `salesTerritoryHistories` / `salesTerritoryHistory_by_pk` | — | — | R | CRUD | R | R | CRUD | — | — |
+| Entity | Source | GraphQL list / single | anon | consumer, authenticated | sales | marketing | inventory | operations | executive | IT | finance | mfg engineer | Field limits and row policies |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `Currency` | `Sales.Currency` | `currencies` / `currency_by_pk` | R | R | R | CRUD | R | R | CRUD | CRUD | R | R | — |
+| `SalesReason` | `Sales.SalesReason` | `salesReasons` / `salesReason_by_pk` | R | R | R | CRUD | R | R | CRUD | CRUD | R | R | — |
+| `CreditCard` | `Sales.CreditCard` | `creditCards` / `creditCard_by_pk` | — | — | CRUD | CRUD | R | CRUD | CRUD | CRUD | R | — | — |
+| `CurrencyRate` | `Sales.CurrencyRate` | `currencyRates` / `currencyRate_by_pk` | R | R | R | CRUD | R | R | CRUD | CRUD | R | R | — |
+| `SalesTerritory` | `Sales.SalesTerritory` | `salesTerritories` / `salesTerritory_by_pk` | R | R | R | CRUD | R | R | CRUD | CRUD | R | R | — |
+| `PersonCreditCard` | `Sales.PersonCreditCard` | `personCreditCards` / `personCreditCard_by_pk` | — | RD | CRUD | CRUD | R | CRUD | CRUD | CRUD | R | — | authenticated/consumer read: policy `@item.BusinessEntityID eq @claims.business_entity_id`<br>authenticated/consumer delete: policy `@item.BusinessEntityID eq @claims.business_entity_id` |
+| `SalesPerson` | `Sales.SalesPerson` | `salesPeople` / `salesPerson_by_pk` | — | — | R | CRUD | R | R | CRUD | CRUD | R | — | — |
+| `Store` | `Sales.Store` | `stores` / `store_by_pk` | — | — | CRUD | CRUD | R | CRUD | CRUD | CRUD | R | — | — |
+| `Customer` | `Sales.Customer` | `customers` / `customer_by_pk` | — | CR | CRUD | CRUD | R | CRUD | CRUD | CRUD | R | — | authenticated/consumer read: excludes rowguid, ModifiedDate; policy `@item.PersonID eq @claims.business_entity_id`<br>authenticated/consumer create: only PersonID, TerritoryID; policy `@item.PersonID eq @claims.business_entity_id` |
+| `SpecialOffer` | `Sales.SpecialOffer` | `specialOffers` / `specialOffer_by_pk` | R | R | R | CRUD | R | R | CRUD | CRUD | R | R | — |
+| `SpecialOfferProduct` | `Sales.SpecialOfferProduct` | `specialOfferProducts` / `specialOfferProduct_by_pk` | R | R | R | CRUD | R | R | CRUD | CRUD | R | R | — |
+| `SalesOrderHeader` | `Sales.SalesOrderHeader` | `salesOrderHeaders` / `salesOrderHeader_by_pk` | — | R | R | R | R | R | CRUD | CRUD | R | R | authenticated/consumer read: policy `@item.CustomerID eq @claims.customer_id`<br>manufacturing-engineer read: only SalesOrderID, SalesOrderNumber, OrderDate, DueDate, Status, OnlineOrderFlag, CustomerID, TotalDue |
+| `SalesOrderDetail` | `Sales.SalesOrderDetail` | `salesOrderDetails` / `salesOrderDetail_by_pk` | — | — | R | R | R | R | CRUD | CRUD | R | R | manufacturing-engineer read: only SalesOrderID, SalesOrderDetailID, ProductID, OrderQty, LineTotal |
+| `SalesOrderHeaderSalesReason` | `Sales.SalesOrderHeaderSalesReason` | `salesOrderHeaderSalesReasons` / `salesOrderHeaderSalesReason_by_pk` | — | — | R | R | R | R | CRUD | CRUD | R | — | — |
+| `ShoppingCartItem` | `Sales.ShoppingCartItem` | `shoppingCartItems` / `shoppingCartItem_by_pk` | — | R | R | R | — | R | R | R | R | — | authenticated/consumer read: policy `@item.ShoppingCartID eq @claims.business_entity_id`<br>sales/marketing/operations/IT/finance/executive admin: read only |
+| `CountryRegionCurrency` | `Sales.CountryRegionCurrency` | `countryRegionCurrencies` / `countryRegionCurrency_by_pk` | R | R | R | CRUD | R | R | CRUD | CRUD | R | R | — |
+| `SalesTaxRate` | `Sales.SalesTaxRate` | `salesTaxRates` / `salesTaxRate_by_pk` | R | R | R | CRUD | R | R | CRUD | CRUD | R | R | — |
+| `SalesPersonQuotaHistory` | `Sales.SalesPersonQuotaHistory` | `salesPersonQuotaHistories` / `salesPersonQuotaHistory_by_pk` | — | — | R | CRUD | R | R | CRUD | CRUD | R | — | — |
+| `SalesTerritoryHistory` | `Sales.SalesTerritoryHistory` | `salesTerritoryHistories` / `salesTerritoryHistory_by_pk` | — | — | R | CRUD | R | R | CRUD | CRUD | R | — | — |
 
 ### `Person` schema (12 entities)
 
-| Entity | Source | GraphQL list / single | anon | consumer, authenticated | sales | marketing | inventory | operations | executive | mfg engineer | Field limits and row policies |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| `AddressType` | `Person.AddressType` | `addressTypes` / `addressType_by_pk` | R | R | R | CRUD | R | R | CRUD | R | — |
-| `ContactType` | `Person.ContactType` | `contactTypes` / `contactType_by_pk` | R | R | R | CRUD | R | R | CRUD | R | — |
-| `PhoneNumberType` | `Person.PhoneNumberType` | `phoneNumberTypes` / `phoneNumberType_by_pk` | R | R | R | CRUD | R | R | CRUD | R | — |
-| `CountryRegion` | `Person.CountryRegion` | `countryRegions` / `countryRegion_by_pk` | R | R | R | CRUD | R | R | CRUD | R | — |
-| `StateProvince` | `Person.StateProvince` | `stateProvinces` / `stateProvince_by_pk` | R | R | R | CRUD | R | R | CRUD | R | — |
-| `BusinessEntity` | `Person.BusinessEntity` | `businessEntities` / `businessEntity_by_pk` | — | RD | CRUD | CRUD | R | CRUD | CRUD | — | authenticated/consumer read: policy `@item.BusinessEntityID eq @claims.business_entity_id`<br>authenticated/consumer delete: policy `@item.BusinessEntityID eq @claims.business_entity_id` |
-| `BusinessEntityAddress` | `Person.BusinessEntityAddress` | `businessEntityAddresses` / `businessEntityAddress_by_pk` | — | R | CRUD | CRUD | R | CRUD | CRUD | — | authenticated/consumer read: policy `@item.BusinessEntityID eq @claims.business_entity_id` |
-| `Person` | `Person.Person` | `people` / `person_by_pk` | — | RUD | CRUD | CRUD | R | CRUD | CRUD | — | authenticated/consumer read: policy `@item.BusinessEntityID eq @claims.business_entity_id`<br>authenticated/consumer update: excludes rowguid, ModifiedDate; policy `@item.BusinessEntityID eq @claims.business_entity_id`<br>authenticated/consumer delete: policy `@item.BusinessEntityID eq @claims.business_entity_id` |
-| `Password` | `Person.Password` | `passwords` / `password_by_pk` | — | — | — | — | — | — | R | — | executive-admin read: excludes PasswordHash, PasswordSalt |
-| `EmailAddress` | `Person.EmailAddress` | `emailAddresses` / `emailAddress_by_pk` | — | CRUD | CRUD | CRUD | R | CRUD | CRUD | — | authenticated/consumer create: only BusinessEntityID, EmailAddress; policy `@item.BusinessEntityID eq @claims.business_entity_id`<br>authenticated/consumer read: policy `@item.BusinessEntityID eq @claims.business_entity_id`<br>authenticated/consumer update: policy `@item.BusinessEntityID eq @claims.business_entity_id`<br>authenticated/consumer delete: policy `@item.BusinessEntityID eq @claims.business_entity_id` |
-| `PersonPhone` | `Person.PersonPhone` | `personPhones` / `personPhone_by_pk` | — | CRUD | CRUD | CRUD | R | CRUD | CRUD | — | authenticated/consumer create: policy `@item.BusinessEntityID eq @claims.business_entity_id`<br>authenticated/consumer read: policy `@item.BusinessEntityID eq @claims.business_entity_id`<br>authenticated/consumer update: policy `@item.BusinessEntityID eq @claims.business_entity_id`<br>authenticated/consumer delete: policy `@item.BusinessEntityID eq @claims.business_entity_id` |
-| `BusinessEntityContact` | `Person.BusinessEntityContact` | `businessEntityContacts` / `businessEntityContact_by_pk` | — | — | CRUD | CRUD | R | CRUD | CRUD | — | — |
+| Entity | Source | GraphQL list / single | anon | consumer, authenticated | sales | marketing | inventory | operations | executive | IT | finance | mfg engineer | Field limits and row policies |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `AddressType` | `Person.AddressType` | `addressTypes` / `addressType_by_pk` | R | R | R | CRUD | R | R | CRUD | CRUD | R | R | — |
+| `ContactType` | `Person.ContactType` | `contactTypes` / `contactType_by_pk` | R | R | R | CRUD | R | R | CRUD | CRUD | R | R | — |
+| `PhoneNumberType` | `Person.PhoneNumberType` | `phoneNumberTypes` / `phoneNumberType_by_pk` | R | R | R | CRUD | R | R | CRUD | CRUD | R | R | — |
+| `CountryRegion` | `Person.CountryRegion` | `countryRegions` / `countryRegion_by_pk` | R | R | R | CRUD | R | R | CRUD | CRUD | R | R | — |
+| `StateProvince` | `Person.StateProvince` | `stateProvinces` / `stateProvince_by_pk` | R | R | R | CRUD | R | R | CRUD | CRUD | R | R | — |
+| `BusinessEntity` | `Person.BusinessEntity` | `businessEntities` / `businessEntity_by_pk` | — | RD | CRUD | CRUD | R | CRUD | CRUD | CRUD | R | — | authenticated/consumer read: policy `@item.BusinessEntityID eq @claims.business_entity_id`<br>authenticated/consumer delete: policy `@item.BusinessEntityID eq @claims.business_entity_id` |
+| `BusinessEntityAddress` | `Person.BusinessEntityAddress` | `businessEntityAddresses` / `businessEntityAddress_by_pk` | — | R | CRUD | CRUD | R | CRUD | CRUD | CRUD | R | — | authenticated/consumer read: policy `@item.BusinessEntityID eq @claims.business_entity_id` |
+| `Person` | `Person.Person` | `people` / `person_by_pk` | — | RUD | CRUD | CRUD | R | CRUD | CRUD | CRUD | R | — | authenticated/consumer read: policy `@item.BusinessEntityID eq @claims.business_entity_id`<br>authenticated/consumer update: excludes rowguid, ModifiedDate; policy `@item.BusinessEntityID eq @claims.business_entity_id`<br>authenticated/consumer delete: policy `@item.BusinessEntityID eq @claims.business_entity_id` |
+| `Password` | `Person.Password` | `passwords` / `password_by_pk` | — | — | — | — | — | — | R | R | — | — | executive-admin and it-admin read: excludes PasswordHash, PasswordSalt |
+| `EmailAddress` | `Person.EmailAddress` | `emailAddresses` / `emailAddress_by_pk` | — | CRUD | CRUD | CRUD | R | CRUD | CRUD | CRUD | R | — | authenticated/consumer create: only BusinessEntityID, EmailAddress; policy `@item.BusinessEntityID eq @claims.business_entity_id`<br>authenticated/consumer read: policy `@item.BusinessEntityID eq @claims.business_entity_id`<br>authenticated/consumer update: policy `@item.BusinessEntityID eq @claims.business_entity_id`<br>authenticated/consumer delete: policy `@item.BusinessEntityID eq @claims.business_entity_id` |
+| `PersonPhone` | `Person.PersonPhone` | `personPhones` / `personPhone_by_pk` | — | CRUD | CRUD | CRUD | R | CRUD | CRUD | CRUD | R | — | authenticated/consumer create: policy `@item.BusinessEntityID eq @claims.business_entity_id`<br>authenticated/consumer read: policy `@item.BusinessEntityID eq @claims.business_entity_id`<br>authenticated/consumer update: policy `@item.BusinessEntityID eq @claims.business_entity_id`<br>authenticated/consumer delete: policy `@item.BusinessEntityID eq @claims.business_entity_id` |
+| `BusinessEntityContact` | `Person.BusinessEntityContact` | `businessEntityContacts` / `businessEntityContact_by_pk` | — | — | CRUD | CRUD | R | CRUD | CRUD | CRUD | R | — | — |
 
 ### `Purchasing` schema (5 entities)
 
-| Entity | Source | GraphQL list / single | anon | consumer, authenticated | sales | marketing | inventory | operations | executive | mfg engineer | Field limits and row policies |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| `ShipMethod` | `Purchasing.ShipMethod` | `shipMethods` / `shipMethod_by_pk` | R | R | R | CRUD | R | R | CRUD | R | — |
-| `Vendor` | `Purchasing.Vendor` | `vendors` / `vendor_by_pk` | — | — | R | CRUD | R | R | CRUD | R | — |
-| `ProductVendor` | `Purchasing.ProductVendor` | `productVendors` / `productVendor_by_pk` | — | — | R | CRUD | R | R | CRUD | — | — |
-| `PurchaseOrderHeader` | `Purchasing.PurchaseOrderHeader` | `purchaseOrderHeaders` / `purchaseOrderHeader_by_pk` | — | — | R | CRUD | R | R | CRUD | R | — |
-| `PurchaseOrderDetail` | `Purchasing.PurchaseOrderDetail` | `purchaseOrderDetails` / `purchaseOrderDetail_by_pk` | — | — | R | CRUD | R | R | CRUD | R | — |
+| Entity | Source | GraphQL list / single | anon | consumer, authenticated | sales | marketing | inventory | operations | executive | IT | finance | mfg engineer | Field limits and row policies |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `ShipMethod` | `Purchasing.ShipMethod` | `shipMethods` / `shipMethod_by_pk` | R | R | R | CRUD | R | R | CRUD | CRUD | R | R | — |
+| `Vendor` | `Purchasing.Vendor` | `vendors` / `vendor_by_pk` | — | — | R | CRUD | R | R | CRUD | CRUD | R | R | — |
+| `ProductVendor` | `Purchasing.ProductVendor` | `productVendors` / `productVendor_by_pk` | — | — | R | CRUD | R | R | CRUD | CRUD | R | — | — |
+| `PurchaseOrderHeader` | `Purchasing.PurchaseOrderHeader` | `purchaseOrderHeaders` / `purchaseOrderHeader_by_pk` | — | — | R | CRUD | R | R | CRUD | CRUD | R | R | — |
+| `PurchaseOrderDetail` | `Purchasing.PurchaseOrderDetail` | `purchaseOrderDetails` / `purchaseOrderDetail_by_pk` | — | — | R | CRUD | R | R | CRUD | CRUD | R | R | — |
 
 ### `HumanResources` schema (6 entities)
 
-| Entity | Source | GraphQL list / single | anon | consumer, authenticated | sales | marketing | inventory | operations | executive | mfg engineer | Field limits and row policies |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| `Department` | `HumanResources.Department` | `departments` / `department_by_pk` | — | — | R | CRUD | R | R | CRUD | R | — |
-| `Shift` | `HumanResources.Shift` | `shifts` / `shift_by_pk` | — | — | R | CRUD | R | R | CRUD | R | — |
-| `EmployeeDepartmentHistory` | `HumanResources.EmployeeDepartmentHistory` | `employeeDepartmentHistories` / `employeeDepartmentHistory_by_pk` | — | — | R | CRUD | R | R | CRUD | — | — |
-| `EmployeePayHistory` | `HumanResources.EmployeePayHistory` | `employeePayHistories` / `employeePayHistory_by_pk` | — | — | — | — | — | — | R | — | — |
-| `JobCandidate` | `HumanResources.JobCandidate` | `jobCandidates` / `jobCandidate_by_pk` | — | — | — | — | — | — | R | — | — |
-| `Employee` | `HumanResources.vEmployee` (view; keys BusinessEntityID) | `employees` / `employee_by_pk` | — | — | R | R | R | R | R | — | — |
+| Entity | Source | GraphQL list / single | anon | consumer, authenticated | sales | marketing | inventory | operations | executive | IT | finance | mfg engineer | Field limits and row policies |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `Department` | `HumanResources.Department` | `departments` / `department_by_pk` | — | — | R | CRUD | R | R | CRUD | CRUD | R | R | — |
+| `Shift` | `HumanResources.Shift` | `shifts` / `shift_by_pk` | — | — | R | CRUD | R | R | CRUD | CRUD | R | R | — |
+| `EmployeeDepartmentHistory` | `HumanResources.EmployeeDepartmentHistory` | `employeeDepartmentHistories` / `employeeDepartmentHistory_by_pk` | — | — | R | CRUD | R | R | CRUD | CRUD | R | — | — |
+| `EmployeePayHistory` | `HumanResources.EmployeePayHistory` | `employeePayHistories` / `employeePayHistory_by_pk` | — | — | — | — | — | — | R | — | R | — | — |
+| `JobCandidate` | `HumanResources.JobCandidate` | `jobCandidates` / `jobCandidate_by_pk` | — | — | — | — | — | — | R | — | — | — | — |
+| `Employee` | `HumanResources.vEmployee` (view; keys BusinessEntityID) | `employees` / `employee_by_pk` | — | — | R | R | R | R | R | R | R | — | — |
 ## Relationships
 
 Relationships are declared explicitly in `dab-config.json` and appear as nested fields in GraphQL, for example `products { items { subcategory { Name } } }`. `one` returns a single object; `many` returns a paginated `{ items }` list.

@@ -1,6 +1,6 @@
 ---
 title: Azure Functions app (api-functions/) — .NET 10 isolated on Flex Consumption
-summary: Component README for the AdventureWorks serverless backend (236 functions, 205 HTTP) covering business workflows, AI, simulators and real-time push; folders, tests, configuration and deployment.
+summary: Component README for the AdventureWorks serverless backend (260 functions, 231 HTTP) covering business workflows, AI, simulators and real-time push; folders, tests, configuration and deployment.
 audience: [developer, operator, ai-agent]
 components: [api-functions]
 related: [docs/services/functions.md, docs/reference/functions-routes.md, docs/features/functions-oauth/ROUTE_SCOPE_MATRIX.md, docs/architecture/realtime-eventing.md]
@@ -11,8 +11,8 @@ related: [docs/services/functions.md, docs/reference/functions-routes.md, docs/f
 The serverless backend for everything that is not a good fit for Data API builder:
 orders and receipts, email, passwords and addresses, AI chat and content generation,
 semantic search, translations, manufacturing, supply chain, warehouse and
-shopping simulators, the finance cash ledger and AI Finance Manager, reporting, SEO and health checks. The app contains **236
-functions, 205 of them HTTP**, plus queue, timer, Durable and Event Hubs triggers. HTTP routes
+shopping simulators, the finance cash ledger and AI Finance Manager, reporting, SEO and health checks. The app contains **260
+functions, 231 of them HTTP**, plus queue, timer, Durable and Event Hubs triggers. HTTP routes
 validate api-mcp OAuth bearer tokens (`FUNCTIONS_OAUTH_MODE=enforced`); explicit public
 routes stay anonymous. For the full service guide, see
 **[docs/services/functions.md](../docs/services/functions.md)**; every route is listed in

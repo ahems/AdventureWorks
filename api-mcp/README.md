@@ -35,7 +35,7 @@ HTTP entry and one tracing, metrics and logging provider with the correct role.
   (MCP, DAB or Functions), signed with a Key Vault-backed certificate.
 - **MCP server.** It serves **69 tools** at `/mcp` over **MCP Streamable HTTP**. Each tool
   call is checked against a per-tool scope, role and ownership policy. Commerce tools
-  query SQL directly; manufacturing, supply-chain, bank and simulator tools call
+  query SQL directly; manufacturing, supply-chain, finance and simulator tools call
   Azure Functions with a short-lived service token.
 
 Foundry agents, the hosted Manufacturing agent, the MCP Inspector and the Functions AI

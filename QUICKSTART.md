@@ -2,7 +2,7 @@
 title: Deploy and explore AdventureWorks
 summary: Step-by-step guide to deploying the AdventureWorks Azure demo with the Azure Developer CLI (`azd up`), waiting for the asynchronous seed job, signing in with the demo identities and removing the environment afterwards.
 audience: [operator, demo-presenter]
-components: [app, app-admin, app-manufacturing, api, api-functions, api-mcp, mcp-inspector, manufacturing-agent, seed-job, infra]
+components: [app, app-admin, app-manufacturing, api, api-functions, api-mcp, mcp-inspector, manufacturing-agent, finance-agent, seed-job, infra]
 related: [README.md, docs/operations/deployment.md, docs/overview/demo-walkthrough.md, docs/testing/AZURE_AUTHENTICATED_SCRIPTS.md, seed-job/README.md, docs/AZD_DEPLOYER_PERMISSIONS.md]
 ---
 
@@ -82,10 +82,10 @@ azd up --no-prompt
 Always pass `--no-prompt` so the run is unattended. Deployment time varies with region and quota;
 infrastructure provisioning alone takes around 20 minutes.
 
-`azd up` provisions the Bicep templates in `infra/` and deploys eight services defined in `azure.yaml`:
+`azd up` provisions the Bicep templates in `infra/` and deploys nine services defined in `azure.yaml`:
 `app` (Static Web App), `app-admin`, `app-manufacturing`, `mcp-inspector`, `api` (Data API Builder) and
-`api-mcp` (Container Apps), `api-functions` (Flex Consumption) and `manufacturing-agent` (Foundry hosted
-agent). Bash lifecycle hooks in `scripts/hooks/` run around those steps:
+`api-mcp` (Container Apps), `api-functions` (Flex Consumption), and `manufacturing-agent` and
+`finance-agent` (Foundry hosted agents). Bash lifecycle hooks in `scripts/hooks/` run around those steps:
 
 ```mermaid
 sequenceDiagram
@@ -101,7 +101,7 @@ sequenceDiagram
     Hooks->>Azure: RBAC, signing certificate, start seed job (async), create Foundry agents
     azd->>Hooks: predeploy.sh
     Hooks->>Hooks: Generate storefront build configuration
-    azd->>Azure: deploy 8 services (remote builds, publish, SWA, hosted agent)
+    azd->>Azure: deploy 9 services (remote builds, publish, SWA, hosted agents)
     azd->>Hooks: postdeploy.sh
     Hooks->>Azure: OAuth redirects, hosted-agent trust, Functions agent settings
     azd->>Hooks: postup.sh

@@ -54,20 +54,21 @@ On an empty database, the job:
 2. Uploads the product images in [`seed-job/images/`](../../seed-job/images/) (1,770 PNG files) to `Production.ProductPhoto`.
 3. Bulk-loads 88 CSV-to-table batches from [`seed-job/sql/`](../../seed-job/sql/): the original AdventureWorks data plus AI-generated reviews, descriptions, translations, embeddings, warehouse staff, purchasing and production data.
 4. Imports the approved manufacturing instruction and illustration overlays ([`ManufacturingOverlays.psm1`](../../seed-job/ManufacturingOverlays.psm1)).
-5. Creates the demo sign-ins used by [authenticated scripts](../testing/AZURE_AUTHENTICATED_SCRIPTS.md) (Ken, `executive-admin`, and Peter, `manufacturing-engineer`).
+5. Creates the demo sign-ins used by [authenticated scripts](../testing/AZURE_AUTHENTICATED_SCRIPTS.md) (Ken, `executive-admin`; Jean, `it-admin`; Wendy, `finance-admin`; and Peter, `manufacturing-engineer`).
 6. Shifts order and history dates forward so the data looks current.
-7. Enables Azure SQL Change Event Streaming ([`change-event-streaming.sql`](../../seed-job/sql/change-event-streaming.sql)) so changes on 24 tables, including new `Sales.SalesOrderHeader` rows for order processing, stream to the `sql-changes` Event Hub. It runs after the data load, so seeded rows are never streamed.
-8. Creates the guest-cart schema and applies the runtime identity grants.
+7. Creates the `Finance` cash-ledger schema ([`AdventureWorks-Finance-AI.sql`](../../seed-job/sql/AdventureWorks-Finance-AI.sql)) and runs `Finance.usp_SeedOpeningBalance` to set the opening balance. See [cash ledger](../features/finance/cash-ledger.md).
+8. Enables Azure SQL Change Event Streaming ([`change-event-streaming.sql`](../../seed-job/sql/change-event-streaming.sql)) so changes on 24 tables, including new `Sales.SalesOrderHeader` rows for order processing, stream to the `sql-changes` Event Hub. It runs after the data load, so seeded rows are never streamed.
+9. Creates the guest-cart schema and applies the runtime identity grants.
 
 Change Event Streaming setup is idempotent: it creates a database master key and the `SqlChangesEventHubCredential` managed-identity credential if missing, then fails closed unless every table is enrolled in the `RealtimeNotifications` stream group. It reads `SQL_CHANGES_EVENT_HUB_NAMESPACE` and `SQL_CHANGES_EVENT_HUB`. See [Web PubSub events](../reference/webpubsub-events.md) for the streamed tables and [data stores](../architecture/data-stores.md) for the schema.
 
 ### Existing databases
 
-The job sets `SEED_SKIP_EXISTING=true`. If the core tables (`ProductModel`, `Product`, `Person` and `SalesOrderHeader`) already contain data, the job keeps the data and only applies the guest-cart schema, manufacturing overlays, Change Event Streaming and runtime grants. If only some of them contain data, it stops with an error instead of wiping anything.
+The job sets `SEED_SKIP_EXISTING=true`. If the core tables (`ProductModel`, `Product`, `Person` and `SalesOrderHeader`) already contain data, the job keeps the data and only applies the guest-cart schema, finance ledger schema, manufacturing overlays, Change Event Streaming and runtime grants. If only some of them contain data, it stops with an error instead of wiping anything.
 
 ### Targeted modes
 
-`seed-database.ps1` also accepts `-ManufacturingOverlaysOnly` (optionally with `-VerifyOnly`), `-RealtimeNotificationsOnly` (re-applies Change Event Streaming) and `-GuestCartsOnly`. They are used for tests and content publication. Schema or seed changes for the demo go into the full seed and reach Azure through a recreated environment; do not run targeted modes to repair a deployed environment.
+`seed-database.ps1` also accepts `-ManufacturingOverlaysOnly` (optionally with `-VerifyOnly`), `-RealtimeNotificationsOnly` (verifies the finance ledger schema and re-applies Change Event Streaming) and `-GuestCartsOnly`. They are used for tests and content publication. Schema or seed changes for the demo go into the full seed and reach Azure through a recreated environment; do not run targeted modes to repair a deployed environment.
 
 ## Hosting
 

@@ -40,10 +40,10 @@ A client calls `GET /api/webpubsub/negotiate` with a Functions-audience token. T
 | Group | Required scope (any of) | Internal only | Subscribed by |
 |---|---|---|---|
 | `orders` | `orders.read`, `manufacturing.read` | No | Storefront, admin, manufacturing |
-| `manufacturing-agent` | `manufacturing.read` | Yes | Manufacturing |
-| `manufacturing-ops` | `manufacturing.read` | Yes | Manufacturing |
+| `manufacturing-agent` | `manufacturing.read` | Yes | Admin (Monitoring page), manufacturing |
+| `manufacturing-ops` | `manufacturing.read` | Yes | Admin (Monitoring page), manufacturing |
 | `warehouse` | `inventory.read`, `manufacturing.read` | Yes | Admin, manufacturing |
-| `supply-chain` | `inventory.read`, `manufacturing.read` | Yes | Manufacturing |
+| `supply-chain` | `inventory.read`, `manufacturing.read` | Yes | Admin (Monitoring page), manufacturing |
 | `shopping-simulator` | `admin.read`, `manufacturing.read` | Yes | Admin, manufacturing |
 | `reviews` | `admin.read` | Yes | Admin |
 | `finance` | `finance.read` | Yes | Admin |
@@ -56,7 +56,7 @@ A client calls `GET /api/webpubsub/negotiate` with a Functions-audience token. T
 | App | Groups | Reaction |
 |---|---|---|
 | Storefront (`app/`) | `orders` | Invalidates the `shoppingCart` and `orders` (prefix) queries (250 ms batch); re-negotiates after sign-in and sign-out. |
-| Admin (`app-admin/`) | `orders`, `warehouse`, `shopping-simulator`, `reviews`, `promotions`, `utilities`, `finance`, `finance-agent` | Invalidates the React Query keys mapped to the group and dispatches a `webpubsub` DOM event. Status pages re-read through `useLiveUpdates` (250 ms batch, one read in flight, follow-up read if a change arrives during a read). The utilities panel filters by `instanceId`. |
+| Admin (`app-admin/`) | `orders`, `warehouse`, `shopping-simulator`, `reviews`, `promotions`, `utilities`, `finance`, `finance-agent`, `manufacturing-agent`, `manufacturing-ops`, `supply-chain` | Invalidates the React Query keys mapped to the group and dispatches a `webpubsub` DOM event. Status pages re-read through `useLiveUpdates` (250 ms batch, one read in flight, follow-up read if a change arrives during a read). The utilities panel filters by `instanceId`. |
 | Manufacturing (`app-manufacturing/`) | `manufacturing-agent`, `manufacturing-ops`, `warehouse`, `supply-chain`, `orders`, `shopping-simulator` | Invalidates the query keys mapped to the group in a fixed 2-second batch window; a query already fetching gets a follow-up refetch. |
 
 All three apps invalidate their caches when the connection opens or reconnects and show a live-updates-unavailable notice if negotiation fails. Clients react per group; apart from `instanceId` in the admin utilities panel, they do not read event names or payload fields.

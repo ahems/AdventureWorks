@@ -57,7 +57,7 @@ public static class OAuthScopes
     /// <summary>Internal administration (read): promotion candidates and admin dashboards.</summary>
     public const string AdminRead = "admin.read";
 
-    /// <summary>Internal administration (write): data generation, bank operations.</summary>
+    /// <summary>Internal administration (write): data generation, catalog, promotions and reviews.</summary>
     public const string AdminWrite = "admin.write";
 
     /// <summary>Security-sensitive / broad MCP administration (e.g. simulator reset).</summary>

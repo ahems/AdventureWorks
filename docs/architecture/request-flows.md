@@ -158,7 +158,7 @@ The manufacturing portal follows the same pattern with client
 
 ## 5. MCP tool call via the Functions proxy
 
-Some MCP tools (manufacturing, supply chain, bank and simulator) are thin proxies over
+Some MCP tools (manufacturing, supply chain, finance and simulator) are thin proxies over
 Functions routes. api-mcp checks the **user's** scope first, then calls Functions with a
 short-lived service token that records the user as `obo_sub`.
 

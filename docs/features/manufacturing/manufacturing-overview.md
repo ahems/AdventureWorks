@@ -23,7 +23,7 @@ The Manufacturing portal (`app-manufacturing`) models how AdventureWorks designs
 |---|---|---|---|
 | Define | `/define`, `/define/models` | Maintain products and product models; view assembly instructions | This page, [manufacturing content](manufacturing-content.md) |
 | Engineer | `/engineer`, `/engineer/bom/:productId`, `/engineer/routing/:productId`, `/engineer/locations` | Edit bills of materials, routings and work centres | This page |
-| Plan | `/plan`, `/plan/schedule`, `/plan/intelligence`, `/plan/demand`, `/plan/finance` | Create work orders, view the schedule, feasibility, demand and finance | [Planning and feasibility](planning-and-feasibility.md) |
+| Plan | `/plan`, `/plan/schedule`, `/plan/intelligence`, `/plan/demand` | Create work orders, view the schedule, feasibility and demand | [Planning and feasibility](planning-and-feasibility.md) |
 | Execute | `/execute`, `/execute/shop-floor`, `/execute/tracker`, `/execute/workforce` | Run and watch production | [Production simulation](production-simulation.md) |
 | Supply | `/supply` | Source components from vendors | [Supply chain](../supply-chain/supply-chain.md) |
 | Receive | `/receive`, `/receive/costing` | Check inventory, reorder or build, review costs | [Planning and feasibility](planning-and-feasibility.md) |
@@ -98,7 +98,7 @@ Every request uses the signed-in user's token: DAB calls send the `X-MS-API-ROLE
 
 ### Live updates
 
-The portal subscribes to seven Web PubSub groups (`manufacturing-ops`, `manufacturing-agent`, `supply-chain`, `warehouse`, `finance`, `orders` and `shopping-simulator`) and batches events over a 2-second window before invalidating React Query caches. Pages do not poll. See [real-time eventing](../../architecture/realtime-eventing.md).
+The portal subscribes to six Web PubSub groups (`manufacturing-ops`, `manufacturing-agent`, `supply-chain`, `warehouse`, `orders` and `shopping-simulator`) and batches events over a 2-second window before invalidating React Query caches. Pages do not poll. See [real-time eventing](../../architecture/realtime-eventing.md).
 
 ## Data & storage
 

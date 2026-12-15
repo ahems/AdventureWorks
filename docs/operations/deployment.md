@@ -15,7 +15,7 @@ related:
 
 # Deployment lifecycle
 
-The demo is deployed with the Azure Developer CLI (azd). One `azd up` provisions the Bicep infrastructure, runs Bash lifecycle hooks and deploys eight services. The database seed job then keeps running asynchronously. Every environment is a disposable demo, and there is no production environment.
+The demo is deployed with the Azure Developer CLI (azd). One `azd up` provisions the Bicep infrastructure, runs Bash lifecycle hooks and deploys nine services. The database seed job then keeps running asynchronously. Every environment is a disposable demo, and there is no production environment.
 
 ## Who may run what
 
@@ -58,9 +58,9 @@ sequenceDiagram
     H->>S: "build seed image in ACR, start job (async)"
     H->>A: "Key Vault signing cert, Foundry roles, prompt agents"
     U->>H: "predeploy.sh: storefront build config"
-    U->>A: "azd deploy: 8 services + per-service hooks"
-    U->>H: "postdeploy.sh: OAuth redirects, hosted-agent endpoint"
-    U->>H: "postup.sh: hosted agent check, close SQL public access"
+    U->>A: "azd deploy: 9 services + per-service hooks"
+    U->>H: "postdeploy.sh: OAuth redirects, hosted-agent endpoints"
+    U->>H: "postup.sh: hosted agent checks, close SQL public access"
     S-->>A: "schema + data load continues (about 15 min)"
 ```
 

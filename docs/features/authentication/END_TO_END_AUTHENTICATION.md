@@ -879,7 +879,7 @@ passes only when all of the following pass in one run:
 Any failure makes it `FAIL`. Missing evidence leaves it `BLOCKED`.
 
 **Offline contract.** The contract resolves every entity × role × create/update/delete
-cell in `api/dab-config.json` (69 entities × 9 roles × 3 = **1,863** cells), using
+cell in `api/dab-config.json` (69 entities × 11 roles × 3 = **2,277** cells), using
 DAB REST role inheritance: named role → `authenticated` → `anonymous`. Wildcard
 actions and unclassified roles fail the contract. It asserts:
 
@@ -894,8 +894,8 @@ actions and unclassified roles fail the contract. It asserts:
   `customers.write` for customer data, `orders.write` for orders,
   `manufacturing.write` for manufacturing tables, `admin.write` or
   `manufacturing.write` for `Product`, `ProductModel` and `ProductInventory`, and
-  `admin.write` for everything else. `inventory-admin` has no write scope, so it is
-  read-only. See [DAB entities](../../reference/dab-entities.md#roles).
+  `admin.write` for everything else. `inventory-admin` and `finance-admin` have no write
+  scope, so they are read-only. See [DAB entities](../../reference/dab-entities.md#roles).
 - an internal role may inherit an `authenticated` write only through an owner
   policy. api-mcp adds `business_entity_id` only to consumer DAB/Functions tokens
   (`AuthorizationEndpoints.cs`), so such inherited grants fail closed for staff.

@@ -71,8 +71,9 @@ write data, send email or call paid models.
   its OS packages installed.
 - Protected endpoints need tokens from
   [`azure-auth.py`](../../docs/testing/AZURE_AUTHENTICATED_SCRIPTS.md). Prefer the
-  `manufacturing` identity (Peter) for manufacturing work and `admin` (Ken) for
-  customers, orders and reporting.
+  `manufacturing` identity (Peter) for manufacturing work, `admin` (Ken) for
+  customers, orders and reporting, `finance` (Wendy) for Finance routes and `it-admin`
+  (Jean) to check that a regular admin is denied Finance.
 
 ## Read-only GET routes
 

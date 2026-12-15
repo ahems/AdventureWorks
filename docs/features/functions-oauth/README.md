@@ -1,6 +1,6 @@
 ---
 title: Functions API OAuth resource server
-summary: How the api-functions worker middleware validates api-mcp-issued, Functions-audience JWTs and applies per-route tier, scope, category and ownership policy to all 205 HTTP functions, with FUNCTIONS_OAUTH_MODE=enforced.
+summary: How the api-functions worker middleware validates api-mcp-issued, Functions-audience JWTs and applies per-route tier, scope, category and ownership policy to all 231 HTTP functions, with FUNCTIONS_OAUTH_MODE=enforced.
 audience: [developer, security-reviewer, ai-agent]
 components: [api-functions, api-mcp, app, app-admin, app-manufacturing, infra]
 related: [../authentication/END_TO_END_AUTHENTICATION.md, ../../architecture/identity-and-auth.md, ROUTE_SCOPE_MATRIX.md, ../mcp-oauth/README.md, ../../testing/AZURE_AUTHENTICATED_SCRIPTS.md]
@@ -93,7 +93,7 @@ valid-token ownership and side effects.
 
 `api-functions` is the .NET-isolated Azure Functions app (running on Flex Consumption) that
 provides custom business logic for the e-shop, admin, and manufacturing frontends, plus AI
-agent hosting and simulators. Every one of its **205 HTTP-triggered Functions is declared
+agent hosting and simulators. Every one of its **231 HTTP-triggered Functions is declared
 `AuthorizationLevel.Anonymous`** at the platform level; authorization is applied by the OAuth
 middleware instead. Each route is either explicitly public or an OAuth-protected resource with
 a scope and access mode, using the same authorization server, scope catalog and validation
@@ -106,10 +106,10 @@ reachable; their Azure dependency identities still require separate assurance.
 
 | Trigger kind | Count | In scope for OAuth? |
 | ------------ | ----- | ------------------- |
-| HTTP (`HttpTrigger`) | 205 | **Yes** — classified in the matrix |
-| Queue (`QueueTrigger`) | 16 | No — internal |
+| HTTP (`HttpTrigger`) | 231 | **Yes** — classified in the matrix |
+| Queue (`QueueTrigger`) | 17 | No — internal |
 | Event Hubs (`EventHubTrigger`) | 1 | No — internal |
-| Timer (`TimerTrigger`) | 7 | No — internal |
+| Timer (`TimerTrigger`) | 3 | No — internal |
 | Durable activity / orchestration | 6 / 2 | No — internal |
 
 `Program.cs` uses `ConfigureFunctionsWebApplication()` (ASP.NET Core integration), so a
@@ -142,14 +142,14 @@ flowchart LR
     MFG[app-manufacturing<br/>manufacturing staff only]
   end
   MCP[api-mcp<br/>MCP tools]
-  FUNC[api-functions<br/>205 HTTP Functions]
+  FUNC[api-functions<br/>231 HTTP Functions]
 
   ESHOP -->|catalog, addresses, receipts,<br/>agent/chat, pre-auth| FUNC
-  ADMIN -->|reporting, simulators, reviews,<br/>B2B store, AI generation| FUNC
+  ADMIN -->|reporting, finance, simulators, reviews,<br/>B2B store, AI generation| FUNC
   MFG -->|warehouse, planning, agent,<br/>manufacturing/supply| FUNC
   ESHOP -.->|agent/chat forwards<br/>MCP-audience token| FUNC
   FUNC -->|forwards user token| MCP
-  MCP -->|"manufacturing/supply/bank/simulator<br/>(api-mcp service token)"| FUNC
+  MCP -->|"manufacturing/supply/finance/simulator<br/>(api-mcp service token)"| FUNC
 ```
 
 Two facts drive the design:
@@ -157,8 +157,8 @@ Two facts drive the design:
 1. **`api-functions` → `api-mcp`.** The `agent/chat` endpoint already forwards the caller's
    **MCP-audience** token to the protected `/mcp` so agent tool calls run as the real user.
 2. **`api-mcp` → `api-functions`.** Four proxy services (`ManufacturingService`,
-   `SupplyChainService`, `BankService`, `SimulatorService`) call 40 Functions endpoints,
-   backing the manufacturing/supply/bank/simulator MCP tools, with an **api-mcp service token**.
+   `SupplyChainService`, `FinanceService`, `SimulatorService`) call 46 Functions endpoints,
+   backing the manufacturing/supply/finance/simulator MCP tools, with an **api-mcp service token**.
 
 ## Authorization tiers
 
@@ -170,12 +170,12 @@ Every route is assigned exactly one tier (full list in
 | **P** | Anonymous | No token. Public catalog, discovery, health, password-reset pre-auth, consumer signup, and bounded cart capability handlers. | 20 |
 | **A** | Authenticated (group-scoped) | Valid Functions token + `realtime.connect`; group grants also require the mapped domain scope/category. | 1 |
 | **C** | Consumer (ownership) | Valid token + business scope; consumers are restricted to their **own** records. Some handlers also constrain internal callers. | 20 |
-| **I** | Internal-only | Valid token + business scope + **non-consumer category** (defense-in-depth). Includes the 40 MCP-proxied routes. | 164 |
-| | | **Total** | **205** |
+| **I** | Internal-only | Valid token + business scope + **non-consumer category** (defense-in-depth). Includes the 46 MCP-proxied routes. | 190 |
+| | | **Total** | **231** |
 
 ## MCP-proxied routes — api-mcp service token
 
-The 40 endpoints the four proxy services call are ordinary **Internal-only** routes.
+The 46 endpoints the four proxy services call are ordinary **Internal-only** routes.
 api-mcp *is* the authorization server, so it mints its own Functions-audience token
 in-process — no client secret, no extra grant, no network round-trip:
 
@@ -196,7 +196,7 @@ sequenceDiagram
 [`FunctionsServiceTokenHandler`](../../../api-mcp/AdventureWorks/Auth/FunctionsServiceTokenHandler.cs)
 is a `DelegatingHandler` on the four proxy `HttpClient`s. The token carries `sub=service:api-mcp`,
 `category=service`, only the scopes the proxied routes need (`manufacturing.read/write`,
-`inventory.read`, `sales.read`, `admin.read/write`) and an audit-only `obo_sub` with the end user's
+`inventory.read`, `sales.read`, `admin.read/write`, `finance.read/write`) and an audit-only `obo_sub` with the end user's
 subject. Because the MCP tool has already enforced the end user's scope, the service token never
 widens what a user can do; browsers reach the same routes only with their **own** per-user token.
 
@@ -294,7 +294,7 @@ read-only host requests.
 
 ## Route-to-scope matrix
 
-The complete, authoritative source classification of all 205 HTTP Functions is in
+The complete, authoritative source classification of all 231 HTTP Functions is in
 **[`ROUTE_SCOPE_MATRIX.md`](./ROUTE_SCOPE_MATRIX.md)** — grouped by functional area, with method,
 route, tier, required scope, access mode, and ownership key for every endpoint. It is the source of
 truth the resource server enforces. Completeness is checked by a reflection test
@@ -372,11 +372,11 @@ inside its handler; it is not an anonymous business endpoint.
 
 | Path | Role |
 | ---- | ---- |
-| [`ROUTE_SCOPE_MATRIX.md`](./ROUTE_SCOPE_MATRIX.md) | Complete source route → tier/scope/mode/ownership matrix (all 205 HTTP Functions) |
+| [`ROUTE_SCOPE_MATRIX.md`](./ROUTE_SCOPE_MATRIX.md) | Complete source route → tier/scope/mode/ownership matrix (all 231 HTTP Functions) |
 | [`api-mcp/AdventureWorks/Auth/OAuthScopes.cs`](../../../api-mcp/AdventureWorks/Auth/OAuthScopes.cs) | Shared business-domain scope catalog (reused) |
 | [`api-mcp/AdventureWorks/Auth/ApplicationRoles.cs`](../../../api-mcp/AdventureWorks/Auth/ApplicationRoles.cs) | Role → scope mapping (reused) |
 | [`api-mcp/AdventureWorks/Auth/AuthorizationServerOptions.cs`](../../../api-mcp/AdventureWorks/Auth/AuthorizationServerOptions.cs) | Resource identifiers / `AllowedResources()` (includes `functions`) |
-| [`api-mcp/AdventureWorks/Services/{Manufacturing,SupplyChain,Bank,Simulator}Service.cs`](../../../api-mcp/AdventureWorks/Services/) | The four proxy services whose calls carry the api-mcp service token |
+| [`api-mcp/AdventureWorks/Services/{Manufacturing,SupplyChain,Finance,Simulator}Service.cs`](../../../api-mcp/AdventureWorks/Services/) | The four proxy services whose calls carry the api-mcp service token |
 | [`api-functions/Auth/`](../../../api-functions/Auth/) | The resource server: policy registry, options, token validator, user model, and enforcement middleware |
 | [`api-functions/Functions/AddressFunctions.cs`](../../../api-functions/Functions/AddressFunctions.cs) | Tier-C consumer record-ownership reference implementation |
 | [`app/src/services/eshopOAuth.ts`](../../../app/src/services/eshopOAuth.ts) | E-shop credential exchange and silent DAB/Functions token refresh |

@@ -16,7 +16,7 @@ public class SimulatorMcpTools
     }
 
     [McpServerTool]
-    [Description("Reset ALL simulators together in the correct order: (1) clears the manufacturing work-order queue, (2) resets the supply chain and re-seeds vendor stock, (3) resets the bank and re-seeds the USD balance from historical profit. Use this instead of individual resets to ensure bank transactions remain consistent with simulator state. WARNING: all transaction history, vendor stock levels, and in-flight work orders will be permanently cleared.")]
+    [Description("Reset ALL simulators together in the correct order: (1) clears the manufacturing work-order queue, (2) resets the supply chain and re-seeds vendor stock, (3) stops the shopping simulator and clears its queue and counters. The Finance cash ledger is an append-only audit trail and is not reset. WARNING: vendor stock levels, in-flight work orders and shopping simulator state will be permanently cleared.")]
     public async Task<string> ResetAllSimulators(
         McpServer server,
         RequestContext<CallToolRequestParams> context,

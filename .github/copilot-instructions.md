@@ -48,7 +48,7 @@ This is a **3-tier Azure application** demonstrating enterprise patterns with pa
 - **Backend API** (`api/`): Microsoft Data API Builder (DAB) providing GraphQL + REST (plus DAB's native `/mcp` endpoint), running in Azure Container Apps
 - **Serverless Functions** (`api-functions/`): .NET 10 isolated Azure Functions on Flex Consumption for custom business logic, provisioned by `infra/modules/flex-api-functions.bicep`; published directly without a container image
 - **OAuth + MCP** (`api-mcp/`): Self-contained OpenIddict authorization server and protected MCP tools, running in Azure Container Apps
-- **AI**: Microsoft Foundry agent definitions plus the hosted `manufacturing-agent/`, deployed with `host: azure.ai.agent`
+- **AI**: Microsoft Foundry agent definitions plus the hosted `manufacturing-agent/` and `finance-agent/` (AI Finance Manager), deployed with `host: azure.ai.agent`
 - **MCP Inspector** (`mcp-inspector/`): Container App for exploring the api-mcp tools interactively
 - **Database**: Azure SQL with AdventureWorks schema, Entra ID authentication and private networking
 - **Infrastructure** (`infra/`): Bicep modules with modular service definitions
@@ -62,7 +62,7 @@ User → Storefront / Admin / Manufacturing → GraphQL or REST (DAB) → Azure 
                                          ↘ Azure Functions → Azure SQL / Foundry agents
                                          ↕ Web PubSub (real-time push)
 User → api-mcp OAuth → resource-bound user tokens for DAB / Functions / MCP
-Azure Functions → api-mcp tools / hosted Manufacturing agent
+Azure Functions → api-mcp tools / hosted Manufacturing and Finance agents
 Azure SQL → Change Event Streaming → Event Hubs (sql-changes) → Functions DatabaseChanges → Web PubSub
 ```
 
@@ -119,7 +119,8 @@ them into every interactive shell. Read only needed values using
 - AI: `AI_FOUNDRY_PROJECT_ENDPOINT`, `AI_AGENT_*_ID`, `chatGptDeploymentName`,
   `MODEL_ROUTER_DEPLOYMENT`, `DECISION_DEPLOYMENT`,
   `MANUFACTURING_AGENT_ENDPOINT` (published from
-  `AGENT_MANUFACTURING_AGENT_RESPONSES_ENDPOINT`), and model-selection inputs
+  `AGENT_MANUFACTURING_AGENT_RESPONSES_ENDPOINT`), `FINANCE_AGENT_ENDPOINT` (published from
+  `AGENT_FINANCE_AGENT_RESPONSES_ENDPOINT`), and model-selection inputs
   `chatGptModelName`, `embeddingDeploymentModelName`, `imageDeploymentModelName`,
   `FOUNDRY_LOCATION`.
 - Integration: `APPLICATIONINSIGHTS_CONNECTION_STRING` /
@@ -168,11 +169,11 @@ warning is automatically accepted. Deployment and seed durations vary.
    normal private deployments the seed job grants runtime database access
 4. `scripts/hooks/predeploy.sh` - Generates storefront build/runtime configuration
 5. `azd deploy` - Remote-builds Container Apps, publishes Functions, builds/deploys
-   the Static Web App and deploys the hosted Manufacturing agent; service hooks
+   the Static Web App and deploys the hosted Manufacturing and Finance agents; service hooks
    (`app-postdeploy.sh`) apply their configuration
-6. `scripts/hooks/postdeploy.sh` - Wires OAuth redirects and the hosted-agent endpoint,
+6. `scripts/hooks/postdeploy.sh` - Wires OAuth redirects and the hosted-agent endpoints,
    then applies Functions agent settings once (`api-functions-postdeploy.sh`)
-7. `scripts/hooks/postup.sh` - Ensures the hosted agent exists, disables public SQL
+7. `scripts/hooks/postup.sh` - Ensures the hosted agents exist, disables public SQL
    access/removes the temporary client firewall rule, and reports service/seed status
 
 **Key distinction**: Container services such as `api/` and `api-mcp/` build with **remote build** in ACR (see `azure.yaml`). The `api-functions/` .NET project publishes directly to Azure Functions Flex Consumption (`host: function`); it has no Dockerfile or Container App deployment. The `app/` builds locally then deploys to Static Web Apps.
@@ -503,8 +504,10 @@ the entire azd `.env`.
 - Prefer `--identity manufacturing` (seeded Peter, `manufacturing-engineer`) for
   manufacturing/inventory/supply-chain testing. Use `--identity admin` (seeded Ken,
   `executive-admin`) for customers/orders/reporting/admin or broader internal operations.
-  Neither account bypasses ownership, self-only checks or business rules. Ken lacks
-  `manufacturing.write`, so manufacturing writes need Peter. Do not silently retry a
+  Use `--identity finance` (seeded Wendy, `finance-admin`) for Finance routes and the AI
+  Finance Manager, and `--identity it-admin` (seeded Jean, `it-admin`) to demonstrate a
+  regular admin without finance access. No account bypasses ownership, self-only checks or
+  business rules. Ken lacks `manufacturing.write`, so manufacturing writes need Peter. Do not silently retry a
   forbidden operation as the more privileged identity. The helper never prompts for a
   password; it uses the seeded demo password unless `AZURE_AUTH_PASSWORD` is set.
 - Prefer `request --identity ... --resource functions|dab --path /...`; this keeps

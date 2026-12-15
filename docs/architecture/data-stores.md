@@ -26,7 +26,7 @@ flowchart LR
   end
 
   subgraph sql["Azure SQL database"]
-    biz[("AdventureWorks schemas<br/>Person · Sales · Production<br/>Purchasing · HumanResources")]
+    biz[("AdventureWorks schemas<br/>Person · Sales · Production<br/>Purchasing · HumanResources · Finance")]
     ai[("AI columns + views<br/>VECTOR(1536)")]
     evt[("Eventing<br/>Change Event Streaming")]
   end
@@ -94,6 +94,7 @@ erDiagram
 | `Production` | Catalog, inventory, bills of materials, work orders, reviews | `Product`, `ProductInventory`, `BillOfMaterials`, `WorkOrder`, `ProductReview`, `ProductReviewReply`, `ProductReviewVote` |
 | `Purchasing` | Vendors and purchase orders | `Vendor`, `ProductVendor`, `PurchaseOrderHeader` |
 | `HumanResources` | Employees and departments (used for staff roles) | `Employee`, `EmployeeDepartmentHistory`, `vEmployee` |
+| `Finance` | Demo cash ledger posted by the simulators, B2B credit holds and reporting views | `Account`, `CashLedger`, `StoreAccountStatus`, `vCashLedgerDetail`, `usp_PostCashEntry` |
 | `dbo` | Utility procedures | `uspFindDateHighWatermark`, `uspShiftDatesForward` |
 
 Most tables are exposed through DAB as 69 entities (66 tables + 3 views); see the
@@ -181,7 +182,7 @@ flowchart TB
 | Kind | Notes |
 | ---- | ----- |
 | Queues | Functions host settings: batch size 16, max dequeue count 5 (then the `-poison` queue), visibility timeout 30 minutes |
-| Tables | Manufacturing, warehouse, supply chain, bank and simulator state live here rather than in SQL. Writes publish `state-changed` events. `awMcpTasks` stores MCP Tasks for api-mcp |
+| Tables | Manufacturing, warehouse, supply chain, simulator and finance-agent state live here; the finance cash ledger itself is in SQL (`Finance` schema). Writes publish `state-changed` events. `awMcpTasks` stores MCP Tasks for api-mcp |
 | Blobs | Receipts are private and served through an authenticated Functions route. `locales` holds translated language files. `function-releases` holds the Flex Consumption deployment package. The Functions host also uses `azure-webjobs-hosts` and `azure-webjobs-secrets` |
 | File share | `seed-job-logs` is mounted into the seed job at `/logs` with managed-identity SMB access (no account key). `GET /api/seed/status` reads it |
 

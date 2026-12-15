@@ -106,15 +106,17 @@ sequenceDiagram
 | `admin.write` (DAB) | Review approve/reply/delete, product save/delete and photo delete, list-price edits, clearance promotions and retire on the profitability pages, promotion create/edit/delete and product assignment, cultures and localizations |
 | `customers.write` | Customer address add/edit/delete, setting a password directly, sending a password reset, and the contact, email and payment-method panels (DAB) |
 
-DAB grants admin-role writes by the same scopes ([DAB entities](../reference/dab-entities.md#roles)), so `inventory-admin` is read-only, only `executive-admin` can change orders, and only `marketing-admin` and `executive-admin` can edit the catalog, promotions and reviews. The gating is a convenience; DAB and Functions remain authoritative.
+DAB grants admin-role writes by the same scopes ([DAB entities](../reference/dab-entities.md#roles)), so `inventory-admin` and `finance-admin` are read-only through DAB, only `it-admin` and `executive-admin` can change orders, and only `marketing-admin`, `it-admin` and `executive-admin` can edit the catalog, promotions and reviews. `finance-admin` changes prices, products, promotions and store credit only through the reason-required Finance actions. The gating is a convenience; DAB and Functions remain authoritative.
 
 | Department | Role | Notable scopes |
 |---|---|---|
-| 16 Executive | `executive-admin` | Everything the portal requests except `manufacturing.write`; it is the only role with `orders.write` (ship, begin processing, order pipeline changes) and `mcp.admin` |
+| 16 Executive | `executive-admin` | Everything the portal requests except `manufacturing.write`; the only role with `mcp.admin` and `monitoring.read`/`monitoring.write` (Monitoring, AI quality) |
+| 11 Information Services | `it-admin` | Broad administration: `admin.write`, `orders.write`, `customers.write` and the read scopes; no `finance.*`, `monitoring.*` or `mcp.admin`, so **Finance** is greyed out |
+| 10 Finance | `finance-admin` | `finance.read` and `finance.write` (Finance page, AI Finance Manager, finance actions) plus read-only product, sales, customer, order, inventory, manufacturing and admin access |
 | 4 Marketing | `marketing-admin` | `admin.write` (AI generation, promotions, simulator) and customer access; no `orders.read` |
 | 3 Sales | `sales-admin` | Sales, customer and order reads plus `customers.write`; no `inventory.read`, `admin.write` or `orders.write` |
 | 5 Purchasing, 15 Shipping and Receiving | `inventory-admin` | Read-mostly: `products.read`, `inventory.read`, `manufacturing.read` (warehouse page) and `admin.read` |
-| Any other department except 7 and 8 | `operations-admin` | Sales, customer, order and inventory reads plus `customers.write`; no `admin.write` |
+| Any other department (except 7 and 8) | `operations-admin` | Sales, customer, order and inventory reads plus `customers.write`; no `admin.write` |
 
 Departments 7 (Production) and 8 (Production Control) map to `manufacturing-engineer`. That role is in the manufacturing category, so it cannot sign in here; it uses the [manufacturing portal](manufacturing-portal.md).
 
@@ -122,7 +124,7 @@ Authoritative tables: [Functions route scope matrix](../features/functions-oauth
 
 ## Page-by-page tour
 
-The `App.tsx` route table has **30 routes plus a catch-all**: `/login` and `/oauth/callback` are public and the other 28 are wrapped in `RequireAuth`. "Live" lists the Web PubSub groups that refresh the page.
+The `App.tsx` route table has **33 routes plus a catch-all**: `/login` and `/oauth/callback` are public and the other 31 are wrapped in `RequireAuth`. "Live" lists the Web PubSub groups that refresh the page.
 
 ### Dashboard and catalog
 
@@ -178,6 +180,7 @@ See [cash ledger and finance drill-downs](../features/finance/cash-ledger.md) an
 | `/inventory-transactions` | Inventory transaction history, with a switch to the archive table. | DAB GraphQL `transactionHistories`, `transactionHistoryArchives` | `warehouse` |
 | `/warehouse` | Warehouse monitor: queue depth chart, active pick/pack/put-away operations and damage events from the warehouse simulation. | Functions `GET /api/warehouse/status`, `/api/warehouse/active`, `/api/warehouse/damage-events` | `warehouse` |
 | `/shopping-simulator` | Start or stop the AI shopping simulator. Sliders set the rate (1–60 orders per minute), duration (1–72 hours, default 24), store share and consumer mix, and a results feed shows each generated order. | Functions `GET /api/shopping-simulator/status`, `POST /start`, `POST /stop`, `POST /clear-queue`, `GET /results` | `shopping-simulator` |
+| `/monitoring` | Executive-admin only (`monitoring.read`; capture start/stop needs `monitoring.write`). Application monitoring panels for services, browser experience, agents and tools, background workflows, queues, resources and ingestion, plus recent trace samples and a trace timeline. Linked from Utilities. | Functions `GET /api/monitoring/summary`, `GET /api/monitoring/traces/{traceId}`, `GET`/`POST /api/monitoring/capture`, `DELETE /api/monitoring/capture/{id}` | `manufacturing-agent`, `manufacturing-ops`, `orders`, `warehouse`, `supply-chain`, `finance`, `shopping-simulator`, `utilities` |
 | `/ai-quality` | Executive-admin only (`monitoring.read`). Latest Foundry evaluation pass rate per AI target, red-team attack defence rate, recent runs with Foundry report links and per-item grader scores. Scores only; no prompts or responses. See [AI quality testing](../testing/ai-quality.md). | Functions `GET /api/ai-quality/runs`, `GET /api/ai-quality/evals/{evalId}/runs/{runId}` | — (changes only when an evaluation script runs) |
 | `/utilities` | Hub page that links to the generators, simulator, pipeline, stale carts, cultures and currencies. It has two **MCP Inspector** deep links (custom MCP and DAB MCP) and launches the **Generate verified reviews** wizard. | Wizard: Functions `GET /api/generate-verified-reviews/summary`, `POST /start`, `GET /status` | `reviews` (wizard) |
 | `/login`, `/oauth/callback` | Sign-in form with the demo identity, and the PKCE code exchange. | api-mcp `/login`, `/authorize`, `/token` | — |
@@ -194,7 +197,7 @@ See [cash ledger and finance drill-downs](../features/finance/cash-ledger.md) an
 
 ## Live updates (Web PubSub)
 
-`useRealTimeUpdates` is mounted at the app root. It negotiates with `GET /api/webpubsub/negotiate` using the Functions token and handles **eight groups**. For each event it invalidates React Query keys and dispatches a `webpubsub` DOM event so that pages showing job status can re-read it.
+`useRealTimeUpdates` is mounted at the app root. It negotiates with `GET /api/webpubsub/negotiate` using the Functions token and handles **eleven groups**. For each event it invalidates React Query keys and dispatches a `webpubsub` DOM event so that pages showing job status can re-read it.
 
 | Group | Server grant (scope) | Refreshes |
 |---|---|---|
@@ -206,6 +209,7 @@ See [cash ledger and finance drill-downs](../features/finance/cash-ledger.md) an
 | `utilities` | `admin.read` | Localization data |
 | `finance` | `finance.read` | Finance overview, cash flow, breakdowns, working capital, ledger and analytics |
 | `finance-agent` | `finance.read` | AI Finance Manager config, runs, proposals and queue status |
+| `manufacturing-agent`, `manufacturing-ops`, `supply-chain` | `manufacturing.read` (`supply-chain` also `inventory.read`) | Monitoring page re-read (no React Query keys) |
 
 The server chooses the groups for the token, so each role only receives the groups its scopes allow. For example, a `sales-admin` does not receive `warehouse` events. Status pages use `useLiveUpdates`, which:
 

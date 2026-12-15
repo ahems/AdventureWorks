@@ -1,6 +1,6 @@
 ---
 title: Functions route-to-scope authorization matrix
-summary: Authoritative per-route OAuth tier, required scope, access mode and ownership key for all 210 HTTP-triggered Azure Functions in api-functions.
+summary: Authoritative per-route OAuth tier, required scope, access mode and ownership key for all 231 HTTP-triggered Azure Functions in api-functions.
 audience: [developer, security-reviewer, ai-agent]
 components: [api-functions, api-mcp]
 related:
@@ -17,7 +17,7 @@ related:
 > [`TOOL_SCOPE_MATRIX.md`](../mcp-oauth/TOOL_SCOPE_MATRIX.md). It reuses the same
 > business-domain scopes ([`OAuthScopes.cs`](../../../api-mcp/AdventureWorks/Auth/OAuthScopes.cs))
 > and the same authorization server in `api-mcp`. It classifies **every** one of the
-> **210** HTTP-triggered Functions discovered in `api-functions` — no route is left
+> **231** HTTP-triggered Functions discovered in `api-functions` — no route is left
 > unclassified. Non-HTTP triggers (queue / SQL / timer) are internal and not part of
 > this matrix.
 
@@ -73,8 +73,8 @@ invalidation signals only.
 
 `api-mcp` proxies 46 of these endpoints over HTTP to back its manufacturing, supply-chain,
 finance and simulator MCP tools (`ManufacturingService`, `SupplyChainService`, `FinanceService`,
-`SimulatorService`); `FinanceAutonomyGuard` also reads `GET /api/finance/agent-config`. These routes were previously left anonymous (the former "Tier M" descope).
-They are now ordinary **Internal-only** routes:
+`SimulatorService`); `FinanceAutonomyGuard` also reads `GET /api/finance/agent-config`.
+They are ordinary **Internal-only** routes:
 
 - Each outbound call from api-mcp carries a short-lived (5 min) **service token** minted
   in-process by [`FunctionsServiceTokenHandler`](../../../api-mcp/AdventureWorks/Auth/FunctionsServiceTokenHandler.cs),

@@ -1,6 +1,6 @@
 ---
 title: AdventureWorks demo walkthrough (15–30 minutes)
-summary: A scripted presenter walkthrough of the deployed AdventureWorks demo — storefront shopping with AI search, chat and checkout; the admin portal as Ken; the manufacturing portal and AI agent as Peter; and live updates across apps — with timing and cost notes.
+summary: A scripted presenter walkthrough of the deployed AdventureWorks demo — storefront shopping with AI search, chat and checkout; the admin portal as Jean; the manufacturing portal and AI agent as Peter; finance drill-downs and the AI Finance Manager as Wendy; and live updates across apps — with timing and cost notes.
 audience: [demo-presenter]
 components: [app, app-admin, app-manufacturing, mcp-inspector, api-functions, api-mcp, manufacturing-agent]
 related: [../../QUICKSTART.md, feature-catalog.md, what-it-demonstrates.md, ../apps/storefront.md, ../apps/admin-portal.md, ../apps/manufacturing-portal.md]
@@ -19,14 +19,18 @@ flowchart LR
         S1["Browse and switch language"] --> S2["Semantic search"] --> S3["Help me choose"] --> S4["Guest cart"] --> S5["Sign up and check out"] --> S6["Receipt and AI chat"]
     end
     A1 --> A2
-    subgraph A2["Act 2: Admin portal (Ken)"]
-        D1["Dashboard and AI assistant"] --> D2["Orders and pipeline"] --> D3["Shopping simulator"] --> D4["Reviews and promotions"] --> D5["Reports"] --> D6["Utilities and MCP Inspector"]
+    subgraph A2["Act 2: Admin portal (Jean)"]
+        D1["Dashboard and AI assistant"] --> D2["Orders and pipeline"] --> D3["Shopping simulator"] --> D4["Reviews and promotions"] --> D5["Reports"] --> D6["Utilities and MCP Inspector"] --> D7["Finance greyed out"]
     end
     A2 --> A3
     subgraph A3["Act 3: Manufacturing portal (Peter)"]
         M1["Seven stages tour"] --> M2["Start a production run"] --> M3["Supply order"] --> M4["Warehouse"] --> M5["AI agent modes and proposals"]
     end
-    A3 --> Live["Finale: live updates across all apps"]
+    A3 --> A4
+    subgraph A4["Act 4: Finance (Wendy)"]
+        F1["Cash position"] --> F2["Drill into cash flows"] --> F3["AI Finance Manager review"]
+    end
+    A4 --> Live["Finale: live updates across all apps"]
 ```
 
 ## Before you start

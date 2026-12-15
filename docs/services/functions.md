@@ -17,13 +17,13 @@ The `api-functions` service holds the business logic that does not fit plain tab
 
 ## What it contains
 
-The app defines **236 functions**:
+The app defines **260 functions**:
 
 | Trigger | Count | Examples |
 |---|---|---|
-| HTTP | 205 | `PlaceCheckoutOrder`, `SemanticSearch`, `ManufacturingBegin` |
-| Queue | 16 | `ProcessSalesOrderStatus_QueueTrigger`, `ManufacturingAgentQueue_QueueTrigger`, `WorkOrderOperationProcessor` |
-| Timer | 6 | see below |
+| HTTP | 231 | `PlaceCheckoutOrder`, `SemanticSearch`, `ManufacturingBegin` |
+| Queue | 17 | `ProcessSalesOrderStatus_QueueTrigger`, `ManufacturingAgentQueue_QueueTrigger`, `WorkOrderOperationProcessor` |
+| Timer | 3 | see below |
 | Event Hubs trigger | 1 | `DatabaseChanges` on the `sql-changes` hub (Azure SQL Change Event Streaming); also starts new-order processing |
 | Durable orchestrator | 2 | `TranslateLanguageFile_Orchestrator`, `GenerateProductNameEmbeddings_Orchestrator` |
 | Durable activity | 6 | `TranslateSectionActivity`, `SaveNameEmbeddingsActivity` |
@@ -35,7 +35,7 @@ Every function, with its route, authorization tier, scope and Web PubSub event, 
 | Function | Schedule (UTC) | Does |
 |---|---|---|
 | `ShoppingSimulator_Timer` | every minute | Runs simulator ticks and stops the simulator after its configured duration |
-| `SimulationMaintenance_Timer` | every minute and on host start | Table-backed agent auto-shutoff and proposal expiry only |
+| `SimulationMaintenance_Timer` | every minute and on host start | Table-backed auto-shutoff and proposal expiry for the Manufacturing and Finance agents only |
 | `ExpireAbandonedReviewJobs` | every minute | Marks abandoned review generation jobs as expired |
 
 Guest-cart cleanup runs in bounded batches during guest-session creation. Delivery promotion
@@ -85,7 +85,7 @@ flowchart LR
     C -->|"Missing scope or wrong category"| E2["403"]
 ```
 
-- [`FunctionAuthorizationRegistry.cs`](../../api-functions/Auth/FunctionAuthorizationRegistry.cs) classifies every HTTP function: **Public** (20), **Authenticated** (1, `NegotiateWebPubSub`), **Consumer** (20, the caller's own data) and **Internal** (164, staff roles). In enforced mode an unclassified function is denied. `FunctionAuthorizationRegistryTests` in `api-functions.Tests` checks that every function is classified.
+- [`FunctionAuthorizationRegistry.cs`](../../api-functions/Auth/FunctionAuthorizationRegistry.cs) classifies every HTTP function: **Public** (20), **Authenticated** (1, `NegotiateWebPubSub`), **Consumer** (20, the caller's own data) and **Internal** (190, staff roles). In enforced mode an unclassified function is denied. `FunctionAuthorizationRegistryTests` in `api-functions.Tests` checks that every function is classified.
 - `FUNCTIONS_OAUTH_MODE` selects `disabled` (the code default), `audit` (log decisions, do not block) or `enforced`. Bicep sets `enforced`.
 - Tokens are api-mcp JWTs with audience `<issuer>/functions` (`FUNCTIONS_JWT_ISSUER`, `FUNCTIONS_JWT_AUDIENCE`). The OpenID metadata address defaults to `<issuer>/.well-known/openid-configuration`.
 - Internal routes require an internal user category plus the route's scope; consumer routes check ownership against the token's `business_entity_id` or `customer_id`.
@@ -103,12 +103,12 @@ Use `--identity admin` for orders, customers and reporting routes. See [authenti
 
 ### GET routes are read-only
 
-HTTP `GET` routes never change state. On-demand jobs use `POST`: `POST /api/orders/delivery/trigger` (promote shipped orders to delivered), `POST /api/archive/trigger` (transaction history archive), `POST /api/TranslateLanguageFile_Terminate?instanceId=…`, and explicit simulator initialization routes such as `POST /api/bank/initialize`, `POST /api/warehouse/initialize` and `POST /api/manufacturing/workforce/initialize`.
+HTTP `GET` routes never change state. On-demand jobs use `POST`: `POST /api/orders/delivery/trigger` (promote shipped orders to delivered), `POST /api/archive/trigger` (transaction history archive), `POST /api/TranslateLanguageFile_Terminate?instanceId=…`, and explicit simulator initialization routes such as `POST /api/warehouse/initialize` and `POST /api/manufacturing/workforce/initialize`.
 
 SQL-backed simulators initialize on explicit user operations rather than from a timer:
 warehouse and supply-chain writes can initialize their state, workforce has an explicit
-`POST /api/manufacturing/workforce/initialize`, and bank writes initialize the bank before
-processing. Their `GET` routes remain read-only. The remaining `SimulationMaintenance_Timer`
+`POST /api/manufacturing/workforce/initialize`, and the finance ledger is created by the
+seed job, not at runtime. Their `GET` routes remain read-only. The remaining `SimulationMaintenance_Timer`
 work is table-backed agent auto-shutoff and proposal expiry; it does not initialize SQL
 simulators or prune SQL-backed data. The offline auth gate requires every protected `GET`
 to be listed in `safeFunctionReadRoutes` in [`tests/auth/contracts.json`](../../tests/auth/contracts.json).

@@ -2,7 +2,7 @@
 title: AdventureWorks system architecture overview
 summary: Every component of the AdventureWorks Azure demo — three web apps, Data API Builder, Azure Functions, the OAuth/MCP server, Foundry agents, Azure SQL and supporting services — with hosting, identity, scaling and how they talk to each other.
 audience: [developer, operator, demo-presenter, security-reviewer, ai-agent]
-components: [app, app-admin, app-manufacturing, api, api-functions, api-mcp, mcp-inspector, manufacturing-agent, seed-job, infra]
+components: [app, app-admin, app-manufacturing, api, api-functions, api-mcp, mcp-inspector, manufacturing-agent, finance-agent, seed-job, infra]
 related: [request-flows.md, realtime-eventing.md, data-stores.md, identity-and-auth.md, ai-architecture.md, networking.md, ../reference/azure-resources.md]
 ---
 
@@ -22,13 +22,14 @@ This page is the map. Each linked page goes deeper.
 | Component | What it does | Source | Detail |
 | --------- | ------------ | ------ | ------ |
 | Storefront | Customer shop: browse, search, cart, checkout, account, AI assistant (23 locales) | [`app/`](../../app/) | [Storefront](../apps/storefront.md) |
-| Admin portal | Employee back office: catalog, orders, customers, reviews, promotions, simulators | [`app-admin/`](../../app-admin/) | [Admin portal](../apps/admin-portal.md) |
-| Manufacturing portal | Shop floor, planning, supply chain, warehouse, finance, AI agent control | [`app-manufacturing/`](../../app-manufacturing/) | [Manufacturing portal](../apps/manufacturing-portal.md) |
+| Admin portal | Employee back office: catalog, orders, customers, stores, finance, reviews, promotions, reports, simulators | [`app-admin/`](../../app-admin/) | [Admin portal](../apps/admin-portal.md) |
+| Manufacturing portal | Shop floor, planning, supply chain, warehouse, AI agent control | [`app-manufacturing/`](../../app-manufacturing/) | [Manufacturing portal](../apps/manufacturing-portal.md) |
 | DAB API | Data API Builder: REST, GraphQL and MCP over 69 entities (66 tables + 3 views) | [`api/`](../../api/) | [DAB API](../services/dab-api.md) |
-| Functions API | 237 Azure Functions (205 HTTP) for business logic, AI, simulators and eventing | [`api-functions/`](../../api-functions/) | [Functions](../services/functions.md) |
+| Functions API | 260 Azure Functions (231 HTTP) for business logic, AI, simulators and eventing | [`api-functions/`](../../api-functions/) | [Functions](../services/functions.md) |
 | OAuth + MCP server | OpenIddict authorization server and 69 protected MCP tools | [`api-mcp/`](../../api-mcp/) | [api-mcp](../services/api-mcp.md) |
 | MCP Inspector | Hosted, authenticated MCP Inspector for the two MCP endpoints | [`mcp-inspector/`](../../mcp-inspector/) | [MCP Inspector](../apps/mcp-inspector.md) |
 | Manufacturing agent | Foundry hosted agent that analyses and acts on manufacturing state | [`manufacturing-agent/`](../../manufacturing-agent/) | [Manufacturing agent](../services/manufacturing-agent.md) |
+| Finance agent | Foundry hosted AI Finance Manager that reviews cash and proposes or takes finance actions | [`finance-agent/`](../../finance-agent/) | [Finance agent](../services/finance-agent.md) |
 | Foundry agents | 15 prompt agents (chat, search, generation) | [`scripts/utilities/agents/`](../../scripts/utilities/agents/) | [Foundry agents](../features/ai/foundry-agents.md) |
 | Seed job | Container Apps Job that creates the schema, loads data and grants runtime SQL access | [`seed-job/`](../../seed-job/) | [Seed job](../services/seed-job.md) |
 | Infrastructure | Bicep modules and azd hooks | [`infra/`](../../infra/), [`scripts/hooks/`](../../scripts/hooks/) | [Deployment](../operations/deployment.md) |
@@ -56,7 +57,7 @@ flowchart LR
 
   subgraph ai["Microsoft Foundry"]
     agents["15 Foundry agents<br/>Responses API"]
-    hosted["Hosted manufacturing-agent"]
+    hosted["Hosted manufacturing-agent<br/>and finance-agent"]
     models["Model deployments<br/>chat · embedding"]
   end
 
@@ -125,7 +126,7 @@ See [request flows](request-flows.md) for step-by-step sequences.
 
 ## azd services
 
-`azd deploy` deploys eight services defined in [`azure.yaml`](../../azure.yaml):
+`azd deploy` deploys nine services defined in [`azure.yaml`](../../azure.yaml):
 
 | Service | Path | Host | Build and deploy |
 | ------- | ---- | ---- | ---------------- |
@@ -137,6 +138,7 @@ See [request flows](request-flows.md) for step-by-step sequences.
 | `app-manufacturing` | `app-manufacturing/` | Azure Container Apps | Docker remote build in ACR |
 | `mcp-inspector` | `mcp-inspector/` | Azure Container Apps | Docker remote build in ACR |
 | `manufacturing-agent` | `manufacturing-agent/mcp-tools/src/mcp-tools/` | Foundry hosted agent (`host: azure.ai.agent`) | .NET 10 hosted agent, Responses protocol |
+| `finance-agent` | `finance-agent/src/finance-agent/` | Foundry hosted agent (`host: azure.ai.agent`) | .NET 10 hosted agent, Responses protocol |
 
 The **seed job is not an azd service.** The `postprovision` hook builds its image with
 `az acr build` and starts the Container Apps Job asynchronously. Later runs use
@@ -232,9 +234,9 @@ flowchart LR
   preup["preup<br/>model + quota selection"] --> prov["provision<br/>Bicep"]
   prov --> postprov["postprovision<br/>RBAC, Key Vault cert,<br/>seed job start, Foundry agents"]
   postprov --> predeploy["predeploy<br/>storefront config"]
-  predeploy --> deploy["deploy<br/>8 services + service hooks"]
+  predeploy --> deploy["deploy<br/>9 services + service hooks"]
   deploy --> postdeploy["postdeploy<br/>OAuth redirects, agent endpoint,<br/>MCP trust"]
-  postdeploy --> postup["postup<br/>ensure hosted agent,<br/>SQL public access off, URLs"]
+  postdeploy --> postup["postup<br/>ensure hosted agents,<br/>SQL public access off, URLs"]
 ```
 
 All hooks are bash scripts in [`scripts/hooks/`](../../scripts/hooks/). The full

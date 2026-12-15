@@ -130,7 +130,7 @@ Five tools ask the user to confirm before they run (MCP elicitation): `begin_man
 
 | Tool (MCP wire name) | Description | Required scope | Access mode | Ownership arg | Service-principal callers |
 | -------------------- | ----------- | -------------- | ----------- | ------------- | ------------------------- |
-| `reset_all_simulators` | Reset ALL simulators together in the correct order: (1) clears the manufacturing work-order queue, (2) resets the supply chain and re-seeds vendor stock, (3) resets the bank and re-seeds the USD balance from historical profit. | `mcp.admin` | Internal-only | — | — |
+| `reset_all_simulators` | Reset ALL simulators together in the correct order: (1) clears the manufacturing work-order queue, (2) resets the supply chain and re-seeds vendor stock, (3) stops the shopping simulator and clears its queue and counters. | `mcp.admin` | Internal-only | — | — |
 
 ### ManufacturingMcpTools (20 tools)
 

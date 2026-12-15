@@ -42,7 +42,7 @@ pages that cover each area in depth.
 | **Managed identity** | An Entra ID identity assigned to an Azure resource. Services use it to reach SQL, Storage, Key Vault, Web PubSub and Foundry without secrets. |
 | **`Sql.SessionPrincipal`** | An Application Insights custom event from api-mcp, Functions and the seed job. It records whether the SQL principal behind a connection matches the service's managed identity (`AZURE_CLIENT_ID`), using hashes only. See [monitoring](operations/monitoring.md#sql-session-principal-sqlsessionprincipal). |
 | **Resource / audience** | api-mcp issues tokens for one of three resources — `{api-mcp}/mcp`, `{api-mcp}/dab` or `{api-mcp}/functions`. Each API accepts only tokens whose audience is its own resource. |
-| **Scope** | A permission string in a token (for example `orders.read`, `manufacturing.write`, `realtime.connect`). The demo defines 14 scopes; a user's role decides which ones they can receive. |
+| **Scope** | A permission string in a token (for example `orders.read`, `manufacturing.write`, `realtime.connect`). The demo defines 18 scopes; a user's role decides which ones they can receive. |
 | **Role** | The user's application role, derived from their database record: `consumer`, `sales-admin`, `marketing-admin`, `inventory-admin`, `operations-admin`, `executive-admin` or `manufacturing-engineer`. |
 | **Category** | The kind of principal in a token: `consumer` (shoppers), `employee` (admin staff), `manufacturing` (manufacturing staff) or `service` (backend workloads). Each portal accepts only its categories. |
 | **Trusted client** | A first-party OAuth client (the storefront, admin, manufacturing and Inspector apps) that skips the consent page and may receive refresh tokens. |

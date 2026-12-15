@@ -14,8 +14,8 @@ public class SimulatorService
     public SimulatorService(HttpClient http) => _http = http;
 
     /// <summary>
-    /// Resets all simulators: clears the manufacturing queue, resets the supply chain,
-    /// then resets the bank. All three are wiped together to ensure transactional consistency.
+    /// Resets all simulators: clears the manufacturing queue, resets the supply chain and
+    /// resets the shopping simulator. The Finance cash ledger is not reset.
     /// </summary>
     public async Task<string> ResetAllSimulatorsAsync()
     {

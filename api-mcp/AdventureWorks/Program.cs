@@ -105,8 +105,8 @@ void AddFunctionsClient<TService>(int timeoutSeconds) where TService : class
 		.RemoveAllResilienceHandlers()
 		.AddStandardResilienceHandler(options =>
 		{
-			// Cold Functions workers can bootstrap stock, bank, and purchase history on first use.
-			// Allow that work to finish, and never replay non-idempotent POSTs (orders, deposits, resets).
+			// Cold Functions workers can bootstrap stock and purchase history on first use.
+			// Allow that work to finish, and never replay non-idempotent POSTs (orders, adjustments, resets).
 			options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(timeoutSeconds);
 			options.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(timeoutSeconds);
 			options.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(timeoutSeconds * 2);

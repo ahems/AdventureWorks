@@ -92,10 +92,10 @@ sequenceDiagram
 | Group | Business scope required (any of) | Internal category required | Joined by |
 | ----- | -------------------------------- | -------------------------- | --------- |
 | `orders` | `orders.read`, `manufacturing.read` | No | Storefront, admin, manufacturing |
-| `manufacturing-ops` | `manufacturing.read` | Yes | Manufacturing |
-| `manufacturing-agent` | `manufacturing.read` | Yes | Manufacturing |
+| `manufacturing-ops` | `manufacturing.read` | Yes | Admin (Monitoring page), manufacturing |
+| `manufacturing-agent` | `manufacturing.read` | Yes | Admin (Monitoring page), manufacturing |
 | `warehouse` | `inventory.read`, `manufacturing.read` | Yes | Admin, manufacturing |
-| `supply-chain` | `inventory.read`, `manufacturing.read` | Yes | Manufacturing |
+| `supply-chain` | `inventory.read`, `manufacturing.read` | Yes | Admin (Monitoring page), manufacturing |
 | `finance` | `finance.read` | Yes | Admin |
 | `finance-agent` | `finance.read` | Yes | Admin |
 | `shopping-simulator` | `admin.read`, `manufacturing.read` | Yes | Admin, manufacturing |
@@ -247,7 +247,7 @@ Each app mounts a `useRealTimeUpdates` dispatcher at its root, built on a shared
 | App | Groups | Behaviour |
 | --- | ------ | --------- |
 | Storefront | `orders` | Any event (and every connect) triggers one batched invalidation of the `["shoppingCart"]` and `["orders"]` (prefix, covers order history) queries after 250 ms. The socket re-negotiates after storefront sign-in and sign-out so the server re-selects groups for the new token |
-| Admin portal | `orders`, `warehouse`, `shopping-simulator`, `reviews`, `promotions`, `utilities`, `finance`, `finance-agent` | Invalidates the mapped React Query keys and dispatches a `webpubsub` DOM event; status pages use `useLiveUpdates` |
+| Admin portal | `orders`, `warehouse`, `shopping-simulator`, `reviews`, `promotions`, `utilities`, `finance`, `finance-agent`, `manufacturing-agent`, `manufacturing-ops`, `supply-chain` | Invalidates the mapped React Query keys and dispatches a `webpubsub` DOM event; status pages use `useLiveUpdates` |
 | Manufacturing portal | `manufacturing-agent`, `manufacturing-ops`, `warehouse`, `supply-chain`, `orders`, `shopping-simulator` | Collects events for a fixed 2-second window, then invalidates the mapped query keys once |
 
 ### Batching rules

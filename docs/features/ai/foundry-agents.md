@@ -1,6 +1,6 @@
 ---
 title: Foundry agents
-summary: The 15 Microsoft Foundry prompt agents AdventureWorks creates plus the hosted manufacturing agent, how deployment hooks create them, which code calls each one, memory stores and chat guardrails.
+summary: The 15 Microsoft Foundry prompt agents AdventureWorks creates plus the hosted Manufacturing and Finance agents, how deployment hooks create them, which code calls each one, memory stores and chat guardrails.
 audience: [developer, operator]
 components: [ai-foundry, api-functions, api-mcp, scripts, infra]
 related:
@@ -16,7 +16,7 @@ related:
 
 AdventureWorks keeps its AI instructions and tool lists in Microsoft Foundry agent definitions rather than in application code. The deployment hooks create **15 prompt agents** in the Foundry project. Azure Functions calls them for chat, order generation, content, reviews, translation and manufacturing content.
 
-The **hosted manufacturing agent** is a separate code-based agent deployed as an azd service; see [manufacturing agent](../manufacturing/manufacturing-agent.md).
+The **hosted Manufacturing agent** and the **hosted AI Finance Manager** are separate code-based agents deployed as azd services; see [manufacturing agent](../manufacturing/manufacturing-agent.md) and [AI Finance Manager](../finance/ai-finance-manager.md).
 
 ## Try it
 

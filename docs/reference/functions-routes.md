@@ -59,7 +59,7 @@ If you add, rename or re-route a function, update this page and the route matrix
 | `monitoring.write` | 2 |
 | `realtime.connect` | 1 |
 
-Non-HTTP triggers have no tier or scope: they run inside the Functions host with the runtime managed identity. 31 of the internal HTTP routes are also reached by api-mcp tools through its Functions proxy (see [api-mcp](../services/api-mcp.md)).
+Non-HTTP triggers have no tier or scope: they run inside the Functions host with the runtime managed identity. 46 of the internal HTTP routes are also reached by api-mcp tools through its Functions proxy (see [api-mcp](../services/api-mcp.md)).
 
 ## Legend
 
@@ -467,6 +467,18 @@ Source file: `AiQualityFunctions.cs`. 2 functions. Both are executive-admin only
 |---|---|---|---|---|---|---|
 | `AiQualityRuns` | HTTP | GET `/api/ai-quality/runs` | Internal | `monitoring.read` | — | Executive-admin role; latest runs across AdventureWorks evals (bounded) |
 | `AiQualityRun` | HTTP | GET `/api/ai-quality/evals/{evalId}/runs/{runId}` | Internal | `monitoring.read` | — | Executive-admin role; per-item scores (up to 100 items); 404 for other apps' evals |
+
+### Monitoring
+
+Source file: `MonitoringFunctions.cs`. 5 functions. All are executive-admin only and back the admin portal's `/monitoring` page; they read observed telemetry with the runtime managed identity. See [monitoring](../operations/monitoring.md).
+
+| Function | Trigger | Method and route / source | Tier | Scope | Web PubSub push | Notes |
+|---|---|---|---|---|---|---|
+| `MonitoringSummary` | HTTP | GET `/api/monitoring/summary` | Internal | `monitoring.read` | — | Executive-admin role |
+| `MonitoringTrace` | HTTP | GET `/api/monitoring/traces/{traceId}` | Internal | `monitoring.read` | — | Executive-admin role |
+| `MonitoringCaptureStatus` | HTTP | GET `/api/monitoring/capture` | Internal | `monitoring.read` | — | Executive-admin role |
+| `MonitoringCaptureStart` | HTTP | POST `/api/monitoring/capture` | Internal | `monitoring.write` | utilities:monitoring-capture-changed | Executive-admin role |
+| `MonitoringCaptureStop` | HTTP | DELETE `/api/monitoring/capture/{id}` | Internal | `monitoring.write` | utilities:monitoring-capture-changed* | Executive-admin role |
 
 ### Platform: health, OpenAPI, sitemap, seed status and real-time
 

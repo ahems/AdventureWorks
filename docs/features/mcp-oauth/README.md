@@ -270,7 +270,7 @@ PKCE clients exclusively, so none exist.
 
 ## Scopes and roles
 
-**OAuth scopes** (14), advertised in metadata and bound to the canonical MCP
+**OAuth scopes** (18), advertised in metadata and bound to the canonical MCP
 resource so issued tokens carry the correct `aud`:
 
 | Scope | Intent |
@@ -287,8 +287,12 @@ resource so issued tokens carry the correct `aud`:
 | `manufacturing.read` | Manufacturing plans, work orders, feasibility, simulations, production/supply-chain data. |
 | `manufacturing.write` | Manufacturing / supply-chain mutations (runs, supply orders, configuration). |
 | `admin.read` | Internal administration (read): promotion candidates, admin dashboards. |
-| `admin.write` | Internal administration (write): data generation, bank operations. |
+| `admin.write` | Internal administration (write): data generation, catalog, promotions and reviews. |
 | `mcp.admin` | Security-sensitive / broad MCP administration (e.g. simulator reset). |
+| `monitoring.read` | Application monitoring and AI-quality results (executive-admin only). |
+| `monitoring.write` | Start and stop monitoring captures (executive-admin only). |
+| `finance.read` | Company cash ledger, finance analytics and the AI Finance Manager. |
+| `finance.write` | Ledger adjustments, finance actions (list price, discontinue, promotion, store credit hold) and AI Finance Manager control. |
 
 **Roles, department mappings and scope grants** are source-controlled in
 [`ApplicationRoles`](../../../api-mcp/AdventureWorks/Auth/ApplicationRoles.cs), and
@@ -304,7 +308,9 @@ Azure deployment.
 | `marketing-admin` | employee | `products.read`, `sales.read`, `customers.read`, `customers.write`, `admin.read`, `admin.write` |
 | `inventory-admin` | employee | `products.read`, `inventory.read`, `manufacturing.read`, `admin.read` |
 | `operations-admin` | employee | `products.read`, `sales.read`, `customers.read`, `customers.write`, `orders.read`, `inventory.read`, `admin.read` |
-| `executive-admin` | employee | `products.read`, `sales.read`, `customers.read`, `customers.write`, `inventory.read`, `manufacturing.read`, `orders.read`, `orders.write`, `admin.read`, `admin.write`, `mcp.admin` (everything except `manufacturing.write`) |
+| `executive-admin` | employee | `products.read`, `sales.read`, `customers.read`, `customers.write`, `inventory.read`, `manufacturing.read`, `orders.read`, `orders.write`, `admin.read`, `admin.write`, `mcp.admin`, `monitoring.read`, `monitoring.write`, `finance.read`, `finance.write` (everything except `manufacturing.write`) |
+| `finance-admin` | employee | `products.read`, `sales.read`, `customers.read`, `orders.read`, `inventory.read`, `manufacturing.read`, `admin.read`, `finance.read`, `finance.write` |
+| `it-admin` | employee | `products.read`, `sales.read`, `customers.read`, `customers.write`, `inventory.read`, `manufacturing.read`, `orders.read`, `orders.write`, `admin.read`, `admin.write` (no `finance.*`, `monitoring.*` or `mcp.admin`) |
 | `manufacturing-engineer` | manufacturing | `products.read`, `inventory.read`, `manufacturing.read`, `manufacturing.write` |
 
 Every seeded role also receives `realtime.connect`. That baseline
@@ -319,6 +325,8 @@ business scope, and internal groups additionally require an internal category.
 | Marketing (4) | `marketing-admin` |
 | Purchasing (5), Shipping and Receiving (15) | `inventory-admin` |
 | Production (7), Production Control (8) | `manufacturing-engineer` |
+| Finance (10) | `finance-admin` |
+| Information Services (11) | `it-admin` |
 | Executive (16) | `executive-admin` |
 | *any other employee department* | `operations-admin` (default) |
 
@@ -648,25 +656,28 @@ restricted to the e-shop client and consumer accounts.
    the mismatch is logged. You cannot read another consumer's order.
 
 ### 4. Admin allow/deny **and switching** (the key demo)
-1. Sign in to the **admin app** as a seeded **Sales** employee (`sales-admin`).
+1. Sign in to the **admin app** as Jean Trenary (`jean0@adventure-works.com`, `it-admin`),
+   the regular administrator.
 2. Review the **authorization decisions** in the server-side decision log (Application
    Insights): employee, category, role, app, subject, granted scopes, the requested tool,
    its required scopes, the ownership result, and the allow/deny decision (**raw tokens
    are not logged**).
-3. Request `search_customers` → **allowed** (`customers.read`). Request `bank_deposit`
-   (`admin.write`) → **denied** for `sales-admin`.
-4. **Sign out and sign in** as a seeded **Executive** (`executive-admin`) or **Marketing**
-   (`marketing-admin`) user and repeat `bank_deposit` → now **allowed**. This is the
+3. Request `search_customers` → **allowed** (`customers.read`). Request
+   `get_finance_overview` (`finance.read`) → **denied** for `it-admin`; the admin portal
+   also shows **Finance** greyed out.
+4. **Sign out and sign in** as Wendy Kahn (`wendy0@adventure-works.com`, `finance-admin`)
+   or Ken Sánchez (`ken0@adventure-works.com`, `executive-admin`) and repeat
+   `get_finance_overview` → now **allowed**. This is the
    required "denied operation succeeding after switching to an appropriately authorized
    seeded user" demonstration. Switching **clears** the previous authorization context.
 
 ### 5. Manufacturing isolation
-1. In the **manufacturing app**, select a seeded manufacturing engineer.
+1. In the **manufacturing app**, sign in as Peter Krebs (`manufacturing-engineer`).
 2. `get_manufacturing_status`, `begin_manufacturing_run` → **allowed**
    (`manufacturing.read` / `manufacturing.write`).
-3. `search_customers`, `get_top_customers`, `bank_deposit` → **denied** —
-   `manufacturing-engineer` carries no customer/sales/admin scopes, proving manufacturing
-   permissions do **not** imply customer or admin access.
+3. `search_customers`, `get_top_customers`, `get_finance_overview` → **denied** —
+   `manufacturing-engineer` carries no customer, sales, admin or finance scopes, proving
+   manufacturing permissions do **not** imply customer, admin or finance access.
 
 ## Telemetry
 

@@ -102,12 +102,15 @@ sign in.
 | `marketing-admin` | Marketing (4) | `sales.read`, `customers.read`, `customers.write`, `admin.read`, `admin.write` |
 | `inventory-admin` | Purchasing (5), Shipping and Receiving (15) | `inventory.read`, `manufacturing.read`, `admin.read` |
 | `manufacturing-engineer` | Production (7), Production Control (8) | `inventory.read`, `manufacturing.read`, `manufacturing.write` |
+| `finance-admin` | Finance (10) | `sales.read`, `customers.read`, `orders.read`, `inventory.read`, `manufacturing.read`, `admin.read`, `finance.read`, `finance.write` |
+| `it-admin` | Information Services (11) | `sales.read`, `customers.read`, `customers.write`, `inventory.read`, `manufacturing.read`, `orders.read`, `orders.write`, `admin.read`, `admin.write` |
 | `executive-admin` | Executive (16) | All other scopes except `manufacturing.write` |
 | `operations-admin` | Any other department | `sales.read`, `customers.read`, `customers.write`, `orders.read`, `inventory.read`, `admin.read` |
 
-There are 14 scopes: `mcp.access`, `realtime.connect`, `products.read`, `sales.read`,
+There are 18 scopes: `mcp.access`, `realtime.connect`, `products.read`, `sales.read`,
 `customers.read`, `customers.write`, `inventory.read`, `orders.read`, `orders.write`,
-`manufacturing.read`, `manufacturing.write`, `admin.read`, `admin.write`, `mcp.admin`.
+`manufacturing.read`, `manufacturing.write`, `admin.read`, `admin.write`, `mcp.admin`,
+`monitoring.read`, `monitoring.write`, `finance.read`, `finance.write`.
 
 Token claims: `sub` (the lowercased `Person.rowguid`), `name`, `category`
 (consumer, employee, manufacturing or service), `app`, `role`, `roles` and `scope`.
@@ -140,9 +143,9 @@ flowchart TB
 - **DAB** — role permissions on each of the 69 entities, with row filters such as
   `@item.CustomerID eq @claims.customer_id`. Without a token the caller is `anonymous`
   (read-only catalog). See the [DAB entity reference](../reference/dab-entities.md).
-- **Functions** — all 205 HTTP functions are anonymous at the platform level; the worker
+- **Functions** — all 231 HTTP functions are anonymous at the platform level; the worker
   middleware applies the per-route policy from `FunctionAuthorizationRegistry`: Public 20,
-  Authenticated group-scoped 1 (Web PubSub negotiate), Consumer 20, Internal 164.
+  Authenticated group-scoped 1 (Web PubSub negotiate), Consumer 20, Internal 190.
   Unclassified functions are denied. See
   [ROUTE_SCOPE_MATRIX.md](../features/functions-oauth/ROUTE_SCOPE_MATRIX.md).
 - **MCP** — each of the 69 tools has a required scope and access mode (Public 7,
@@ -159,6 +162,8 @@ flowchart TB
   be listed in `MCP_TRUSTED_SERVICE_PRINCIPAL_IDS`; it is limited to 12 tools.
 - **Hosted manufacturing agent → MCP**: managed-identity grant; limited to 20 tools, and
   write tools need the agent configuration to be in FullyAutonomous mode.
+- **Hosted Finance agent → MCP**: managed-identity grant; limited to 14 finance tools, and its
+  four action tools need the AI Finance Manager to be in FullyAutonomous mode.
 - **api-mcp → Functions**: proxy tools call Functions with a 5-minute service token
   (`sub=service:api-mcp`, `obo_sub` = the user) after the user's own scope has been checked.
 
@@ -172,8 +177,9 @@ cookie, and proxies only the api-mcp `/mcp` and DAB `/mcp` endpoints. See
 ## Testing with real tokens
 
 Use `scripts/utilities/azure-auth.py` to sign in as a seeded identity and call the deployed
-APIs: `--identity manufacturing` (Peter, `manufacturing-engineer`) or `--identity admin`
-(Ken, `executive-admin`).
+APIs: `--identity manufacturing` (Peter, `manufacturing-engineer`), `--identity admin`
+(Ken, `executive-admin`), `--identity finance` (Wendy, `finance-admin`) or
+`--identity it-admin` (Jean, `it-admin`).
 
 ```bash
 python3 scripts/utilities/azure-auth.py request \

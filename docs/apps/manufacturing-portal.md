@@ -42,7 +42,7 @@ flowchart LR
     Receive --> Warehouse["7 Warehouse"]
     Hub --> Agent["/manufacturing-agent (AI Agent)"]
     Hub --> Settings["/settings"]
-    Plan --> Intel["Intelligence menu: Demand, Planning, Finance"]
+    Plan --> Intel["Intelligence menu: Demand, Planning"]
     Execute --> Ops["Operations menu: Shop Floor, Tracker, Workforce"]
     Warehouse --> WOps["Operations menu: Warehouse Floor, Warehouse Workers"]
     Engineer --> Ref["Reference menu: Locations"]
@@ -51,7 +51,7 @@ flowchart LR
 | Menu | Items |
 |---|---|
 | **Operations** | Shop Floor, Product Tracker, Workforce, Warehouse Floor, Warehouse Workers |
-| **Intelligence** | Demand, Planning, Finance |
+| **Intelligence** | Demand, Planning |
 | **Reference** | Locations |
 | **Admin** | AI Agent, Settings |
 
@@ -91,7 +91,7 @@ Any authenticated user can open every route; authorization is enforced by DAB an
 
 ## Page-by-page tour
 
-The `App.tsx` route table has **41 routes**: `/login`, `/oauth/callback`, 38 authenticated routes and the `*` Not Found catch-all. "Live" lists the Web PubSub groups whose events refresh the page's data. Every data page shows a loading skeleton while it fetches.
+The `App.tsx` route table has **40 routes**: `/login`, `/oauth/callback`, 37 authenticated routes and the `*` Not Found catch-all. "Live" lists the Web PubSub groups whose events refresh the page's data. Every data page shows a loading skeleton while it fetches.
 
 ### Production Hub
 
@@ -197,13 +197,13 @@ flowchart LR
 
 ## Live updates (Web PubSub)
 
-`AuthenticatedLayout` mounts `useRealTimeUpdates()`. It negotiates with `GET /api/webpubsub/negotiate` (Functions token, `realtime.connect`) and subscribes to **seven groups**. Any event in a group invalidates that group's registered React Query keys. Invalidations are batched in a fixed **2000 ms window**, and keys whose query is in flight get one follow-up refresh. Connecting or reconnecting refreshes every live key.
+`AuthenticatedLayout` mounts `useRealTimeUpdates()`. It negotiates with `GET /api/webpubsub/negotiate` (Functions token, `realtime.connect`) and subscribes to **six groups**. Any event in a group invalidates that group's registered React Query keys. Invalidations are batched in a fixed **2000 ms window**, and keys whose query is in flight get one follow-up refresh. Connecting or reconnecting refreshes every live key.
 
 | Group | Query-key families it refreshes |
 |---|---|
 | `manufacturing-ops` | Work orders, routings, active operations, workforce, scrap and vendor quality; products, models, BOMs, instructions and locations; inventory and planning lists; cost history; scrap and location settings |
 | `manufacturing-agent` | Agent runs, proposals, queue status and agent mode |
-| `supply-chain` | Purchase orders, vendors and supply catalog; inventory and planning lists; cost; work-order status; finance; supply-chain speed setting |
+| `supply-chain` | Purchase orders, vendors and supply catalog; inventory and planning lists; cost; work-order status; supply-chain speed setting |
 | `warehouse` | Warehouse status, operations, workforce and settings; inventory, cost, work-order status, purchase orders and vendor quality |
 | `orders` | Demand, inventory and planning lists, work-order status |
 | `shopping-simulator` | Demand, inventory and planning lists, work-order status |
@@ -281,7 +281,7 @@ See [testing strategy](../testing/testing-strategy.md) and [authenticated script
 | Manufacturing agent | [manufacturing-agent](../features/manufacturing/manufacturing-agent.md), [service](../services/manufacturing-agent.md) |
 | Vendors and purchase orders | [supply-chain](../features/supply-chain/supply-chain.md) |
 | Warehouse | [warehouse-operations](../features/warehouse/warehouse-operations.md) |
-| Cash ledger (Finance moved to the admin portal) | [cash-ledger](../features/finance/cash-ledger.md) |
+| Cash ledger and Finance page (admin portal) | [cash-ledger](../features/finance/cash-ledger.md) |
 | Simulation settings | [simulator-controls](../features/simulators/simulator-controls.md) |
 | Functions routes | [functions-routes](../reference/functions-routes.md) |
 
