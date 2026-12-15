@@ -1,6 +1,6 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowUpRight, ChevronDown, Factory, LogOut, Repeat, ShoppingCart } from "lucide-react";
+import { ArrowUpRight, ChevronDown, Factory, LogOut, ShoppingCart } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,7 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/context/AuthContext";
-import { personaAvatarClass, personaForRole, roleLabel } from "@/lib/personas";
+import { personaAvatarClass, roleLabel } from "@/lib/personas";
 import { getAppUrl, getManufacturingUrl } from "@/lib/utils";
 
 const itemClass = "font-doodle cursor-pointer gap-2";
@@ -20,14 +20,8 @@ const UserMenu: React.FC = () => {
   const navigate = useNavigate();
   if (!user) return null;
 
-  const persona = personaForRole(user.appRole);
   const storeUrl = getAppUrl();
   const manufacturingUrl = getManufacturingUrl();
-
-  const switchPersona = () => {
-    logout();
-    navigate("/login", { replace: true });
-  };
 
   return (
     <DropdownMenu>
@@ -59,14 +53,10 @@ const UserMenu: React.FC = () => {
             </p>
           )}
           <p className="font-doodle text-xs text-doodle-text/60 truncate">{user.email}</p>
-          <p className="font-doodle text-xs text-doodle-green mt-1">{roleLabel(user.appRole)} role</p>
-          {persona && <p className="font-doodle text-xs text-doodle-text/70 mt-1">{persona.summary}</p>}
+          <p className="font-doodle text-xs text-doodle-text mt-1">
+            <span className="font-bold">Role:</span> {roleLabel(user.appRole)}
+          </p>
         </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem className={itemClass} onSelect={switchPersona} data-testid="switch-persona">
-          <Repeat className="w-4 h-4" />
-          Switch persona…
-        </DropdownMenuItem>
         {(storeUrl || manufacturingUrl) && <DropdownMenuSeparator />}
         {storeUrl && (
           <DropdownMenuItem asChild className={itemClass}>

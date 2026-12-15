@@ -251,11 +251,6 @@ const LoginPage: React.FC = () => {
                 )}
               </div>
             </div>
-
-            {/* Help Text */}
-            <p className="font-doodle text-xs text-center text-doodle-text/50 mt-4">
-              Forgot your password? Contact IT support.
-            </p>
           </div>
         </div>
       </main>

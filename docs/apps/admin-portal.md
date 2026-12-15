@@ -48,8 +48,8 @@ The header has one row of six **sections**; the active section's pages appear in
 - **Quick Find** (header button, <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd>) searches every page by name and keyword, lists the AI generators, and falls back to a product search (`/search?q=`).
 - **AI generators** have deep links that open their wizard: `/products?wizard=generate`, `/categories?wizard=generate`, `/customers?wizard=generate`, `/promotions?wizard=generate` and `/reviews?wizard=generate`. The dashboard and Quick Find list them.
 - **Breadcrumbs** appear only on detail pages (Section › Page › record).
-- The **user menu** shows the signed-in persona and role, **Switch persona…**, links to the Customer Store and Manufacturing Portal, and **Sign out**.
-- The dashboard (`/`) is a launchpad: a persona welcome with "Start here" shortcuts, the KPI tiles the role may read, an **Explore the portal** card per section, the AI generators, the AI agent chat and recent orders.
+- The **user menu** shows the signed-in persona and **Role:**, links to the Customer Store and Manufacturing Portal, and **Sign out** (sign out, then pick another persona on the login page).
+- The dashboard (`/`) is a launchpad: a welcome showing the persona's **Role:** and "Start here" shortcuts, the KPI tiles the role may read, an **Explore the portal** card per section, the AI generators, the AI agent chat and recent orders.
 - The former `/utilities` hub has been retired; the route redirects to the dashboard.
 
 ## Demo personas

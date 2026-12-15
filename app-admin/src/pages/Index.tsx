@@ -47,10 +47,8 @@ const Index: React.FC = () => {
             <h1 className="font-doodle text-2xl md:text-4xl font-bold text-doodle-text mb-2">
               Welcome back, {user?.firstName}! 👋
             </h1>
-            <p className="font-doodle text-doodle-text/70" data-testid="persona-summary">
-              You're signed in to the Business Management Portal as{" "}
-              <span className="font-bold text-doodle-text">{roleLabel(user?.appRole)}</span>
-              {persona ? ` — ${persona.summary}` : "."}
+            <p className="font-doodle text-doodle-text" data-testid="persona-role">
+              <span className="font-bold">Role:</span> {roleLabel(user?.appRole)}
             </p>
             {startHere.length > 0 && (
               <div className="mt-4 flex flex-wrap items-center gap-2" data-testid="start-here">
