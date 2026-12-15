@@ -47,7 +47,6 @@ export interface WarehouseWorkerStatus {
   status: "available" | "working" | "off-shift" | "unavailable";
   currentOperationId: string | null;
   currentOperation: string | null;
-  hourlyRate: number;
   tenureYears: number;
 }
 

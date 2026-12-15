@@ -273,7 +273,7 @@ function MonitoringDashboard() {
     traceDetailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
   return <TooltipProvider delayDuration={150}><div className="space-y-6">
-    <header><h1 className="text-3xl font-bold">Application monitoring</h1><p>Observed demo telemetry — not a liveness or production health promise.</p></header>
+    <header><h1 className="text-3xl font-bold">Monitoring</h1><p>Observed demo telemetry — not a liveness or production health promise.</p></header>
     <div className="flex flex-wrap items-center gap-4">
       <label>Lookback <select aria-label="Lookback" className="border rounded p-2 ml-2" value={range} onChange={event => setRange(event.target.value as MonitoringRange)}>{monitoringRanges.map(value => <option key={value}>{value}</option>)}</select></label>
       <label>Service filter <Input className="inline-block w-56" aria-label="Service filter" value={serviceFilter} onChange={event => setServiceFilter(event.target.value)} placeholder="Filter observed source rows" /></label>

@@ -255,7 +255,6 @@ const WorkforcePage: React.FC = () => {
                               <TableHead>Title</TableHead>
                               <TableHead>Status</TableHead>
                               <TableHead>Current Work Order</TableHead>
-                              <TableHead className="text-right">Rate/hr</TableHead>
                             </TableRow>
                           </TableHeader>
                           <TableBody>
@@ -269,7 +268,6 @@ const WorkforcePage: React.FC = () => {
                                 <TableCell className="text-sm">
                                   {renderWoLink(w)}
                                 </TableCell>
-                                <TableCell className="text-right font-mono">${w.hourlyRate.toFixed(2)}</TableCell>
                               </TableRow>
                             ))}
                           </TableBody>
@@ -322,7 +320,6 @@ const WorkforcePage: React.FC = () => {
                       <TableHead>Shift</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead>Current Work</TableHead>
-                      <TableHead className="text-right">Rate/hr</TableHead>
                       <TableHead className="text-right">Tenure</TableHead>
                       <TableHead className="text-right">Scrap ×</TableHead>
                     </TableRow>
@@ -340,7 +337,6 @@ const WorkforcePage: React.FC = () => {
                         <TableCell className="text-sm">
                           {renderWoLink(w)}
                         </TableCell>
-                        <TableCell className="text-right font-mono">${w.hourlyRate.toFixed(2)}</TableCell>
                         <TableCell className="text-right font-mono">{w.tenureYears.toFixed(1)}y</TableCell>
                         <TableCell className="text-right font-mono">{w.scrapRateMultiplier.toFixed(2)}×</TableCell>
                       </TableRow>

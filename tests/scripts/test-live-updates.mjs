@@ -249,6 +249,7 @@ test("verified review completion reports stopped and partially processed jobs ho
     useState: () => [stateValues[stateIndex++], () => {}],
     useRef: value => ({ current: value }),
     useCallback: callback => callback,
+    useEffect: () => {},
   };
   const jsx = (type, props) => ({ type, props });
   const context = vm.createContext({ document: { body: {} } });

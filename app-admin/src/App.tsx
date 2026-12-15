@@ -3,7 +3,7 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider, QueryCache, MutationCache } from "@tanstack/react-query";
 import { reportHandledFailure } from "@/lib/appInsights";
-import { BrowserRouter, Routes, Route, Outlet } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Outlet, Navigate } from "react-router-dom";
 import { ThemeProvider } from "next-themes";
 import { AuthProvider } from "@/context/AuthContext";
 import Index from "./pages/Index";
@@ -20,7 +20,6 @@ import CulturesPage from "./pages/CulturesPage";
 import CurrenciesPage from "./pages/CurrenciesPage";
 import StaleCartsPage from "./pages/StaleCartsPage";
 import SearchPage from "./pages/SearchPage";
-import UtilitiesPage from "./pages/UtilitiesPage";
 import CustomerStatsPage from "./pages/CustomerStatsPage";
 import NotFound from "./pages/NotFound";
 import StoresPage from "./pages/StoresPage";
@@ -41,8 +40,7 @@ import RequireAuth from "./components/RequireAuth";
 import MonitoringPage from "./pages/MonitoringPage";
 import AiQualityPage from "./pages/AiQualityPage";
 import FinancePage from "./pages/FinancePage";
-import RequireScope from "./components/RequireScope";
-import { Scopes } from "./lib/permissions";
+import NavGuard from "./components/NavGuard";
 
 const queryClient = new QueryClient({
   queryCache: new QueryCache({ onError: error => reportHandledFailure(error, "query") }),
@@ -55,7 +53,10 @@ const AppShell = () => {
   return (
     <>
       <LiveUpdatesNotice />
-      <Outlet />
+      {/* NavGuard applies each nav item's access rule to its route. */}
+      <NavGuard>
+        <Outlet />
+      </NavGuard>
     </>
   );
 };
@@ -94,21 +95,15 @@ const App = () => (
                   <Route path="/cultures" element={<CulturesPage />} />
                   <Route path="/currencies" element={<CurrenciesPage />} />
                   <Route path="/stale-carts" element={<StaleCartsPage />} />
-                  <Route path="/utilities" element={<UtilitiesPage />} />
+                  {/* Utilities was retired; its features live in their own sections. */}
+                  <Route path="/utilities" element={<Navigate to="/" replace />} />
                   <Route path="/customer-stats" element={<CustomerStatsPage />} />
                   <Route path="/search" element={<SearchPage />} />
                   <Route
                     path="/inventory-transactions"
                     element={<InventoryTransactionsPage />}
                   />
-                  <Route
-                    path="/finance"
-                    element={
-                      <RequireScope scope={Scopes.FinanceRead} roleName="Finance">
-                        <FinancePage />
-                      </RequireScope>
-                    }
-                  />
+                  <Route path="/finance" element={<FinancePage />} />
                   <Route path="/reports" element={<ReportsPage />} />
                   <Route
                     path="/product-profitability"

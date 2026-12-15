@@ -350,7 +350,7 @@ const GenerateOrderPage: React.FC = () => {
             <Sparkles className="w-6 h-6 text-doodle-accent" />
             <div>
               <h1 className="font-doodle text-3xl md:text-4xl font-bold text-doodle-text">
-                Generate Order with AI
+                Generate Order
               </h1>
               <p className="font-doodle text-doodle-text/70 mt-1">
                 Choose a customer persona and let the AI research the catalogue,

@@ -34,9 +34,8 @@ public record WorkerStatus(
     string  Status,              // "available" | "working" | "off-shift" | "unavailable"
     int?    CurrentWorkOrderId,
     string? CurrentOperation,
-    double  HourlyRate,
     double  TenureYears,
-    double  ScrapRateMultiplier); // < 1.0 for experienced workers
+    double  ScrapRateMultiplier); // < 1.0 for experienced workers; pay stays server-side for costing
 
 public record WorkerAssignment(
     int    EmployeeId,
@@ -363,7 +362,6 @@ public class WorkforceService
             Status:              status,
             CurrentWorkOrderId:  status == "working" ? currentWo : null,
             CurrentOperation:    status == "working" ? e.GetString("CurrentOperation") : null,
-            HourlyRate:          e.GetDouble("HourlyRate") ?? 12.0,
             TenureYears:         tenure,
             ScrapRateMultiplier: scrap);
     }

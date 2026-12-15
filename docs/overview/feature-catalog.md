@@ -70,7 +70,7 @@ route where you see it, the backend that implements it and the page that explain
 | Admin product search | Admin `/search` | DAB | [Admin portal](../apps/admin-portal.md) |
 | Product reviews and helpful votes | Store `/product/:productId` | DAB; Fn `reviews/{id}/vote` | [Product reviews](../features/reviews/product-reviews.md) |
 | Review moderation with AI analysis and replies | Admin `/reviews` | DAB; Fn `reviews/*`; Foundry | [Product reviews](../features/reviews/product-reviews.md) |
-| AI verified-purchaser review generation | Admin `/utilities`, `/product/:productId` | Fn `generate-verified-reviews/*`; Foundry | [Product reviews](../features/reviews/product-reviews.md) |
+| AI verified-purchaser review generation | Admin `/reviews?wizard=generate`, `/product/:productId` | Fn `generate-verified-reviews/*`; Foundry | [Product reviews](../features/reviews/product-reviews.md) |
 | Product management and AI product wizard | Admin `/products`, `/product/:productId` | DAB; Fn `products/generate-content` | [AI content generation](../features/ai/ai-content-generation.md) |
 | AI product images | Admin `/product/:productId` | Fn `products/{id}/generate-images`; Foundry image model | [AI content generation](../features/ai/ai-content-generation.md) |
 | Categories and subcategories with AI suggestions and translation | Admin `/categories`, `/category/:categoryId` | Fn category functions; Foundry | [AI content generation](../features/ai/ai-content-generation.md) |
@@ -79,7 +79,7 @@ route where you see it, the backend that implements it and the page that explain
 | Generate single or bulk AI orders | Admin `/generate-order` | Fn `GenerateOrderWithAI`, `GenerateOrdersBulk`; Foundry | [Shopping simulator](../features/simulators/shopping-simulator.md) |
 | AI cart-recovery analysis | Admin `/stale-carts` | Fn `carts/analyze-recovery`; Foundry | [AI content generation](../features/ai/ai-content-generation.md) |
 | Foundry agent catalog | All apps (behind the features above) | Foundry; api-mcp | [Foundry agents](../features/ai/foundry-agents.md) |
-| MCP tool exploration | MCP Inspector; Admin `/utilities` links | api-mcp `/mcp`, DAB `/mcp` | [MCP Inspector](../apps/mcp-inspector.md) |
+| MCP tool exploration | MCP Inspector; Admin **System** section links | api-mcp `/mcp`, DAB `/mcp` | [MCP Inspector](../apps/mcp-inspector.md) |
 
 ## Manufacturing and supply
 
@@ -121,6 +121,6 @@ route where you see it, the backend that implements it and the page that explain
 | --- | --- | --- | --- |
 | Live updates in all apps, with "live updates unavailable" notice | All apps | Fn `webpubsub/negotiate`; Web PubSub | [Real-time eventing](../architecture/realtime-eventing.md) |
 | Health diagnostics and seed status | Store `/health` | Fn `health`, `health/readiness`, `seed/status`; api-mcp `/ready` | [Health diagnostics](../features/monitoring/HEALTH_DIAGNOSTICS.md) |
-| Utilities hub with MCP Inspector links | Admin `/utilities` | — | [Admin portal](../apps/admin-portal.md) |
+| Six-section navigation, Quick Find and persona sign-in | Admin header, `/login` | — | [Business Management Portal](../apps/admin-portal.md#navigation) |
 | OpenAPI document and Swagger UI for Functions | Fn `/api/openapi.json`, `/api/swagger/ui` | Fn | [Azure Functions](../services/functions.md) |
 | Telemetry and distributed tracing | All apps and services | Application Insights | [Monitoring](../operations/monitoring.md) |

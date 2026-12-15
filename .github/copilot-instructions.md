@@ -504,6 +504,8 @@ the entire azd `.env`.
 - Prefer `--identity manufacturing` (seeded Peter, `manufacturing-engineer`) for
   manufacturing/inventory/supply-chain testing. Use `--identity admin` (seeded Ken,
   `executive-admin`) for customers/orders/reporting/admin or broader internal operations.
+  Use `--identity sales` (Brian), `marketing` (David) or `purchasing` (Sheela, `inventory-admin`)
+  to demonstrate the narrower admin roles.
   Use `--identity finance` (seeded Wendy, `finance-admin`) for Finance routes and the AI
   Finance Manager, and `--identity it-admin` (seeded Jean, `it-admin`) to demonstrate a
   regular admin without finance access. No account bypasses ownership, self-only checks or

@@ -20,8 +20,7 @@ public record WarehouseWorkerStatus(
     string  Status,             // "available" | "working" | "off-shift" | "unavailable"
     string? CurrentOperationId,
     string? CurrentOperation,
-    double  HourlyRate,
-    double  TenureYears);
+    double  TenureYears);       // pay stays server-side for costing
 
 public record WarehouseWorkerSnapshot(
     int TotalWorkers,
@@ -891,7 +890,6 @@ public class WarehouseService
                 Status:             status,
                 CurrentOperationId: status == "working" ? e.GetString("CurrentOperationId") : null,
                 CurrentOperation:   status == "working" ? e.GetString("CurrentOperation") : null,
-                HourlyRate:         e.GetDouble("HourlyRate") ?? 18.0,
                 TenureYears:        e.GetDouble("TenureYears") ?? 0));
         }
         return result.OrderBy(w => w.ShiftId).ThenBy(w => w.Name).ToList();

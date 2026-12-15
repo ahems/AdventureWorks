@@ -2,9 +2,7 @@ import React from "react";
 import { useCan } from "@/hooks/useCan";
 import { Scopes } from "@/lib/permissions";
 import { useLiveUpdates } from "@/hooks/useLiveUpdates";
-import { Link } from "react-router-dom";
 import {
-  ArrowLeft,
   RefreshCw,
   Clock,
   CheckCircle2,
@@ -217,20 +215,10 @@ export default function OrderPipelinePage() {
       <AdminHeader />
 
       <main className="container mx-auto px-4 py-8 flex-1">
-        {/* Breadcrumb */}
-        <div className="mb-4">
-          <Link
-            to="/utilities"
-            className="font-doodle text-sm text-doodle-text/60 hover:text-doodle-text flex items-center gap-1"
-          >
-            <ArrowLeft className="w-3 h-3" /> Utilities
-          </Link>
-        </div>
-
         {/* Header */}
         <div className="mb-8">
           <h1 className="font-doodle text-3xl md:text-4xl font-bold text-doodle-text mb-2">
-            Order Processing Pipeline
+            Order Pipeline
           </h1>
           <p className="font-doodle text-doodle-text/70">
             Configure timing delays and view live order counts across each

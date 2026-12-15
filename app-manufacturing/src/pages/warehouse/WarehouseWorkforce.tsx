@@ -242,7 +242,6 @@ const WarehouseWorkforce: React.FC = () => {
                         <TableHead>Shift</TableHead>
                         <TableHead>Status</TableHead>
                         <TableHead>Current Operation</TableHead>
-                        <TableHead className="text-right">Rate</TableHead>
                         <TableHead className="text-right">Tenure</TableHead>
                       </TableRow>
                     </TableHeader>
@@ -267,9 +266,6 @@ const WarehouseWorkforce: React.FC = () => {
                           </TableCell>
                           <TableCell className="text-xs text-muted-foreground max-w-[200px] truncate">
                             {w.currentOperation ?? "—"}
-                          </TableCell>
-                          <TableCell className="text-right text-xs">
-                            ${w.hourlyRate.toFixed(2)}/hr
                           </TableCell>
                           <TableCell className="text-right text-xs">
                             {w.tenureYears.toFixed(1)} yr

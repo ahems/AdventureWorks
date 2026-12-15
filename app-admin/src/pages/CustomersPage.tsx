@@ -527,7 +527,9 @@ const CustomersPage: React.FC = () => {
     new Set(),
   );
   const [bulkEmailDialogOpen, setBulkEmailDialogOpen] = useState(false);
-  const [generateDialogOpen, setGenerateDialogOpen] = useState(false);
+  const [generateDialogOpen, setGenerateDialogOpen] = useState(
+    () => canUseAi && searchParams.get("wizard") === "generate",
+  );
 
   // Populate customers from API when loaded
   useEffect(() => {
@@ -710,7 +712,7 @@ const CustomersPage: React.FC = () => {
             {/* Header row */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4">
               <h1 className="font-doodle text-3xl font-bold text-doodle-text">
-                Customer Management
+                Customers
               </h1>
               <div className="flex flex-wrap items-center gap-2">
                 {/* Generate with AI */}

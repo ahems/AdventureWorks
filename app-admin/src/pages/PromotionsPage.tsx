@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from "react";
-import { Link as RouterLink } from "react-router-dom";
+import { Link as RouterLink, useSearchParams } from "react-router-dom";
 import { CardGridSkeleton } from "@/components/LoadingSkeletons";
 import {
   Plus,
@@ -75,6 +75,7 @@ const PromotionsPage: React.FC = () => {
   const { isAuthenticated } = useAuth();
   // AI promotion generation and translation are Functions routes requiring admin.write.
   const canUseAi = useCan(Scopes.AdminWrite);
+  const [searchParams] = useSearchParams();
   // Promotion create/edit/delete writes through DAB, granted to admin.write roles.
   const canManagePromotions = useCan(Scopes.AdminWrite);
   const { data: apiPromotions = [], isLoading: promotionsLoading } =
@@ -416,7 +417,7 @@ const PromotionsPage: React.FC = () => {
           <div>
             <h1 className="font-doodle text-3xl font-bold text-doodle-text flex items-center gap-3">
               <Tag className="w-8 h-8 text-doodle-accent" />
-              Sales Promotions
+              Promotions
             </h1>
             <p className="font-doodle text-doodle-text/60 mt-1">
               Manage discounts and special offers
@@ -431,7 +432,10 @@ const PromotionsPage: React.FC = () => {
               Automate with AI
             </RouterLink>
             {canUseAi && (
-              <GeneratePromotionWizardDialog existingOffers={apiPromotions} />
+              <GeneratePromotionWizardDialog
+                existingOffers={apiPromotions}
+                defaultOpen={searchParams.get("wizard") === "generate"}
+              />
             )}
             <Button
               onClick={openCreateDialog}

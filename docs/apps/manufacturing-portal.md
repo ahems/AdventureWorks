@@ -137,7 +137,7 @@ The `App.tsx` route table has **40 routes**: `/login`, `/oauth/callback`, 37 aut
 | `/execute/work-order/:id` | Work-order execution view: operations, timings and scrap. | DAB REST `WorkOrder`, `WorkOrderRouting` | `manufacturing-ops` |
 | `/execute/work-order/:id/instructions` | Read-only workstation instructions, filtered to the selected operation's work center (defaults to the first unfinished operation). | DAB REST `WorkOrderRouting`, `ProductModel` | `manufacturing-ops` |
 | `/execute/tracker` | **Product Tracker**: finished-good runs from the last 30 days with their sub-assembly work orders; a toast appears when a run completes. | DAB REST `WorkOrder`, `WorkOrderRouting`, `Product` | `manufacturing-ops` |
-| `/execute/workforce` | **Workforce**: shop-floor workers by shift and status. | Functions `manufacturing/workforce`, `manufacturing/workforce/detail`; DAB REST active operations | `manufacturing-ops` |
+| `/execute/workforce` | **Workforce**: shop-floor workers by shift and status, with tenure and scrap multiplier (pay rates are not shown; they are HR data). | Functions `manufacturing/workforce`, `manufacturing/workforce/detail`; DAB REST active operations | `manufacturing-ops` |
 
 ### 5 Supply
 
@@ -163,7 +163,7 @@ The `App.tsx` route table has **40 routes**: `/login`, `/oauth/callback`, 37 aut
 |---|---|---|---|
 | `/warehouse` | Finished-goods storage dashboard: throughput, queue depth, items stored and retrieved today, damage events and active operations. | Functions `warehouse/status`, `warehouse/active`, `warehouse/metrics`, `warehouse/damage-events` | `warehouse` |
 | `/warehouse/floor` | **Warehouse Floor**: live store, retrieve and receive-from-supplier operations. | Functions `warehouse/active` | `warehouse` |
-| `/warehouse/workforce` | **Warehouse Workers**: the three-shift warehouse team. | Functions `warehouse/workforce`, `warehouse/workforce/detail` | `warehouse` |
+| `/warehouse/workforce` | **Warehouse Workers**: the three-shift warehouse team (no pay rates). | Functions `warehouse/workforce`, `warehouse/workforce/detail` | `warehouse` |
 | `/warehouse/config` | Warehouse settings tabs: handling times per subcategory, supplier receive times, damage rates for store, retrieve and receive, and the latest 20 damage events. | Functions GET/PUT `warehouse/subcategory-config/{id}`, `warehouse/supplier-receive-config/{id}`, `warehouse/damage-config/{type}` | `warehouse` |
 
 ### Admin menu and sign-in pages

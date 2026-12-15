@@ -34,7 +34,7 @@ Start with README.md and QUICKSTART.md. Use docs/glossary.md for terminology. Ag
 ## Apps
 
 - [Storefront](docs/apps/storefront.md): Public React SPA on Static Web Apps — catalog, cart, checkout, AI search and chat.
-- [Admin portal](docs/apps/admin-portal.md): Back-office React app on Container Apps for employees.
+- [Business Management Portal](docs/apps/admin-portal.md): Admin React app on Container Apps where employees run the shop, sales, finance and system pages; six demo personas.
 - [Manufacturing portal](docs/apps/manufacturing-portal.md): Seven-stage production and supply-chain React app for manufacturing staff.
 - [MCP Inspector](docs/apps/mcp-inspector.md): Hosted MCP Inspector for exploring api-mcp and DAB MCP tools.
 
@@ -136,7 +136,7 @@ Start with README.md and QUICKSTART.md. Use docs/glossary.md for terminology. Ag
 ## Component READMEs
 
 - [app](app/README.md): Storefront source, build and deployment.
-- [app-admin](app-admin/README.md): Admin portal source, runtime configuration and container.
+- [app-admin](app-admin/README.md): Business Management Portal source, navigation model, runtime configuration and container.
 - [app-manufacturing](app-manufacturing/README.md): Manufacturing portal source, runtime configuration and container.
 - [mcp-inspector](mcp-inspector/README.md): MCP Inspector container and authenticating gateway.
 - [api](api/README.md): Data API builder configuration and container.

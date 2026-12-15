@@ -43,14 +43,16 @@ const OFFER_CATEGORIES_WITHOUT_NO_DISCOUNT = OFFER_CATEGORIES.filter(
 
 interface GeneratePromotionWizardDialogProps {
   existingOffers: SpecialOffer[];
+  /** Opens the wizard on mount, e.g. from a `?wizard=generate` deep link. */
+  defaultOpen?: boolean;
 }
 
 type Step = "configure" | "running" | "review" | "refining";
 
 const GeneratePromotionWizardDialog: React.FC<
   GeneratePromotionWizardDialogProps
-> = ({ existingOffers }) => {
-  const [isOpen, setIsOpen] = useState(false);
+> = ({ existingOffers, defaultOpen = false }) => {
+  const [isOpen, setIsOpen] = useState(defaultOpen);
   const [step, setStep] = useState<Step>("configure");
 
   // Configure step state

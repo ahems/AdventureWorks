@@ -1,5 +1,13 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { getCurrentClaims, getSessionClaims } from "@/services/dabAuth";
+import { decodeTokenClaims, getCurrentClaims, getSessionClaims } from "@/services/dabAuth";
+
+describe("decodeTokenClaims", () => {
+  it("decodes UTF-8 names", () => {
+    const bytes = new TextEncoder().encode(JSON.stringify({ name: "Ken Sánchez" }));
+    const payload = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    expect(decodeTokenClaims(`h.${payload}.s`)?.name).toBe("Ken Sánchez");
+  });
+});
 
 const jwt = (claims: object) =>
   `h.${btoa(JSON.stringify(claims)).replace(/=+$/, "")}.s`;

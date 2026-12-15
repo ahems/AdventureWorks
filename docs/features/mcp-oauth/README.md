@@ -664,8 +664,8 @@ restricted to the e-shop client and consumer accounts.
    are not logged**).
 3. Request `search_customers` → **allowed** (`customers.read`). Request
    `get_finance_overview` (`finance.read`) → **denied** for `it-admin`; the admin portal
-   also shows **Finance** greyed out.
-4. **Sign out and sign in** as Wendy Kahn (`wendy0@adventure-works.com`, `finance-admin`)
+   also shows **Finance** locked. Opening `/finance` offers **Sign in as Wendy**.
+4. **Sign out and sign in** (user menu → **Switch persona…**) as Wendy Kahn (`wendy0@adventure-works.com`, `finance-admin`)
    or Ken Sánchez (`ken0@adventure-works.com`, `executive-admin`) and repeat
    `get_finance_overview` → now **allowed**. This is the
    required "denied operation succeeding after switching to an appropriately authorized

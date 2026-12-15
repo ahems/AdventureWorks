@@ -82,7 +82,7 @@ All are under `/api/warehouse/`. Reads need `manufacturing.read`; writes need `m
 |---|---|
 | `GET status` | Summary counts and today's metrics |
 | `GET active` | Operations in progress |
-| `GET workforce`, `GET workforce/detail` | Worker pool and assignments |
+| `GET workforce`, `GET workforce/detail` | Worker pool and assignments (pay rates are used for payroll costing but not returned) |
 | `GET metrics` | Daily throughput |
 | `GET damage-events` | Damage audit trail, newest first |
 | `GET`, `PUT subcategory-config/{id}` | Store/retrieve minutes per subcategory |

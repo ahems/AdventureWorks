@@ -1,8 +1,11 @@
 import type { ReactNode } from "react";
-import { Link } from "react-router-dom";
-import { Lock } from "lucide-react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Lock, LogIn } from "lucide-react";
 import AdminHeader from "@/components/AdminHeader";
+import Footer from "@/components/Footer";
+import { useAuth } from "@/context/AuthContext";
 import { useCan } from "@/hooks/useCan";
+import { personaLoginUrl, personaWithScope } from "@/lib/personas";
 
 /**
  * Guards a page by OAuth scope. UI convenience only — the APIs behind the page
@@ -17,7 +20,14 @@ export default function RequireScope({
   roleName: string;
   children: ReactNode;
 }) {
-  if (useCan(scope)) return <>{children}</>;
+  const allowed = useCan(scope);
+  const { user, logout } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
+  if (allowed) return <>{children}</>;
+
+  const persona = personaWithScope(scope, user?.appRole);
+  const returnTo = location.pathname + location.search;
   return (
     <div className="min-h-screen flex flex-col">
       <AdminHeader />
@@ -28,12 +38,31 @@ export default function RequireScope({
             {roleName} access required
           </h1>
           <p className="font-doodle text-doodle-text/70 mb-4">
-            Your role does not include the <code>{scope}</code> permission. Sign in as a{" "}
-            {roleName} user to view this page.
+            Your role does not include the <code>{scope}</code> permission.
+            {persona
+              ? ` ${persona.firstName} (${persona.roleLabel}) can open this page.`
+              : ` Sign in as a ${roleName} user to view this page.`}
           </p>
-          <Link to="/" className="doodle-button inline-flex">Back to dashboard</Link>
+          <div className="flex flex-wrap justify-center gap-3">
+            {persona && (
+              <button
+                type="button"
+                onClick={() => {
+                  logout();
+                  navigate(personaLoginUrl(persona, returnTo), { replace: true });
+                }}
+                className="doodle-button doodle-button-primary inline-flex items-center gap-2"
+                data-testid="switch-persona-cta"
+              >
+                <LogIn className="w-4 h-4" />
+                Sign in as {persona.firstName}
+              </button>
+            )}
+            <Link to="/" className="doodle-button inline-flex">Back to dashboard</Link>
+          </div>
         </div>
       </main>
+      <Footer />
     </div>
   );
 }

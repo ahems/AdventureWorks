@@ -80,7 +80,7 @@ background outcomes, worker termination, ingestion and cap evidence. IaC injects
 workspace identity and links to standard native metrics. Operator portal links
 require separate Entra permissions; seeded admin OAuth is not portal authorization.
 
-The admin monitoring page is under **Utilities > Tools, Inspectors & Monitoring**.
+The admin monitoring page is under **System → Monitoring** (executive-admin only).
 It formats dates and times using the browser locale, rounds displayed numbers to at
 most one decimal, and shows snapshot ages rounded to 30 seconds. Its freshness clock
 is display-only; it does not poll. Hover or focus outcome/availability values for

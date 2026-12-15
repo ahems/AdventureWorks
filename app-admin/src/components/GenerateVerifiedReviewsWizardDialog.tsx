@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback } from "react";
+import React, { useState, useRef, useCallback, useEffect } from "react";
 import { useLiveUpdates } from "@/hooks/useLiveUpdates";
 import { createPortal } from "react-dom";
 import {
@@ -21,7 +21,17 @@ import {
 
 type Step = "configure" | "running" | "done";
 
-const GenerateVerifiedReviewsWizardDialog: React.FC = () => {
+interface GenerateVerifiedReviewsWizardDialogProps {
+  /** "card" for launch grids, "button" for page toolbars. */
+  variant?: "card" | "button";
+  /** Opens the wizard on mount, e.g. from a `?wizard=generate` deep link. */
+  defaultOpen?: boolean;
+}
+
+const GenerateVerifiedReviewsWizardDialog: React.FC<GenerateVerifiedReviewsWizardDialogProps> = ({
+  variant = "card",
+  defaultOpen = false,
+} = {}) => {
   const [isOpen, setIsOpen] = useState(false);
   const [step, setStep] = useState<Step>("configure");
 
@@ -67,6 +77,14 @@ const GenerateVerifiedReviewsWizardDialog: React.FC = () => {
     setErrorMessage(null);
     await fetchSummary();
   }, [fetchSummary]);
+
+  const autoOpened = useRef(false);
+  useEffect(() => {
+    if (defaultOpen && !autoOpened.current) {
+      autoOpened.current = true;
+      void handleOpen();
+    }
+  }, [defaultOpen, handleOpen]);
 
   const handleClose = useCallback(() => {
     setIsOpen(false);
@@ -149,6 +167,19 @@ const GenerateVerifiedReviewsWizardDialog: React.FC = () => {
     summary.qualifyingProductCount > 0;
 
   // ── card trigger (closed state) ──────────────────────────────────────────
+
+  if (!isOpen && variant === "button") {
+    return (
+      <button
+        type="button"
+        onClick={handleOpen}
+        className="inline-flex items-center gap-1 h-8 px-3 rounded-md border border-input bg-background font-doodle text-sm hover:bg-accent"
+      >
+        <Star className="w-4 h-4" />
+        Generate Verified Reviews
+      </button>
+    );
+  }
 
   if (!isOpen) {
     return (

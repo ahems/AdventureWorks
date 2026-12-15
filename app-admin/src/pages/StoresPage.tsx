@@ -560,7 +560,7 @@ const OverviewPage: React.FC<{
       <div className="doodle-card p-6 mb-6">
         <h1 className="font-doodle text-3xl font-bold text-doodle-text flex items-center gap-3 mb-1">
           <Store className="w-8 h-8 text-doodle-accent" />
-          B2B Store Accounts
+          B2B Stores
         </h1>
         <p className="font-doodle text-doodle-text/60">
           Wholesale store partners organised by sales territory — place phone

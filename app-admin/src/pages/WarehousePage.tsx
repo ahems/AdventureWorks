@@ -7,7 +7,6 @@ import {
   CardTitle,
   CardDescription,
 } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -20,36 +19,23 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import {
-  Warehouse,
+  PackageCheck,
   PackageMinus,
-  Users,
-  AlertTriangle,
+  PackagePlus,
   Activity,
   Loader2,
   Clock,
+  ExternalLink,
 } from "lucide-react";
 import AdminHeader from "@/components/AdminHeader";
 import Footer from "@/components/Footer";
+import { getManufacturingUrl } from "@/lib/utils";
 import {
   fetchWarehouseStatus,
   fetchWarehouseActive,
-  fetchWarehouseDamageEvents,
   type WarehouseMetrics,
   type WarehouseActiveOperation,
-  type WarehouseDamageEvent,
 } from "@/services/warehouseService";
-
-const OP_BADGE: Record<string, string> = {
-  Store: "bg-blue-100 text-blue-800",
-  Retrieve: "bg-green-100 text-green-800",
-  ReceiveSupplier: "bg-purple-100 text-purple-800",
-};
-
-const OP_LABEL: Record<string, string> = {
-  Store: "Store",
-  Retrieve: "Retrieve (Pick)",
-  ReceiveSupplier: "Receive",
-};
 
 interface HistoryPoint {
   time: string;
@@ -60,9 +46,6 @@ interface HistoryPoint {
 const WarehousePage: React.FC = () => {
   const [status, setStatus] = React.useState<WarehouseMetrics | null>(null);
   const [active, setActive] = React.useState<WarehouseActiveOperation[]>([]);
-  const [damageEvents, setDamageEvents] = React.useState<
-    WarehouseDamageEvent[]
-  >([]);
   const [history, setHistory] = React.useState<HistoryPoint[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
@@ -70,14 +53,12 @@ const WarehousePage: React.FC = () => {
 
   const load = React.useCallback(async () => {
     try {
-      const [s, a, d] = await Promise.all([
+      const [s, a] = await Promise.all([
         fetchWarehouseStatus(),
         fetchWarehouseActive(),
-        fetchWarehouseDamageEvents(),
       ]);
       setStatus(s);
       setActive(a);
-      setDamageEvents(d);
       setHistory((prev) => {
         const point: HistoryPoint = {
           time: new Date().toLocaleTimeString([], {
@@ -94,7 +75,7 @@ const WarehousePage: React.FC = () => {
       setError(null);
     } catch (e) {
       setError(
-        e instanceof Error ? e.message : "Failed to load warehouse data",
+        e instanceof Error ? e.message : "Failed to load fulfilment status",
       );
     } finally {
       setLoading(false);
@@ -103,19 +84,11 @@ const WarehousePage: React.FC = () => {
 
   useLiveUpdates(["warehouse"], load);
 
-  // Split active ops by direction for outbound pressure view
+  // Order picks are what the shop cares about; inbound/staffing detail lives in
+  // the Manufacturing Portal's warehouse workspace.
   const outboundOps = active.filter((op) => op.operationType === "Retrieve");
-  const inboundOps = active.filter(
-    (op) =>
-      op.operationType === "Store" || op.operationType === "ReceiveSupplier",
-  );
-
-  const utilColour = (pct: number) =>
-    pct > 90
-      ? "[&>div]:bg-red-500"
-      : pct > 70
-        ? "[&>div]:bg-orange-400"
-        : "[&>div]:bg-green-500";
+  const inboundCount = active.length - outboundOps.length;
+  const manufacturingUrl = getManufacturingUrl();
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -125,12 +98,23 @@ const WarehousePage: React.FC = () => {
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div>
             <h1 className="text-2xl font-bold font-doodle flex items-center gap-2">
-              <Warehouse className="h-6 w-6 text-doodle-accent" /> Warehouse
+              <PackageCheck className="h-6 w-6 text-doodle-accent" /> Fulfilment Status
             </h1>
             <p className="text-muted-foreground text-sm mt-1 max-w-2xl">
-              Read-only view of the Finished Goods Storage operation. Updates
-              automatically when warehouse operations change.
+              How quickly customer orders are being picked from Finished Goods
+              Storage. Updates automatically when warehouse operations change.
             </p>
+            {manufacturingUrl && (
+              <a
+                href={`${manufacturingUrl.replace(/\/$/, "")}/warehouse`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-sm text-doodle-accent hover:underline mt-2"
+              >
+                Full warehouse operations in the Manufacturing Portal
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            )}
           </div>
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             {loading && !status ? (
@@ -189,13 +173,13 @@ const WarehousePage: React.FC = () => {
 
               <Card className="doodle-card">
                 <CardContent className="p-4 flex items-start gap-3">
-                  <Users className="h-5 w-5 text-blue-500 mt-0.5 shrink-0" />
+                  <PackageCheck className="h-5 w-5 text-blue-500 mt-0.5 shrink-0" />
                   <div>
                     <p className="text-2xl font-bold">
-                      {status?.workerUtilisationPct.toFixed(0) ?? 0}%
+                      {status?.retrievedToday ?? 0}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      Worker utilisation
+                      Units picked today
                     </p>
                   </div>
                 </CardContent>
@@ -203,13 +187,11 @@ const WarehousePage: React.FC = () => {
 
               <Card className="doodle-card">
                 <CardContent className="p-4 flex items-start gap-3">
-                  <AlertTriangle className="h-5 w-5 text-orange-500 mt-0.5 shrink-0" />
+                  <PackagePlus className="h-5 w-5 text-purple-500 mt-0.5 shrink-0" />
                   <div>
-                    <p className="text-2xl font-bold">
-                      {status?.damageEventsToday ?? 0}
-                    </p>
+                    <p className="text-2xl font-bold">{inboundCount}</p>
                     <p className="text-xs text-muted-foreground">
-                      Damage events today
+                      Restocks in progress
                     </p>
                   </div>
                 </CardContent>
@@ -267,37 +249,8 @@ const WarehousePage: React.FC = () => {
           </Card>
         )}
 
-        {/* Worker utilisation by shift */}
-        {status && (
-          <Card className="doodle-card">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base flex items-center gap-2">
-                <Users className="h-4 w-4" /> Worker Utilisation by Shift
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {status.workersByShift.map((s) => {
-                const pct =
-                  s.headcount > 0 ? (s.working / s.headcount) * 100 : 0;
-                return (
-                  <div key={s.shiftId}>
-                    <div className="flex justify-between text-sm mb-1">
-                      <span className="font-medium">{s.shiftName} Shift</span>
-                      <span className="text-muted-foreground text-xs">
-                        {s.working} working · {s.available} available ·{" "}
-                        {s.offShift} off
-                      </span>
-                    </div>
-                    <Progress value={pct} className={utilColour(pct)} />
-                  </div>
-                );
-              })}
-            </CardContent>
-          </Card>
-        )}
-
-        <div className="grid md:grid-cols-2 gap-6">
-          {/* Outbound picks (most relevant to admin app users placing orders) */}
+        <div>
+          {/* Outbound order picks */}
           <Card className="doodle-card">
             <CardHeader className="pb-2">
               <CardTitle className="text-base flex items-center gap-2">
@@ -337,8 +290,8 @@ const WarehousePage: React.FC = () => {
                             {op.productName}
                           </p>
                           <p className="text-xs text-muted-foreground">
-                            {op.quantity} unit{op.quantity !== 1 ? "s" : ""} ·{" "}
-                            {op.assignedWorkerName ?? "unassigned"}
+                            {op.quantity} unit{op.quantity !== 1 ? "s" : ""}
+                            {op.sourceReferenceId ? ` · Order #${op.sourceReferenceId}` : ""}
                           </p>
                         </div>
                         <div className="w-20 shrink-0">
@@ -366,105 +319,7 @@ const WarehousePage: React.FC = () => {
             </CardContent>
           </Card>
 
-          {/* Inbound (store + receive) */}
-          <Card className="doodle-card">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base flex items-center gap-2">
-                <Activity className="h-4 w-4 text-blue-500" /> Inbound
-                Operations
-              </CardTitle>
-              <CardDescription>
-                {status?.storedToday ?? 0} stored · {status?.receivedToday ?? 0}{" "}
-                received today
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {inboundOps.length === 0 ? (
-                <p className="text-sm text-muted-foreground py-4 text-center">
-                  No inbound operations in progress.
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  {inboundOps.slice(0, 8).map((op) => (
-                    <div
-                      key={op.operationId}
-                      className="flex items-center gap-3 py-1.5 border-b last:border-0"
-                    >
-                      <Badge
-                        className={`text-xs shrink-0 ${OP_BADGE[op.operationType] ?? "bg-gray-100 text-gray-800"}`}
-                      >
-                        {OP_LABEL[op.operationType] ?? op.operationType}
-                      </Badge>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium truncate">
-                          {op.productName}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {op.quantity} unit{op.quantity !== 1 ? "s" : ""}
-                        </p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
         </div>
-
-        {/* Recent damage events */}
-        <Card className="doodle-card">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 text-orange-500" /> Recent
-              Damage Events
-            </CardTitle>
-            <CardDescription>Latest incidents — read only</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {damageEvents.length === 0 ? (
-              <p className="text-sm text-muted-foreground py-4 text-center">
-                No damage events recorded.
-              </p>
-            ) : (
-              <div className="space-y-2">
-                {damageEvents.slice(0, 10).map((ev) => (
-                  <div
-                    key={ev.operationId}
-                    className="flex items-start gap-3 py-2 border-b last:border-0"
-                  >
-                    <Badge
-                      variant="outline"
-                      className="text-xs shrink-0 border-orange-300 text-orange-700"
-                    >
-                      {ev.operationType}
-                    </Badge>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium truncate">
-                        {ev.productName}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {ev.damagedUnits} damaged · {ev.damageReasonName}
-                        {ev.isTotalLoss && (
-                          <span className="ml-1 text-red-600 font-medium">
-                            · Total loss
-                          </span>
-                        )}
-                      </p>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <p className="text-xs font-medium text-red-600">
-                        ${ev.writeOffValue.toFixed(2)}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {new Date(ev.occurredAtUtc).toLocaleTimeString()}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
 
         {/* Today's throughput summary */}
         {status && (

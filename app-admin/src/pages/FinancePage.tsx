@@ -67,6 +67,9 @@ import {
   type LedgerEntry,
   type LedgerFilter,
 } from "@/services/financeService";
+import { useSearchParams } from "react-router-dom";
+
+const FINANCE_TABS = ["overview", "cashflow", "explore", "working-capital", "ledger", "analysis", "agent"];
 
 const GREEN = "hsl(var(--doodle-green))";
 const RED = "hsl(var(--doodle-accent))";
@@ -831,7 +834,19 @@ const DateRangeBar = ({ range, onChange }: { range: DateRange; onChange: (range:
 };
 
 const FinancePage = () => {
-  const [tab, setTab] = React.useState("overview");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = searchParams.get("tab");
+  const tab = requestedTab && FINANCE_TABS.includes(requestedTab) ? requestedTab : "overview";
+  const setTab = (next: string) =>
+    setSearchParams(
+      (current) => {
+        const params = new URLSearchParams(current);
+        if (next === "overview") params.delete("tab");
+        else params.set("tab", next);
+        return params;
+      },
+      { replace: true },
+    );
   const [explore, setExplore] = React.useState<{ filter: LedgerFilter; dimension: Dimension; path: DrillStep[] }>({
     filter: {},
     dimension: "category",

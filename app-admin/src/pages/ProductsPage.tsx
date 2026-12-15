@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Package, ChevronRight } from "lucide-react";
 import AdminHeader from "@/components/AdminHeader";
 import Footer from "@/components/Footer";
@@ -24,6 +24,7 @@ const CategoryCardSkeleton: React.FC = () => (
 
 const ProductsPage: React.FC = () => {
   const { isAuthenticated } = useAuth();
+  const [searchParams] = useSearchParams();
   const { data: categories = [], isLoading: categoriesLoading } =
     useAdminCategories();
   const { data: allSubcategories = [], isLoading: subcategoriesLoading } =
@@ -84,7 +85,9 @@ const ProductsPage: React.FC = () => {
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             <Can scope={Scopes.AdminWrite}>
-              <GenerateProductsWizardDialog />
+              <GenerateProductsWizardDialog
+                defaultOpen={searchParams.get("wizard") === "generate"}
+              />
             </Can>
             <CreateProductDialog subcategories={allSubcategories} />
           </div>

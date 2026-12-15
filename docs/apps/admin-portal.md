@@ -1,6 +1,6 @@
 ---
-title: Admin portal (React SPA on Azure Container Apps)
-summary: Page-by-page guide to the AdventureWorks admin portal for employees, covering its catalog, customer, order, review, promotion, reporting, warehouse and shopping-simulator pages, the DAB and Azure Functions calls behind each one, and its role-scoped OAuth sign-in and Web PubSub live updates.
+title: Business Management Portal (admin app, React SPA on Azure Container Apps)
+summary: Page-by-page guide to the AdventureWorks Business Management Portal (app-admin) for employees, covering its six-section navigation, persona-based sign-in, catalog, customer, order, review, promotion, reporting, warehouse and shopping-simulator pages, the DAB and Azure Functions calls behind each one, and its role-scoped OAuth sign-in and Web PubSub live updates.
 audience: [developer, demo-presenter, ai-agent]
 components: [app-admin, api, api-functions, api-mcp, mcp-inspector]
 related:
@@ -13,57 +13,57 @@ related:
   - mcp-inspector.md
 ---
 
-# Admin portal: AdventureWorks back-office for employees (React SPA on Azure Container Apps)
+# AdventureWorks Business Management Portal (`app-admin/`, React SPA on Azure Container Apps)
 
-The admin portal (`app-admin/`) is the back office for AdventureWorks employees. Staff manage products, categories, customers, orders, B2B stores, reviews and promotions. They also run sales and profitability reports, watch the simulated warehouse, start the AI shopping simulator and open the MCP Inspector. It is a React + TypeScript + Vite single-page application served from an **Azure Container App**.
+The **AdventureWorks Business Management Portal** (`app-admin/`, still called the admin portal in code and older docs) is where AdventureWorks employees run the online shop and every other non-manufacturing part of the business. Staff manage the catalog, reviews, customers, orders, B2B stores and promotions; follow order fulfilment; run sales and profitability reports; work in **Finance** with the AI Finance Manager; and monitor the system. Manufacturing, warehouse operations and the shop-floor workforce live in the [Manufacturing Portal](manufacturing-portal.md); this portal only shows a read-only **Fulfilment Status** summary of the warehouse. A **People** (HR) section is planned. It is a React + TypeScript + Vite single-page application served from an **Azure Container App**.
 
 ## Purpose and audience
 
 | Question | Answer |
 |---|---|
-| Who uses it | Employees with an internal admin role: `executive-admin`, `it-admin`, `finance-admin`, `sales-admin`, `marketing-admin`, `inventory-admin` or `operations-admin`. Only roles with `finance.read` (`executive-admin`, `finance-admin`) can open **Finance**; for everyone else the header link is shown greyed out. Customers cannot sign in. |
+| Who uses it | Employees with an internal admin role: `executive-admin`, `it-admin`, `finance-admin`, `sales-admin`, `marketing-admin`, `inventory-admin` or `operations-admin`. Every role sees the same navigation; pages its scopes do not allow are shown with a lock and a hint (for example **Finance** needs `finance.read`, so only `executive-admin` and `finance-admin` can open it). Customers cannot sign in. |
 | What it demonstrates | Role-scoped OAuth tokens from a self-contained authorization server, DAB GraphQL and REST CRUD with role headers, AI content generation through Foundry agents (products, categories, customers, orders, promotions, reviews, emails), Durable Functions jobs, and push-driven page refreshes with Azure Web PubSub. |
 | Hosting | Azure Container App `app-admin` (0.25 vCPU / 0.5 GiB, 0–3 replicas, external ingress on port 80). The image is built remotely in Azure Container Registry and serves `dist/` with `serve -s`. |
 | Stack | React 18, TypeScript, Vite 5, React Router v6, React Query, shadcn/ui, `graphql-request`, `@azure/web-pubsub-client` and the Application Insights web SDK. |
-| Demo identities | `jean0@adventure-works.com` (Jean Trenary, Information Services Manager, `it-admin`: regular admin, no Finance), `wendy0@adventure-works.com` (Wendy Kahn, Finance Manager, `finance-admin`) and `ken0@adventure-works.com` (Ken Sánchez, CEO, `executive-admin`); the login page fills each in with one click. See [authenticated scripts](../testing/AZURE_AUTHENTICATED_SCRIPTS.md) for canned identities. |
+| Demo personas | Six seeded employees, one per admin role, picked from a compact persona grid on the login page (see [Demo personas](#demo-personas)). See [authenticated scripts](../testing/AZURE_AUTHENTICATED_SCRIPTS.md) for the matching `--identity` names. |
 
-## Page map
+## Navigation
 
-```mermaid
-flowchart TB
-    Login["/login"] --> Dash["/ Dashboard + AI chat"]
-    Dash --> Products["/products"]
-    Dash --> Customers["/customers"]
-    Dash --> Orders["/orders"]
-    Dash --> Stores["/stores"]
-    Dash --> Finance["/finance (finance.read)"]
-    Dash --> Reports["/reports"]
-    Dash --> Utilities["/utilities"]
-    Products --> Reviews["/reviews"]
-    Products --> Product["/product/:productId"]
-    Products --> Categories["/categories"]
-    Categories --> Category["/category/:categoryId"]
-    Customers --> Customer["/customers/:customerId"]
-    Customers --> Stats["/customer-stats"]
-    Orders --> Order["/orders/:orderId"]
-    Reports --> Profit["/product-profitability"]
-    Reports --> Loss["/loss-makers"]
-    Reports --> Slow["/slow-movers"]
-    Reports --> Promotions["/promotions"]
-    Utilities --> Gen["/generate-order"]
-    Utilities --> Sim["/shopping-simulator"]
-    Utilities --> Pipeline["/order-pipeline"]
-    Utilities --> Stale["/stale-carts"]
-    Utilities --> Cultures["/cultures"]
-    Utilities --> Currencies["/currencies"]
-    Utilities --> Inspector["MCP Inspector (separate app)"]
-    Promotions --> Auto["/auto-promotions"]
-    Dash --> Ops["Operations menu"]
-    Ops --> Inv["/inventory-transactions"]
-    Ops --> WH["/warehouse"]
-```
+The header has one row of six **sections**; the active section's pages appear in a second row underneath. Below 1280 px wide the sections collapse into a menu button that opens an accordion drawer. The navigation is defined once in `src/navigation/navConfig.ts`, which drives the header, the mobile drawer, **Quick Find**, breadcrumbs, the dashboard launchpad and route guarding.
 
-The header navigation has a **Products** menu (All Products, Reviews), a **Sales** menu, **Customers, Orders, Stores, Finance, Reports and Utilities**. **Finance** sits between Stores and Reports; users without `finance.read` (for example Jean, `it-admin`) see it greyed out with the hint "Requires the Finance role". The **Sales** menu holds Product Profitability, Loss Makers, Slow Movers and Promotions; there is also a **Data** group (Categories) and an **Operations** group (Inv. Transactions, Warehouse). It also has a product search box (`/search`) and a user menu with sign-out. Some pages, such as Cultures, Currencies, Stale Carts, Shopping Simulator, Order Pipeline, Auto-Promotions and Generate Order, are reached through links on other pages, mainly Utilities.
+| Section | Pages (route) | Locked unless |
+|---|---|---|
+| **Catalog** | Products (`/products`, plus `/product/:id` and `/category/:id`), Categories, Reviews | — |
+| **Sales** | Orders (`/orders`, `/orders/:id`), Customers (`/customers`, `/customers/:id`), B2B Stores, Promotions, Auto-Promotions ✨, Cart Recovery ✨ (`/stale-carts`), Generate Order ✨ | Orders, Cart Recovery and Generate Order: `orders.read`; Customers: `customers.read`; Auto-Promotions: `admin.write` |
+| **Operations** | Order Pipeline, Fulfilment Status (`/warehouse`), Shopping Simulator ✨ | Order Pipeline: `orders.read`; Fulfilment Status: `manufacturing.read`; Shopping Simulator: `admin.write` |
+| **Insights** | Reports, Product Profitability, Loss Makers, Slow Movers, Customer Statistics, Inventory Transactions | Reports and profitability pages: `sales.read`; Customer Statistics: `customers.read`; Inventory Transactions: `inventory.read` |
+| **Finance** | Finance (`/finance`; tabs are addressable with `?tab=`) | `finance.read` |
+| **System** | Monitoring, AI Quality ✨, Cultures, Currencies, MCP Inspector ↗, Data API Inspector ↗ | Monitoring and AI Quality: `monitoring.read` |
+| *People (planned)* | HR: employees, pay, time cards and shop-floor scheduling with an AI agent | A future `people.*` scope |
+
+✨ marks AI-powered pages and ↗ external apps. Other navigation aids:
+
+- **Locked items** stay visible, greyed out with a lock icon and a tooltip such as "Requires the Finance role", so every persona can see what the portal offers. A section whose pages are all locked is locked too.
+- **Route guard.** Every route is wrapped in `NavGuard`, which applies the matched page's scope through `RequireScope`. Opening a locked page directly shows "{area} access required" with a **Sign in as {persona}** button. It signs out, preselects the least-privileged demo persona who can open the page, and returns to the page after sign-in.
+- **Quick Find** (header button, <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd>) searches every page by name and keyword, lists the AI generators, and falls back to a product search (`/search?q=`).
+- **AI generators** have deep links that open their wizard: `/products?wizard=generate`, `/categories?wizard=generate`, `/customers?wizard=generate`, `/promotions?wizard=generate` and `/reviews?wizard=generate`. The dashboard and Quick Find list them.
+- **Breadcrumbs** appear only on detail pages (Section › Page › record).
+- The **user menu** shows the signed-in persona and role, **Switch persona…**, links to the Customer Store and Manufacturing Portal, and **Sign out**.
+- The dashboard (`/`) is a launchpad: a persona welcome with "Start here" shortcuts, the KPI tiles the role may read, an **Explore the portal** card per section, the AI generators, the AI agent chat and recent orders.
+- The former `/utilities` hub has been retired; the route redirects to the dashboard.
+
+## Demo personas
+
+The login page shows a compact persona grid. Choosing a persona fills in its email and the shared demo password and shows what it can do; `/login?persona={role}` preselects one. The seed job sets all six passwords.
+
+| Persona | Job title | Role | What the demo shows |
+|---|---|---|---|
+| Ken Sánchez (`ken0@`) | Chief Executive Officer | `executive-admin` | Everything, including Finance, Monitoring and AI Quality |
+| Jean Trenary (`jean0@`) | Information Services Manager | `it-admin` | Runs the online shop end to end; Finance, Monitoring and AI Quality are locked |
+| Wendy Kahn (`wendy0@`) | Finance Manager | `finance-admin` | Cash ledger and the AI Finance Manager; read-only elsewhere |
+| Brian Welcker (`brian3@`) | Vice President of Sales | `sales-admin` | Orders, customers, B2B stores and sales reports; no catalog edits or AI generation |
+| David Bradley (`david0@`) | Marketing Manager | `marketing-admin` | Promotions, catalog content and the AI generators; order data is locked |
+| Sheela Word (`sheela0@`) | Purchasing Manager | `inventory-admin` | Stock movements and fulfilment status; sales and customer data are locked |
 
 ## Sign-in and roles
 
@@ -124,18 +124,18 @@ Authoritative tables: [Functions route scope matrix](../features/functions-oauth
 
 ## Page-by-page tour
 
-The `App.tsx` route table has **33 routes plus a catch-all**: `/login` and `/oauth/callback` are public and the other 31 are wrapped in `RequireAuth`. "Live" lists the Web PubSub groups that refresh the page.
+The `App.tsx` route table has **33 routes plus a catch-all**: `/login` and `/oauth/callback` are public, `/utilities` redirects to `/`, and the others are wrapped in `RequireAuth` and `NavGuard`. "Live" lists the Web PubSub groups that refresh the page.
 
 ### Dashboard and catalog
 
 | Route | What the admin sees and does | Backend calls | Live |
 |---|---|---|---|
-| `/` | Dashboard: KPI cards (orders, customers, products, reviews to moderate), the 5 most recent orders, quick links and the **AI agent chat**. The chat answers operational questions with MCP tools and keeps conversations in the browser. This is the only page with the chat. | Functions `GET /api/reporting/dashboard-counts`; DAB GraphQL `salesOrderHeaders`; `POST /api/agent/chat` (MCP-audience token, `isAdmin: true`), `GET /api/agent/status` | `orders`, `warehouse`, `shopping-simulator` |
+| `/` | Dashboard launchpad: persona welcome with "Start here" shortcuts, KPI cards the role may read (products, customers, orders, reviews to moderate), an **Explore the portal** card per section with locked pages marked, AI generator shortcuts, the 5 most recent orders (with `orders.read`) and the **AI agent chat**. The chat answers operational questions with MCP tools and keeps conversations in the browser. This is the only page with the chat. | Functions `GET /api/reporting/dashboard-counts`; DAB GraphQL `salesOrderHeaders`; `POST /api/agent/chat` (MCP-audience token, `isAdmin: true`), `GET /api/agent/status` | `orders`, `warehouse`, `shopping-simulator` |
 | `/products` | Catalog browser by category and subcategory with product counts. Create products, product models and variations, or use the AI **Generate products** wizard. | DAB GraphQL and mutations (`createProduct`, `createProductModel`, descriptions, photos); Functions `POST /api/products/generate-content`, `POST /api/TranslateProductDescriptions_HttpStart` | — |
 | `/product/:productId` | Product editor: details, price, inventory, photos, localized descriptions, special offers, reviews and transaction history. AI actions: regenerate content, translate descriptions, generate images and generate verified reviews. | DAB GraphQL/REST (product entities, `ProductReview`, `transactionHistories`); Functions `POST /api/products/{id}/generate-images`, `GET /api/products/{id}/eligible-reviewer-count`, `POST /api/generate-verified-reviews/start` | `warehouse`, `reviews` |
 | `/categories` | Category and subcategory management, including AI-generated categories and translated names. | Functions `POST /api/CreateCategory`, `CreateSubcategory`, `DeleteCategory`, `DeleteSubcategory`, `GenerateCategoryWithAI`, `TranslateCategoryName`, `GetSubcategoryProductCount`; DAB GraphQL lists | — |
 | `/category/:categoryId` | Products in one category with photos and a reviews summary, plus a guided delete. | DAB GraphQL and mutations | — |
-| `/search` | Product search over the catalog, filtered in the browser (the header search box opens it). | DAB GraphQL products, categories, subcategories | — |
+| `/search` | Product search over the catalog, filtered in the browser (opened from Quick Find). | DAB GraphQL products, categories, subcategories | — |
 | `/cultures` | Languages and localization coverage: add cultures and edit product names and descriptions per culture. | DAB GraphQL (`cultures`, `productDescriptions`, `productNames`, `productModelProductDescriptionCultures`) | `utilities` |
 | `/currencies` | Currencies and exchange rates, with a refresh action. | DAB GraphQL `currencies`, `currencyRates`; Functions `POST /api/exchange-rates/refresh` | — |
 
@@ -157,7 +157,7 @@ The `App.tsx` route table has **33 routes plus a catch-all**: `/login` and `/oau
 
 | Route | What the admin sees and does | Backend calls | Live |
 |---|---|---|---|
-| `/reviews` | Review moderation queue: approve, reject, reply, delete, run AI analysis on a batch, or start **analyze and approve all** as a background job with progress. Filters include **Held for review** and **Rejected** for reviews the Azure OpenAI Decisions gate did not approve, with its reason and confidence. | DAB GraphQL `productReviews`, `productReviewReplies`; DAB REST `ProductReview`, `ProductReviewReply`; Functions `POST /api/reviews/analyze-batch`, `POST /api/reviews/moderation/start-analyze-approve-all`, `GET /api/reviews/moderation/status` | `reviews` |
+| `/reviews` | Review moderation queue: approve, reject, reply, delete, run AI analysis on a batch, or start **analyze and approve all** as a background job with progress. The **Generate verified reviews** wizard opens from the toolbar or `?wizard=generate`. Filters include **Held for review** and **Rejected** for reviews the Azure OpenAI Decisions gate did not approve, with its reason and confidence. | DAB GraphQL `productReviews`, `productReviewReplies`; DAB REST `ProductReview`, `ProductReviewReply`; Functions `POST /api/reviews/analyze-batch`, `POST /api/reviews/moderation/start-analyze-approve-all`, `GET /api/reviews/moderation/status` | `reviews` |
 | `/promotions` | Special offers and the products assigned to them. The AI **Generate promotion** wizard supports multi-turn refinement, and promotions can be translated. | DAB GraphQL `specialOffers`, `specialOfferProducts`; Functions `POST /api/GeneratePromotion`, `POST /api/TranslatePromotion` | `promotions` |
 | `/auto-promotions` | Settings for automatic promotions created after a number of consumer or store orders, with counters that can be reset. | Functions `GET/PUT /api/auto-promotion/config`, `POST /api/auto-promotion/reset-counters` | `promotions`, `orders` |
 
@@ -178,12 +178,12 @@ See [cash ledger and finance drill-downs](../features/finance/cash-ledger.md) an
 | `/loss-makers` | Products with the lowest margins, with actions to change the price, discontinue, or create a clearance promotion. | Functions `GET /api/reporting/product-profitability?sortAsc=true`; DAB `updateProduct` | `orders`, `promotions` |
 | `/slow-movers` | Products that sell below a threshold, with the same actions. | Functions `GET /api/reporting/slow-movers` | `orders`, `promotions` |
 | `/inventory-transactions` | Inventory transaction history, with a switch to the archive table. | DAB GraphQL `transactionHistories`, `transactionHistoryArchives` | `warehouse` |
-| `/warehouse` | Warehouse monitor: queue depth chart, active pick/pack/put-away operations and damage events from the warehouse simulation. | Functions `GET /api/warehouse/status`, `/api/warehouse/active`, `/api/warehouse/damage-events` | `warehouse` |
+| `/warehouse` | **Fulfilment Status**: active order picks, queue depth, units picked today, restocks in progress, a queue-depth chart, order picks in progress (by order number) and today's throughput. Worker names, shifts, pay and damage events stay in the [Manufacturing Portal](manufacturing-portal.md), which the page links to. | Functions `GET /api/warehouse/status`, `/api/warehouse/active` | `warehouse` |
 | `/shopping-simulator` | Start or stop the AI shopping simulator. Sliders set the rate (1–60 orders per minute), duration (1–72 hours, default 24), store share and consumer mix, and a results feed shows each generated order. | Functions `GET /api/shopping-simulator/status`, `POST /start`, `POST /stop`, `POST /clear-queue`, `GET /results` | `shopping-simulator` |
-| `/monitoring` | Executive-admin only (`monitoring.read`; capture start/stop needs `monitoring.write`). Application monitoring panels for services, browser experience, agents and tools, background workflows, queues, resources and ingestion, plus recent trace samples and a trace timeline. Linked from Utilities. | Functions `GET /api/monitoring/summary`, `GET /api/monitoring/traces/{traceId}`, `GET`/`POST /api/monitoring/capture`, `DELETE /api/monitoring/capture/{id}` | `manufacturing-agent`, `manufacturing-ops`, `orders`, `warehouse`, `supply-chain`, `finance`, `shopping-simulator`, `utilities` |
+| `/monitoring` | Executive-admin only (`monitoring.read`; capture start/stop needs `monitoring.write`). Application monitoring panels for services, browser experience, agents and tools, background workflows, queues, resources and ingestion, plus recent trace samples and a trace timeline. | Functions `GET /api/monitoring/summary`, `GET /api/monitoring/traces/{traceId}`, `GET`/`POST /api/monitoring/capture`, `DELETE /api/monitoring/capture/{id}` | `manufacturing-agent`, `manufacturing-ops`, `orders`, `warehouse`, `supply-chain`, `finance`, `shopping-simulator`, `utilities` |
 | `/ai-quality` | Executive-admin only (`monitoring.read`). Latest Foundry evaluation pass rate per AI target, red-team attack defence rate, recent runs with Foundry report links and per-item grader scores. Scores only; no prompts or responses. See [AI quality testing](../testing/ai-quality.md). | Functions `GET /api/ai-quality/runs`, `GET /api/ai-quality/evals/{evalId}/runs/{runId}` | — (changes only when an evaluation script runs) |
-| `/utilities` | Hub page that links to the generators, simulator, pipeline, stale carts, cultures and currencies. It has two **MCP Inspector** deep links (custom MCP and DAB MCP) and launches the **Generate verified reviews** wizard. | Wizard: Functions `GET /api/generate-verified-reviews/summary`, `POST /start`, `GET /status` | `reviews` (wizard) |
-| `/login`, `/oauth/callback` | Sign-in form with the demo identity, and the PKCE code exchange. | api-mcp `/login`, `/authorize`, `/token` | — |
+| `/utilities` | Retired hub; redirects to `/`. Its links now live in the navigation, Quick Find and the dashboard. | — | — |
+| `/login`, `/oauth/callback` | Sign-in form with the demo persona picker, and the PKCE code exchange. | api-mcp `/login`, `/authorize`, `/token` | — |
 | `*` | Not Found page. | — | — |
 
 ## Data access summary
@@ -232,7 +232,7 @@ At container start, `app-admin/docker-entrypoint.sh` writes `/app/dist/config.js
 | `APPINSIGHTS_CONNECTIONSTRING` | Browser telemetry |
 | `APP_URL` | Storefront link |
 | `APP_MANUFACTURING_URL` | Manufacturing portal link |
-| `MCP_INSPECTOR_URL` | Base URL for the MCP Inspector deep links on Utilities |
+| `MCP_INSPECTOR_URL` | Base URL for the System › MCP Inspector and Data API Inspector links |
 | `WEB_PUBSUB_HOST_NAME` | Informational; the connection URL comes from negotiation |
 
 See the [environment variables reference](../reference/environment-variables.md).

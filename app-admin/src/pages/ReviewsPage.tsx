@@ -105,6 +105,7 @@ import {
 import { getAppUrl } from "@/lib/utils";
 import { useLiveUpdates } from "@/hooks/useLiveUpdates";
 import ModerationOutcomeBadge from "@/components/ModerationOutcomeBadge";
+import GenerateVerifiedReviewsWizardDialog from "@/components/GenerateVerifiedReviewsWizardDialog";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -149,6 +150,7 @@ const ReviewsPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const urlProductId = searchParams.get("productId");
   const urlProductIdNum = urlProductId ? parseInt(urlProductId, 10) : null;
+  const openVerifiedReviewsWizard = searchParams.get("wizard") === "generate";
 
   // ─── Filter states (default to pending/unmoderated) ───────────────────
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -1407,7 +1409,7 @@ const ReviewsPage: React.FC = () => {
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
               <div>
                 <h1 className="font-doodle text-3xl font-bold text-doodle-text mb-1">
-                  Review Moderation
+                  Reviews
                 </h1>
                 {isLoading ? (
                   <Skeleton className="h-5 w-64 mt-1" />
@@ -1420,6 +1422,12 @@ const ReviewsPage: React.FC = () => {
                 )}
               </div>
               <div className="flex items-center gap-2 flex-wrap">
+                {canUseAi && (
+                  <GenerateVerifiedReviewsWizardDialog
+                    variant="button"
+                    defaultOpen={openVerifiedReviewsWizard}
+                  />
+                )}
                 {urlProductIdNum && (
                   <Button
                     size="sm"

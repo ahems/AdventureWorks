@@ -127,7 +127,7 @@
         "adminChat": {
           "title": "Ask the operations AI agent",
           "body": "Ask business questions such as “How many orders are pending?” or “Which products sell best?”. The agent answers using MCP tools.",
-          "where": "Admin portal → Dashboard (sign in with the click-to-fill demo credentials)."
+          "where": "Admin portal → Dashboard (pick a demo persona on the sign-in page)."
         },
         "liveOrders": {
           "title": "Watch orders arrive live",
@@ -142,7 +142,7 @@
         "shoppingSimulator": {
           "title": "Unleash AI shoppers",
           "body": "Start the shopping simulator and watch AI-generated consumer and B2B store orders flow in. It always stops automatically to keep costs down.",
-          "where": "Admin portal → Utilities → Shopping Simulator."
+          "where": "Admin portal → Operations → Shopping Simulator."
         },
         "generateProducts": {
           "title": "Invent new products with AI",
@@ -177,7 +177,7 @@
         "staleCarts": {
           "title": "Win back abandoned carts",
           "body": "See carts customers walked away from, get an AI recovery analysis and simulate a recovery campaign.",
-          "where": "Admin portal → Utilities → Stale carts."
+          "where": "Admin portal → Sales → Cart Recovery."
         },
         "customerEmails": {
           "title": "Write customer emails with AI",
@@ -187,12 +187,12 @@
         "aiQuality": {
           "title": "Check the AI's report card",
           "body": "See Foundry evaluation pass rates and red-team defence scores for each AI feature in the demo.",
-          "where": "Admin portal → Utilities → AI Quality."
+          "where": "Admin portal → System → AI Quality."
         },
         "mcpInspector": {
           "title": "Explore the MCP tools",
           "body": "Open MCP Inspector to browse and call the AdventureWorks MCP tools and the Data API builder MCP endpoint yourself.",
-          "where": "Admin portal → Utilities → MCP Inspector."
+          "where": "Admin portal → System → MCP Inspector."
         },
         "productionHub": {
           "title": "Tour the Production Hub",

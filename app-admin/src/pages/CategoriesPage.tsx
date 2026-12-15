@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   FolderOpen,
   Plus,
@@ -267,13 +267,15 @@ const DeleteSubcategoryDialog: React.FC<DeleteSubcategoryDialogProps> = ({
 // ─── Create Category Dialog ────────────────────────────────────────────────────
 
 interface CreateCategoryDialogProps {
+  defaultOpen?: boolean;
   onCreated: () => void;
 }
 
 const CreateCategoryDialog: React.FC<CreateCategoryDialogProps> = ({
   onCreated,
+  defaultOpen = false,
 }) => {
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(defaultOpen);
   const [name, setName] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
@@ -508,6 +510,7 @@ const CategoriesPage: React.FC = () => {
   const { isAuthenticated } = useAuth();
   // Category create/delete/AI routes require admin.write.
   const canManage = useCan(Scopes.AdminWrite);
+  const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const [expandedCategories, setExpandedCategories] = useState<Set<number>>(
     new Set(),
@@ -618,7 +621,12 @@ const CategoriesPage: React.FC = () => {
               Manage product categories and subcategories
             </p>
           </div>
-          {canManage && <CreateCategoryDialog onCreated={invalidate} />}
+          {canManage && (
+            <CreateCategoryDialog
+              onCreated={invalidate}
+              defaultOpen={searchParams.get("wizard") === "generate"}
+            />
+          )}
         </div>
 
         {/* Table */}

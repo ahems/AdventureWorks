@@ -2488,14 +2488,24 @@ INNER JOIN RankedPhotos rp ON pp.ProductID = rp.ProductID AND pp.ProductPhotoID 
     }
     
     # -------------------------------------------------------------------------
-    # Demo portal logins: give two EXISTING AdventureWorks employees a known password
+    # Demo portal logins: give EXISTING AdventureWorks employees a known password
     # so each portal can be demonstrated with a realistic, least-privilege account.
     # The api-mcp authorization server derives the role from the employee's current
     # department (HumanResources.EmployeeDepartmentHistory), and each portal only
     # accepts its own user category:
     #
-    #   Admin portal          ken0@adventure-works.com    / Admin1234!
-    #     Ken Sánchez, Chief Executive Officer (dept 16 Executive) -> executive-admin
+    #   Business Management   ken0@adventure-works.com     / Admin1234!
+    #     Ken Sánchez, Chief Executive Officer (dept 16 Executive)  -> executive-admin
+    #   Business Management   jean0@adventure-works.com    / ItAdmin1234!
+    #     Jean Trenary, Information Services Manager (dept 11)      -> it-admin
+    #   Business Management   wendy0@adventure-works.com   / Finance1234!
+    #     Wendy Kahn, Finance Manager (dept 10)                      -> finance-admin
+    #   Business Management   brian3@adventure-works.com   / Sales1234!
+    #     Brian Welcker, Vice President of Sales (dept 3)            -> sales-admin
+    #   Business Management   david0@adventure-works.com   / Marketing1234!
+    #     David Bradley, Marketing Manager (dept 4)                  -> marketing-admin
+    #   Business Management   sheela0@adventure-works.com  / Purchasing1234!
+    #     Sheela Word, Purchasing Manager (dept 5)                   -> inventory-admin
     #   Manufacturing portal  peter0@adventure-works.com  / Factory1234!
     #     Peter Krebs, Production Control Manager (dept 8)        -> manufacturing-engineer
     #
@@ -2505,12 +2515,15 @@ INNER JOIN RankedPhotos rp ON pp.ProductID = rp.ProductID AND pp.ProductPhotoID 
     # The original AdventureWorks password hashes are incompatible with this
     # verifier, so seeded users can only sign in once a compatible hash is set here.
     # -------------------------------------------------------------------------
-    Write-Log "`nSeeding demo portal logins (Ken Sánchez = admin, Peter Krebs = manufacturing)..."
+    Write-Log "`nSeeding demo portal logins (business management personas and Peter Krebs = manufacturing)..."
     $demoSaltB64 = 'QVdEZW1v'  # base64([byte[]](0x41,0x57,0x44,0x65,0x6D,0x6F))
     $demoLogins = @(
         @{ Email = 'ken0@adventure-works.com';   Password = 'Admin1234!';   Label = 'admin portal (executive-admin)' },
         @{ Email = 'jean0@adventure-works.com';  Password = 'ItAdmin1234!'; Label = 'admin portal (it-admin, no Finance)' },
         @{ Email = 'wendy0@adventure-works.com'; Password = 'Finance1234!'; Label = 'admin portal (finance-admin)' },
+        @{ Email = 'brian3@adventure-works.com';  Password = 'Sales1234!';      Label = 'admin portal (sales-admin)' },
+        @{ Email = 'david0@adventure-works.com';  Password = 'Marketing1234!';  Label = 'admin portal (marketing-admin)' },
+        @{ Email = 'sheela0@adventure-works.com'; Password = 'Purchasing1234!'; Label = 'admin portal (inventory-admin)' },
         @{ Email = 'peter0@adventure-works.com'; Password = 'Factory1234!'; Label = 'manufacturing portal (manufacturing-engineer)' }
     )
     foreach ($demo in $demoLogins) {

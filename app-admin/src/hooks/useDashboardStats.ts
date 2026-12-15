@@ -56,31 +56,48 @@ interface DashboardCountsResponse {
   reviewsToModerate: number;
 }
 
-export const useDashboardStats = () => {
+export interface DashboardStatsOptions {
+  /** Persona holds sales.read (dashboard-counts route). */
+  counts: boolean;
+  /** Persona holds orders.read (recent orders via DAB). */
+  recentOrders: boolean;
+}
+
+const skipped = <T>(): PromiseSettledResult<T> => ({ status: "rejected", reason: "skipped" });
+
+export const useDashboardStats = ({ counts: loadCounts, recentOrders: loadRecent }: DashboardStatsOptions) => {
   return useQuery<DashboardStats>({
-    queryKey: ["dashboardStats"],
+    // Real-time handlers invalidate the ["dashboardStats"] prefix.
+    queryKey: ["dashboardStats", loadCounts, loadRecent],
+    enabled: loadCounts || loadRecent,
     queryFn: async () => {
       // Load KPI counts and recent orders independently so one failing source
-      // doesn't blank the whole dashboard.
-      const [countsResult, recentResult] = await Promise.allSettled([
-        fetch(`${getFunctionsApiUrl()}/api/reporting/dashboard-counts`).then(
-          (r) => {
-            if (!r.ok) throw new Error(`dashboard-counts HTTP ${r.status}`);
-            return r.json() as Promise<DashboardCountsResponse>;
-          },
-        ),
-        graphqlClient.request<{
-          salesOrderHeaders?: { items: DashboardOrder[] };
-        }>(GET_RECENT_ORDERS),
+      // doesn't blank the whole dashboard. Sources the persona cannot read are skipped.
+      const [countsResult, recentResult] = await Promise.all([
+        loadCounts
+          ? Promise.allSettled([
+              fetch(`${getFunctionsApiUrl()}/api/reporting/dashboard-counts`).then((r) => {
+                if (!r.ok) throw new Error(`dashboard-counts HTTP ${r.status}`);
+                return r.json() as Promise<DashboardCountsResponse>;
+              }),
+            ]).then(([result]) => result)
+          : skipped<DashboardCountsResponse>(),
+        loadRecent
+          ? Promise.allSettled([
+              graphqlClient.request<{
+                salesOrderHeaders?: { items: DashboardOrder[] };
+              }>(GET_RECENT_ORDERS),
+            ]).then(([result]) => result)
+          : skipped<{ salesOrderHeaders?: { items: DashboardOrder[] } }>(),
       ]);
 
       if (countsResult.status === "rejected" && recentResult.status === "rejected") {
-        throw countsResult.reason;
+        throw loadCounts ? countsResult.reason : recentResult.reason;
       }
-      if (countsResult.status === "rejected") {
+      if (loadCounts && countsResult.status === "rejected") {
         console.error("Dashboard counts failed:", countsResult.reason);
       }
-      if (recentResult.status === "rejected") {
+      if (loadRecent && recentResult.status === "rejected") {
         console.error("Recent orders failed:", recentResult.reason);
       }
 

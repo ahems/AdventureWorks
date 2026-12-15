@@ -5,6 +5,7 @@ import { getSessionClaims, type DabTokenClaims } from "@/services/dabAuth";
  * scope grants and the Functions route registry; the server remains authoritative.
  */
 export const Scopes = {
+  ProductsRead: "products.read",
   SalesRead: "sales.read",
   CustomersRead: "customers.read",
   CustomersWrite: "customers.write",

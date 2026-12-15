@@ -20,7 +20,7 @@ flowchart LR
     end
     A1 --> A2
     subgraph A2["Act 2: Admin portal (Jean)"]
-        D1["Dashboard and AI assistant"] --> D2["Orders and pipeline"] --> D3["Shopping simulator"] --> D4["Reviews and promotions"] --> D5["Reports"] --> D6["Utilities and MCP Inspector"] --> D7["Finance greyed out"]
+        D1["Dashboard and AI assistant"] --> D2["Orders and pipeline"] --> D3["Shopping simulator"] --> D4["Reviews and promotions"] --> D5["Insights reports"] --> D6["System: MCP Inspector"] --> D7["Finance locked; switch to Wendy"]
     end
     A2 --> A3
     subgraph A3["Act 3: Manufacturing portal (Peter)"]
@@ -64,13 +64,13 @@ flowchart LR
 | --- | --- | --- |
 | 1 | Show the dashboard; ask the AI assistant "What are our top-selling products this month?" | Admin chat agent with read-only business MCP tools. |
 | 2 | Open **Orders** and find the order placed in Act 1. | It advances on its own from Pending to Approved, Shipped and Delivered on simulated timings. |
-| 3 | Open **Order pipeline** (via Orders/Utilities) and shorten the timings or promote pending orders. | Pipeline settings live in Table Storage and changes push to every open window. |
-| 4 | Open **Shopping simulator**, set a low rate (for example 2 orders/minute) and a 1-hour duration, then start it. | An AI order agent places realistic consumer and B2B orders; the simulator always stops automatically. |
-| 5 | Open **Products → Reviews** and run AI analysis/approval on pending reviews. | Review analysis agent writes moderation replies. |
-| 6 | Open **Promotions** and generate a promotion with the AI wizard; refine it with a follow-up prompt. | Multi-turn Foundry agent conversation. |
-| 7 | Open **Reports** and **Product profitability**. | Pre-aggregated SQL reporting through Functions, filtered by channel. |
-| 8 | Open **Utilities** and follow the MCP Inspector link. | Sign in through OAuth and list the api-mcp tools, each with its own scope. |
-| 9 | Hover the greyed-out **Finance** link. | Jean is a regular admin without `finance.read`; the UI hides nothing but the token, Functions and MCP all enforce the scope. |
+| 3 | Open **Operations → Order Pipeline** and shorten the timings or promote pending orders. | Pipeline settings live in Table Storage and changes push to every open window. |
+| 4 | Open **Operations → Shopping Simulator**, set a low rate (for example 2 orders/minute) and a 1-hour duration, then start it. | An AI order agent places realistic consumer and B2B orders; the simulator always stops automatically. |
+| 5 | Open **Catalog → Reviews** and run AI analysis/approval on pending reviews. | Review analysis agent writes moderation replies. |
+| 6 | Open **Sales → Promotions** and generate a promotion with the AI wizard; refine it with a follow-up prompt. | Multi-turn Foundry agent conversation. |
+| 7 | Open **Insights → Reports** and **Product Profitability**. | Pre-aggregated SQL reporting through Functions, filtered by channel. |
+| 8 | Open **System → MCP Inspector** (or press <kbd>Ctrl</kbd>+<kbd>K</kbd> and type "inspector"). | Sign in through OAuth and list the api-mcp tools, each with its own scope. |
+| 9 | Hover the locked **Finance** section, then open `/finance` directly and select **Sign in as Wendy**. | Jean is a regular admin without `finance.read`; the UI shows every feature, but the token, Functions and MCP all enforce the scope. The sign-in button switches persona and returns to Finance. |
 
 ## Act 3 — Manufacturing portal: the factory as Peter (5–10 minutes)
 

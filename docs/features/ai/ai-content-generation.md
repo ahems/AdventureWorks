@@ -36,7 +36,7 @@ Manufacturing instructions and diagrams are covered in [manufacturing content](.
 
 ## Try it
 
-**UI:** in the Admin portal open **Utilities** (`/utilities`). Generators are grouped there, along with the product creation wizard (generated copy and images), category, customer, order, review and translation tools, and the [shopping simulator](../simulators/shopping-simulator.md).
+**UI:** in the Admin portal, the dashboard's **AI generators** card and **Quick Find** (<kbd>Ctrl</kbd>+<kbd>K</kbd>) list every generator. Each opens its wizard on the page it belongs to: `/products?wizard=generate` (copy and images), `/categories?wizard=generate`, `/customers?wizard=generate`, `/promotions?wizard=generate` and `/reviews?wizard=generate`. **Sales → Generate Order** and **Operations → Shopping Simulator** create orders; see the [shopping simulator](../simulators/shopping-simulator.md).
 
 **API:**
 
@@ -51,7 +51,7 @@ Generation routes make AI calls and write data; use them deliberately.
 
 ```mermaid
 flowchart LR
-    UI["Admin: Utilities and dialogs"] --> F["Functions generation routes"]
+    UI["Admin: page wizards and dialogs"] --> F["Functions generation routes"]
     F -->|"short requests"| FA["FoundryAgentClient"]
     FA --> AG["Foundry prompt agents"]
     F -->|"batches"| Q1["ai-job-image-queue"]
@@ -120,5 +120,5 @@ Generation routes need `admin.write`; status and helper reads need `admin.read`.
 
 - `api-functions/Functions/GenerateProductContentFunction.cs`, `GenerateProductImages.cs`, `GenerateProductThumbnails.cs`, `AIJobProcessorFunction.cs`
 - `api-functions/Services/AIService.cs`, `FoundryAgentClient.cs`
-- `app-admin/src/pages/UtilitiesPage.tsx`, `app-admin/src/services/utilityService.ts`, `app-admin/src/components/GenerateProductsWizardDialog.tsx`
+- `app-admin/src/navigation/navConfig.ts` (`NAV_ACTIONS`), `app-admin/src/services/utilityService.ts`, `app-admin/src/components/GenerateProductsWizardDialog.tsx`
 - [Foundry agents](foundry-agents.md) · [Admin portal](../../apps/admin-portal.md)

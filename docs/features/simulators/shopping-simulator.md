@@ -20,7 +20,7 @@ The simulator always stops after its configured duration.
 
 ## Try it
 
-**UI:** in the Admin portal open **Utilities → Shopping Simulator** (`/shopping-simulator`). Set the rate, duration and customer mix, then select **Start**. Live statistics and the results feed update as orders are placed.
+**UI:** in the Admin portal open **Operations → Shopping Simulator** (`/shopping-simulator`). Set the rate, duration and customer mix, then select **Start**. Live statistics and the results feed update as orders are placed.
 
 **API:**
 

@@ -30,6 +30,15 @@ IDENTITIES = {
     "it-admin": ("jean0@adventure-works.com", "ItAdmin1234!",
                  "adventureworks-admin", "http://localhost:5174/oauth/callback",
                  "it-admin"),
+    "sales": ("brian3@adventure-works.com", "Sales1234!",
+              "adventureworks-admin", "http://localhost:5174/oauth/callback",
+              "sales-admin"),
+    "marketing": ("david0@adventure-works.com", "Marketing1234!",
+                  "adventureworks-admin", "http://localhost:5174/oauth/callback",
+                  "marketing-admin"),
+    "purchasing": ("sheela0@adventure-works.com", "Purchasing1234!",
+                   "adventureworks-admin", "http://localhost:5174/oauth/callback",
+                   "inventory-admin"),
     "manufacturing": ("peter0@adventure-works.com", "Factory1234!",
                       "adventureworks-manufacturing", "http://localhost:5175/oauth/callback",
                       "manufacturing-engineer"),
@@ -43,6 +52,11 @@ SCOPES = {
                "inventory.read manufacturing.read admin.read finance.read finance.write",
     "it-admin": "mcp.access realtime.connect products.read sales.read customers.read customers.write "
                 "inventory.read orders.read orders.write manufacturing.read admin.read admin.write",
+    "sales": "mcp.access realtime.connect products.read sales.read customers.read customers.write "
+             "orders.read admin.read",
+    "marketing": "mcp.access realtime.connect products.read sales.read customers.read customers.write "
+                 "admin.read admin.write",
+    "purchasing": "mcp.access realtime.connect products.read inventory.read manufacturing.read admin.read",
     "manufacturing": "mcp.access realtime.connect products.read inventory.read "
                      "manufacturing.read manufacturing.write",
 }

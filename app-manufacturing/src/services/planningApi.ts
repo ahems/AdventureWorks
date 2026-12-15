@@ -169,7 +169,6 @@ export interface WorkerStatus {
   status: 'available' | 'working' | 'off-shift' | 'unavailable';
   currentWorkOrderId: number | null;
   currentOperation: string | null;
-  hourlyRate: number;
   tenureYears: number;
   scrapRateMultiplier: number;
 }

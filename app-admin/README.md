@@ -1,17 +1,20 @@
 ---
-title: Admin portal app (app-admin/) — React SPA on Azure Container Apps
-summary: Component README for the AdventureWorks employee admin portal; how to run, build, configure and deploy it, with links to the full admin portal guide.
+title: Business Management Portal app (app-admin/) — React SPA on Azure Container Apps
+summary: Component README for the AdventureWorks Business Management Portal (employee admin app); how to run, build, configure and deploy it, with links to the full admin portal guide.
 audience: [developer, ai-agent]
 components: [app-admin]
 related: [docs/apps/admin-portal.md, docs/architecture/realtime-eventing.md, docs/operations/deployment.md]
 ---
 
-# Admin portal app (`app-admin/`)
+# AdventureWorks Business Management Portal (`app-admin/`)
 
-The internal back-office for AdventureWorks employees: dashboard KPIs, products,
-customers, orders, B2B stores, reviews, promotions, stale carts, finance (cash ledger,
-drill-downs and the AI Finance Manager), reports, simulators and AI utilities. Only
-employees can sign in (api-mcp OAuth, authorization code + PKCE). For the page map and feature tour, see
+The **Business Management Portal** is where AdventureWorks employees run the online shop
+and the non-manufacturing business: catalog, reviews, customers, orders, B2B stores,
+promotions, cart recovery, order fulfilment, reports, finance (cash ledger, drill-downs
+and the AI Finance Manager) and system monitoring. Navigation has six sections (Catalog,
+Sales, Operations, Insights, Finance, System) defined in `src/navigation/navConfig.ts`.
+Only employees can sign in (api-mcp OAuth, authorization code + PKCE), picking one of six
+demo personas. For the navigation, personas and feature tour, see
 **[docs/apps/admin-portal.md](../docs/apps/admin-portal.md)**.
 
 **Tech and hosting:** React 18.3, TypeScript, Vite, Tailwind CSS, shadcn/ui, TanStack
@@ -23,6 +26,10 @@ Query and Recharts, packaged as a container (remote ACR build) and hosted on
 | Path | Contents |
 |---|---|
 | `src/pages/` | One component per admin page |
+| `src/navigation/` | Navigation model (`navConfig.ts`): sections, items, required scopes, AI generator deep links; `navLocation.ts` helpers |
+| `src/components/nav/`, `src/components/AdminHeader.tsx` | Section bar, sub-navigation, mobile drawer, Quick Find (Ctrl+K) and user menu |
+| `src/components/NavGuard.tsx`, `src/components/RequireScope.tsx` | Route guard that applies each page's scope and offers a persona switch |
+| `src/lib/personas.ts` | Demo personas shown on the login page and suggested on denied pages |
 | `src/services/` | Functions/DAB/MCP API helpers, including the Functions OAuth interceptor and `dabFetch` (authenticated DAB GraphQL/REST fetch) |
 | `src/lib/permissions.ts`, `src/hooks/useCan.ts`, `src/components/Can.tsx` | Scope-based UI gating from the token's `scope` claim |
 | `src/hooks/` | React Query hooks and live-update listeners |

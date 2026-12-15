@@ -129,7 +129,7 @@ Use `{"failureRatePct": 0.0, "scrapReasonIds": []}` to turn scrap off for a stat
 
 ### Workforce
 
-When a user opens the workforce view, the frontend calls `POST /api/manufacturing/workforce/initialize`; `WorkforceService` loads active employees of the Manufacturing department group (Production and Production Control) from the `HumanResources` tables, with name, shift and current pay rate. Workforce assignment also initializes the data before assigning a worker. Workers are spread round-robin across the seven production locations:
+When a user opens the workforce view, the frontend calls `POST /api/manufacturing/workforce/initialize`; `WorkforceService` loads active employees of the Manufacturing department group (Production and Production Control) from the `HumanResources` tables, with name, shift and current pay rate. The pay rate stays server-side for labor costing; the workforce API and pages show tenure and scrap multiplier but not pay, which is HR data for the Business Management Portal. Workforce assignment also initializes the data before assigning a worker. Workers are spread round-robin across the seven production locations:
 
 | LocationID | Name |
 |---|---|

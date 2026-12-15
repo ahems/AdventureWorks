@@ -184,7 +184,7 @@ const StaleCartsPage = () => {
           <div>
             <h1 className="text-3xl font-bold flex items-center gap-2">
               <ShoppingCart className="h-8 w-8" />
-              Stale Cart Management
+              Cart Recovery
             </h1>
             <p className="text-muted-foreground mt-1">
               Manage abandoned shopping carts and re-engage customers

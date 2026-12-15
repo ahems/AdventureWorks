@@ -208,7 +208,11 @@ export function decodeTokenClaims(token: string): DabTokenClaims | null {
   try {
     const payload = token.split(".")[1];
     if (!payload) return null;
-    const json = atob(payload.replace(/-/g, "+").replace(/_/g, "/"));
+    const binary = atob(payload.replace(/-/g, "+").replace(/_/g, "/"));
+    // JWT payloads are UTF-8; atob alone would mangle names such as "Sánchez".
+    const json = decodeURIComponent(
+      Array.from(binary, (c) => `%${c.charCodeAt(0).toString(16).padStart(2, "0")}`).join(""),
+    );
     return JSON.parse(json) as DabTokenClaims;
   } catch {
     return null;

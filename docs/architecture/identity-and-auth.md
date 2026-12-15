@@ -178,8 +178,10 @@ cookie, and proxies only the api-mcp `/mcp` and DAB `/mcp` endpoints. See
 
 Use `scripts/utilities/azure-auth.py` to sign in as a seeded identity and call the deployed
 APIs: `--identity manufacturing` (Peter, `manufacturing-engineer`), `--identity admin`
-(Ken, `executive-admin`), `--identity finance` (Wendy, `finance-admin`) or
-`--identity it-admin` (Jean, `it-admin`).
+(Ken, `executive-admin`), `--identity finance` (Wendy, `finance-admin`),
+`--identity it-admin` (Jean, `it-admin`), `--identity sales` (Brian, `sales-admin`),
+`--identity marketing` (David, `marketing-admin`) or `--identity purchasing`
+(Sheela, `inventory-admin`).
 
 ```bash
 python3 scripts/utilities/azure-auth.py request \

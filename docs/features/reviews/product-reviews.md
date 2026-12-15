@@ -28,7 +28,7 @@ Product pages show customer reviews with ratings, helpful votes and store replie
 ## Try it
 
 - **UI (customer):** open a product page and choose **Write a review**.
-- **UI (admin):** open **Reviews** (`/reviews`) for moderation, or the verified-review wizard from the **Utilities** and product pages.
+- **UI (admin):** open **Reviews** (`/reviews`) for moderation, or the verified-review wizard from the Reviews toolbar (`/reviews?wizard=generate`) and product pages.
 - **API (admin, read-only):**
 
   ```bash

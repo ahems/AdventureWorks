@@ -95,7 +95,7 @@ sequenceDiagram
 2. The orchestrator splits the JSON into top-level sections and calls `TranslateSectionActivity` for each, so a failure retries only one section. Keys and structure are preserved; only values are translated.
 3. Each activity calls the translation agent (`AI_AGENT_TRANSLATION_ID`) through `TranslationAgentService`.
 4. The merged result is uploaded to the `locales` blob container as `{languageCode}/{sourceFilename}.json`, matching the `app/src/locales` layout. The batch script downloads these into the repository so they are bundled with the next storefront build.
-5. Lifecycle changes are published through `UtilityLifecycleNotifications` so the admin Utilities status views update without polling.
+5. Lifecycle changes are published through `UtilityLifecycleNotifications` so the admin job-status views update without polling.
 
 ### Catalog translations
 
