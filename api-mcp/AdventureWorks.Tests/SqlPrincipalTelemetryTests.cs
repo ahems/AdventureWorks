@@ -126,6 +126,39 @@ public class SqlPrincipalTelemetryTests
         Assert.Empty(sent);
     }
 
+    [Fact]
+    public void ConnectionEvents_NeverQueryOnOpenAndSkipUnopenedClose()
+    {
+        var sent = new List<ITelemetry>();
+        var logger = new WarningCollector();
+        var capture = new ApiFunctions.Tests.TelemetryTestCapture();
+        capture.Target = sent;
+        using var sut = new SqlPrincipalTelemetry(new TelemetryClient(capture.CreateConfiguration()), logger,
+            "api-mcp", ConnectionString, ClientId.ToString());
+        using var activity = new Activity("test").SetIdFormat(ActivityIdFormat.W3C).Start();
+        var payload = new { Connection = new SqlConnection(ConnectionString) };
+
+        // Querying in the open callback races the caller's first command after an async open.
+        sut.OnConnectionOpened(payload);
+        sut.OnConnectionClosing(payload);
+
+        Assert.Empty(logger.Warnings);
+        Assert.Equal("pending", sent.OfType<EventTelemetry>().Single().Properties["PrincipalMatch"]);
+    }
+
+    private sealed class WarningCollector : Microsoft.Extensions.Logging.ILogger<SqlPrincipalTelemetry>
+    {
+        public List<string> Warnings { get; } = new();
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId,
+            TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel >= Microsoft.Extensions.Logging.LogLevel.Warning)
+                Warnings.Add(formatter(state, exception));
+        }
+    }
+
     private static SqlPrincipalTelemetry Create(List<ITelemetry> sent)
     {
         var capture = new ApiFunctions.Tests.TelemetryTestCapture();

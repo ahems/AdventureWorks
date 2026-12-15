@@ -879,7 +879,7 @@ const FinancePage = () => {
               <Kpi label="Opening balance" value={overview.data.openingCashUsd} />
               <Kpi label="Net change" value={overview.data.netChangeUsd} tone={overview.data.netChangeUsd < 0 ? "bad" : "good"} />
               <Kpi label="Cash in" value={overview.data.inflowUsd} tone="good" />
-              <Kpi label="Cash out" value={-overview.data.outflowUsd} tone="bad" />
+              <Kpi label="Cash out" value={overview.data.outflowUsd ? -overview.data.outflowUsd : 0} tone="bad" />
             </div>
           ) : null}
 

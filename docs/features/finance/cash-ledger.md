@@ -86,6 +86,11 @@ flowchart LR
 - **Attribution.** Each row carries the source document and dimensions (vendor, product, category,
   employee, department, location, territory, store, channel, currency). Sales, purchase and work
   orders are enriched in SQL from the source document. USD amounts use `Sales.CurrencyRate`.
+- **Product allocation.** Sales-order revenue and purchase-order payments are posted once per order,
+  without a product. Product, subcategory and category breakdowns (and any breakdown filtered by them)
+  split each such entry across its order lines by line value. Parts without a subcategory are grouped
+  as "Unclassified parts" (ID `0`). In the ledger list, a product filter matches whole entries
+  whose order contains that product.
 - **Reset.** `POST /api/simulators/reset` does not touch the ledger; it is an append-only audit trail.
 
 ### Drill-downs

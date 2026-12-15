@@ -231,6 +231,61 @@ public class FinanceReportingService
         return new CashFlowSeries(size, start, end, buckets);
     }
 
+    private static readonly HashSet<string> ProductDimensions =
+        new(StringComparer.OrdinalIgnoreCase) { "product", "productCategory", "productSubcategory" };
+
+    /// <summary>
+    /// Purchase-order and sales-order postings are recorded once per order, so they carry no
+    /// product. For product slicing each such entry is split across its order lines in proportion
+    /// to line value; entries that already name a product (or have no lines) pass through unsplit.
+    /// The split rows keep every other column, so all ledger filters still apply after allocation.
+    /// </summary>
+    internal const string LineAllocatedLedgerSql = """
+        (SELECT d.LedgerEntryID, d.ReferenceId, d.OccurredAt, d.CurrencyCode, d.Category, d.TransactionType,
+                d.SourceType, d.Description, d.Channel, d.VendorID, d.VendorName,
+                d.SalesOrderID, d.PurchaseOrderID, d.WorkOrderID, d.StoreID, d.StoreName,
+                d.TerritoryID, d.TerritoryName, d.TerritoryGroup, d.LocationID, d.LocationName,
+                d.EmployeeID, d.EmployeeName, d.DepartmentName,
+                CASE WHEN a.ProductID IS NULL THEN d.ProductID ELSE a.ProductID END AS ProductID,
+                CASE WHEN a.ProductID IS NULL THEN d.ProductName ELSE a.ProductName END AS ProductName,
+                CASE WHEN a.ProductID IS NULL THEN d.ProductSubcategoryID ELSE a.ProductSubcategoryID END AS ProductSubcategoryID,
+                CASE WHEN a.ProductID IS NULL THEN d.SubcategoryName ELSE a.SubcategoryName END AS SubcategoryName,
+                CASE WHEN a.ProductID IS NULL THEN d.ProductCategoryID ELSE a.ProductCategoryID END AS ProductCategoryID,
+                CASE WHEN a.ProductID IS NULL THEN d.CategoryName ELSE a.CategoryName END AS CategoryName,
+                CONVERT(decimal(19, 4), d.AmountUsd * ISNULL(a.Share, 1)) AS AmountUsd
+         FROM Finance.vCashLedgerDetail d
+         OUTER APPLY (
+             SELECT x.ProductID, p.Name AS ProductName,
+                    -- Raw parts have no subcategory; give them a drillable bucket (ID 0).
+                    ISNULL(psc.ProductSubcategoryID, 0) AS ProductSubcategoryID,
+                    ISNULL(psc.Name, N'Unclassified parts') AS SubcategoryName,
+                    ISNULL(pc.ProductCategoryID, 0) AS ProductCategoryID,
+                    ISNULL(pc.Name, N'Unclassified parts') AS CategoryName,
+                    ISNULL(x.LineTotal / NULLIF(SUM(x.LineTotal) OVER (), 0), 1.0 / COUNT(*) OVER ()) AS Share
+             FROM (
+                 SELECT pod.ProductID, SUM(pod.LineTotal) AS LineTotal
+                 FROM Purchasing.PurchaseOrderDetail pod
+                 WHERE d.ProductID IS NULL AND pod.PurchaseOrderID = d.PurchaseOrderID
+                 GROUP BY pod.ProductID
+                 UNION ALL
+                 SELECT sod.ProductID, SUM(sod.LineTotal)
+                 FROM Sales.SalesOrderDetail sod
+                 WHERE d.ProductID IS NULL AND d.PurchaseOrderID IS NULL AND sod.SalesOrderID = d.SalesOrderID
+                 GROUP BY sod.ProductID
+             ) x
+             JOIN Production.Product p ON p.ProductID = x.ProductID
+             -- Subcategory/category rows exist once per CultureID; join only the English row.
+             LEFT JOIN Production.ProductSubcategory psc
+                    ON psc.ProductSubcategoryID = p.ProductSubcategoryID AND RTRIM(psc.CultureID) = 'en'
+             LEFT JOIN Production.ProductCategory pc
+                    ON pc.ProductCategoryID = psc.ProductCategoryID AND RTRIM(pc.CultureID) = 'en'
+         ) a) AS src
+        """;
+
+    internal static bool NeedsLineAllocation(string dimension, LedgerFilter filter) =>
+        ProductDimensions.Contains(dimension)
+        || filter.ProductId != null || filter.ProductCategoryId != null || filter.ProductSubcategoryId != null;
+
     public async Task<Breakdown> GetBreakdownAsync(string dimension, string direction, LedgerFilter filter, int top)
     {
         if (!Dimensions.TryGetValue(dimension, out var dim))
@@ -238,21 +293,26 @@ public class FinanceReportingService
         if (direction is not ("in" or "out"))
             throw new ArgumentException("Direction must be 'in' or 'out'.", nameof(direction));
 
-        var (where, args) = BuildWhere(filter with { Direction = direction });
+        var allocate = NeedsLineAllocation(dimension, filter);
+        var (where, args) = BuildWhere(filter with { Direction = direction }, allocated: allocate);
         args.Add("Top", Math.Clamp(top, 1, 100));
         var sign = direction == "out" ? "-" : "";
+        var source = allocate ? LineAllocatedLedgerSql : "Finance.vCashLedgerDetail d";
         await using var conn = new SqlConnection(_connectionString);
         var rows = (await conn.QueryAsync<(string? Key, string? Label, decimal AmountUsd, int EntryCount)>($"""
             SELECT {dim.Key} AS [Key], MAX({dim.Label}) AS Label,
-                   SUM({sign}AmountUsd) AS AmountUsd, COUNT(*) AS EntryCount
-            FROM Finance.vCashLedgerDetail
+                   SUM({sign}AmountUsd) AS AmountUsd, COUNT(DISTINCT LedgerEntryID) AS EntryCount
+            FROM {source}
             {where}
             GROUP BY {dim.Key}
             ORDER BY SUM({sign}AmountUsd) DESC
             """, args)).ToList();
+        // An allocated entry spans several groups; the total entry count must count it once.
+        var count = allocate
+            ? await conn.ExecuteScalarAsync<int>($"SELECT COUNT(DISTINCT LedgerEntryID) FROM {source} {where}", args)
+            : rows.Sum(r => r.EntryCount);
 
         var total = rows.Sum(r => r.AmountUsd);
-        var count = rows.Sum(r => r.EntryCount);
         BreakdownRow ToRow(string? key, string? label, decimal amount, int entries) =>
             new(key, label ?? (key == null ? "(unattributed)" : key), amount, entries,
                 total == 0 ? 0 : Math.Round(amount / total, 4));
@@ -330,9 +390,9 @@ public class FinanceReportingService
 
         await using var conn = new SqlConnection(_connectionString);
         var rows = (await conn.QueryAsync<LedgerEntry>(
-            $"SELECT TOP (@Take) * FROM Finance.vCashLedgerDetail {pageWhere} ORDER BY LedgerEntryID DESC", args)).ToList();
+            $"SELECT TOP (@Take) * FROM Finance.vCashLedgerDetail d {pageWhere} ORDER BY LedgerEntryID DESC", args)).ToList();
         var summary = await conn.QuerySingleAsync<(int Count, decimal Total)>(
-            $"SELECT COUNT(*), ISNULL(SUM(AmountUsd), 0) FROM Finance.vCashLedgerDetail {where}", args);
+            $"SELECT COUNT(*), ISNULL(SUM(AmountUsd), 0) FROM Finance.vCashLedgerDetail d {where}", args);
 
         var take = Math.Clamp(first, 1, 200);
         var page = rows.Take(take).ToList();
@@ -358,7 +418,12 @@ public class FinanceReportingService
         return new LedgerEntryDetail(entry, related);
     }
 
-    internal static (string Where, DynamicParameters Args) BuildWhere(LedgerFilter f)
+    /// <param name="allocated">
+    /// True when the source is <see cref="LineAllocatedLedgerSql"/>, whose rows already carry the
+    /// line product. Otherwise the source must be aliased <c>d</c>, and product filters also match
+    /// order-level entries through their purchase/sales order lines.
+    /// </param>
+    internal static (string Where, DynamicParameters Args) BuildWhere(LedgerFilter f, bool allocated = false)
     {
         var clauses = new List<string>();
         var args = new DynamicParameters();
@@ -367,6 +432,28 @@ public class FinanceReportingService
             if (value == null) return;
             clauses.Add(clause);
             args.Add(name, value);
+        }
+        void AddProduct(string column, string lineMatch, string name, object? value)
+        {
+            if (value == null) return;
+            if (allocated)
+            {
+                Add($"{column} = @{name}", name, value);
+                return;
+            }
+            const string lineProduct = """
+                JOIN Production.Product lp ON lp.ProductID = l.ProductID
+                LEFT JOIN Production.ProductSubcategory lsc
+                       ON lsc.ProductSubcategoryID = lp.ProductSubcategoryID AND RTRIM(lsc.CultureID) = 'en'
+                """;
+            Add($"""
+                ({column} = @{name}
+                 OR (d.ProductID IS NULL AND (
+                     EXISTS (SELECT 1 FROM Purchasing.PurchaseOrderDetail l {lineProduct}
+                             WHERE l.PurchaseOrderID = d.PurchaseOrderID AND {lineMatch} = @{name})
+                  OR (d.PurchaseOrderID IS NULL AND EXISTS (SELECT 1 FROM Sales.SalesOrderDetail l {lineProduct}
+                             WHERE l.SalesOrderID = d.SalesOrderID AND {lineMatch} = @{name})))))
+                """, name, value);
         }
 
         if (!f.IncludeOpening && f.Category != CashCategories.Opening) clauses.Add("Category <> 'Opening'");
@@ -379,9 +466,9 @@ public class FinanceReportingService
         Add("DepartmentName = @Department", "Department", f.Department);
         Add("TerritoryGroup = @TerritoryGroup", "TerritoryGroup", f.TerritoryGroup);
         Add("VendorID = @VendorId", "VendorId", f.VendorId);
-        Add("ProductID = @ProductId", "ProductId", f.ProductId);
-        Add("ProductCategoryID = @ProductCategoryId", "ProductCategoryId", f.ProductCategoryId);
-        Add("ProductSubcategoryID = @ProductSubcategoryId", "ProductSubcategoryId", f.ProductSubcategoryId);
+        AddProduct("ProductID", "lp.ProductID", "ProductId", f.ProductId);
+        AddProduct("ProductCategoryID", "ISNULL(lsc.ProductCategoryID, 0)", "ProductCategoryId", f.ProductCategoryId);
+        AddProduct("ProductSubcategoryID", "ISNULL(lp.ProductSubcategoryID, 0)", "ProductSubcategoryId", f.ProductSubcategoryId);
         Add("EmployeeID = @EmployeeId", "EmployeeId", f.EmployeeId);
         Add("LocationID = @LocationId", "LocationId", f.LocationId);
         Add("TerritoryID = @TerritoryId", "TerritoryId", f.TerritoryId);

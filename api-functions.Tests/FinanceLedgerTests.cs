@@ -43,6 +43,32 @@ public class FinanceLedgerTests
         Assert.Equal("B2B", args.Get<string>("Channel"));
     }
 
+    [Theory]
+    [InlineData("product", false, true)]
+    [InlineData("productCategory", false, true)]
+    [InlineData("vendor", false, false)]
+    [InlineData("vendor", true, true)]
+    public void NeedsLineAllocation_ForProductDimensionsOrFilters(string dimension, bool productFilter, bool expected)
+    {
+        var filter = productFilter ? new LedgerFilter { ProductCategoryId = 1 } : new LedgerFilter();
+
+        Assert.Equal(expected, FinanceReportingService.NeedsLineAllocation(dimension, filter));
+    }
+
+    [Fact]
+    public void BuildWhere_ProductFiltersMatchOrderLinesUnlessAllocated()
+    {
+        var filter = new LedgerFilter { ProductSubcategoryId = 12 };
+
+        var (ledgerWhere, ledgerArgs) = FinanceReportingService.BuildWhere(filter);
+        Assert.Contains("Purchasing.PurchaseOrderDetail", ledgerWhere);
+        Assert.Contains("Sales.SalesOrderDetail", ledgerWhere);
+        Assert.Equal(12, ledgerArgs.Get<int?>("ProductSubcategoryId"));
+
+        var (allocatedWhere, _) = FinanceReportingService.BuildWhere(filter, allocated: true);
+        Assert.Equal("WHERE Category <> 'Opening' AND ProductSubcategoryID = @ProductSubcategoryId", allocatedWhere);
+    }
+
     [Fact]
     public void BuildWhere_EscapesLikeWildcardsAfterTruncating()
     {

@@ -148,8 +148,16 @@ public class FinanceAnalyticsService
         var start = from ?? await conn.ExecuteScalarAsync<DateTime?>(
             "SELECT MIN(OccurredAt) FROM Finance.CashLedger WHERE Category <> 'Opening'") ?? end.AddDays(-30);
         if (start >= end) start = end.AddHours(-1);
-        return new AnalyticsPeriod(start, end);
+        return new AnalyticsPeriod(AsUtc(start), AsUtc(end));
     }
+
+    // SQL datetime2 values are UTC but read back as Unspecified; tag them so JSON carries "Z".
+    internal static DateTime AsUtc(DateTime value) => value.Kind switch
+    {
+        DateTimeKind.Utc   => value,
+        DateTimeKind.Local => value.ToUniversalTime(),
+        _                  => DateTime.SpecifyKind(value, DateTimeKind.Utc),
+    };
 
     public async Task<ProductMargins> GetProductMarginsAsync(DateTime? from, DateTime? to, string? sort, int? top, int? productCategoryId)
     {

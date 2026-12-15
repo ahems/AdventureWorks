@@ -142,6 +142,8 @@ public class FinanceAgentRunService
         {
             e.Status          = "completed";
             e.CompletedAt     = DateTimeOffset.UtcNow;
+            e.LastError       = null;
+            e.WaitingForModelCapacity = false;
             e.FindingsSummary = findingsSummary == null ? null : ManufacturingActivityEvidence.CleanText(findingsSummary);
             e.RootCausesJson  = rootCauses is { Count: > 0 } ? JsonSerializer.Serialize(rootCauses, JsonOpts) : null;
             if (toolsUsed != null)

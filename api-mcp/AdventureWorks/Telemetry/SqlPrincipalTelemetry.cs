@@ -21,6 +21,7 @@ public sealed class SqlPrincipalTelemetry : IHostedService, IObserver<Diagnostic
     public const string EventName = "Sql.SessionPrincipal";
     private const string ListenerName = "SqlClientDiagnosticListener";
     private const string OpenAfterEvent = "Microsoft.Data.SqlClient.WriteConnectionOpenAfter";
+    private const string CloseBeforeEvent = "Microsoft.Data.SqlClient.WriteConnectionCloseBefore";
     private const int MaxTrackedKeys = 10_000;
     private static readonly AsyncLocal<string?> CurrentScope = new();
 
@@ -113,7 +114,8 @@ public sealed class SqlPrincipalTelemetry : IHostedService, IObserver<Diagnostic
         if (listener.Name != ListenerName)
             return;
         lock (_subscriptions)
-            _subscriptions.Add(listener.Subscribe(new OpenObserver(this), name => name == OpenAfterEvent));
+            _subscriptions.Add(listener.Subscribe(new OpenObserver(this),
+                name => name is OpenAfterEvent or CloseBeforeEvent));
     }
 
     void IObserver<DiagnosticListener>.OnCompleted() { }
@@ -123,7 +125,9 @@ public sealed class SqlPrincipalTelemetry : IHostedService, IObserver<Diagnostic
     {
         if (payload?.GetType().GetProperty("Connection")?.GetValue(payload) is not SqlConnection connection)
             return;
-        var state = _state ?? VerifyPrincipal(connection);
+        // Never query here: after an async open the caller's continuation can already be issuing
+        // its own command on this connection, which races ("already an open DataReader").
+        var state = _state;
         var activity = Activity.Current;
         if (activity is null || activity.TraceId == default)
             return;
@@ -144,6 +148,19 @@ public sealed class SqlPrincipalTelemetry : IHostedService, IObserver<Diagnostic
             ["VerifiedAgeSeconds"] = state is null ? "-1" :
                 ((long)Math.Max(0, (DateTimeOffset.UtcNow - state.VerifiedAt).TotalSeconds)).ToString(),
         });
+    }
+
+    /// <summary>
+    /// Verifies the principal once, on the application's connection just before it closes. Close runs
+    /// synchronously on the owning flow after its commands finish, so the probe cannot interleave with them.
+    /// </summary>
+    internal void OnConnectionClosing(object? payload)
+    {
+        if (_state is not null ||
+            payload?.GetType().GetProperty("Connection")?.GetValue(payload) is not SqlConnection connection ||
+            connection.State != System.Data.ConnectionState.Open)
+            return;
+        VerifyPrincipal(connection);
     }
 
     private PrincipalState? VerifyPrincipal(SqlConnection connection)
@@ -220,9 +237,13 @@ public sealed class SqlPrincipalTelemetry : IHostedService, IObserver<Diagnostic
     {
         public void OnNext(KeyValuePair<string, object?> value)
         {
-            if (value.Key != OpenAfterEvent)
-                return;
-            try { owner.OnConnectionOpened(value.Value); }
+            try
+            {
+                if (value.Key == OpenAfterEvent)
+                    owner.OnConnectionOpened(value.Value);
+                else if (value.Key == CloseBeforeEvent)
+                    owner.OnConnectionClosing(value.Value);
+            }
             catch (Exception ex) { owner._logger.LogDebug("SQL principal event skipped: {Error}", ex.GetType().Name); }
         }
 
