@@ -44,7 +44,7 @@ The header has one row of six **sections**; the active section's pages appear in
 ✨ marks AI-powered pages and ↗ external apps. Other navigation aids:
 
 - **Locked items** stay visible, greyed out with a lock icon and a tooltip such as "Requires the Finance role", so every persona can see what the portal offers. A section whose pages are all locked is locked too.
-- **Route guard.** Every route is wrapped in `NavGuard`, which applies the matched page's scope through `RequireScope`. Opening a locked page directly shows "{area} access required" with a **Sign in as {persona}** button. It signs out, preselects the least-privileged demo persona who can open the page, and returns to the page after sign-in.
+- **Route guard.** Every route is wrapped in `NavGuard`, which applies the matched page's scope through `RequireScope`. Opening a locked page directly shows "{area} access required" with a **Sign in as {persona}** button. It signs out, preselects the specialist who owns that area (Brian for orders and customers, Sheela for stock and fulfilment, Wendy for Finance, Ken for Monitoring and AI Quality; otherwise Jean), and returns to the page after sign-in.
 - **Quick Find** (header button, <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd>) searches every page by name and keyword, lists the AI generators, and falls back to a product search (`/search?q=`).
 - **AI generators** have deep links that open their wizard: `/products?wizard=generate`, `/categories?wizard=generate`, `/customers?wizard=generate`, `/promotions?wizard=generate` and `/reviews?wizard=generate`. The dashboard and Quick Find list them.
 - **Breadcrumbs** appear only on detail pages (Section › Page › record).

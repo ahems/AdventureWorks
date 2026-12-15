@@ -136,13 +136,23 @@ export function roleLabel(role: string | undefined | null): string {
   return (role && ROLE_LABELS[role]) || role || "Employee";
 }
 
-// Broad shop persona first, then specialists, then the CEO: a denial suggests the
-// least-privileged persona that can open the page (Jean, Wendy for Finance, Ken for Monitoring).
+// A denied page suggests the specialist who owns that area (Brian for orders, Sheela for
+// stock, Wendy for Finance); otherwise the broad shop persona first and the CEO last.
+const SCOPE_SPECIALISTS: Record<string, string> = {
+  [Scopes.OrdersRead]: "sales-admin",
+  [Scopes.SalesRead]: "sales-admin",
+  [Scopes.CustomersRead]: "sales-admin",
+  [Scopes.InventoryRead]: "inventory-admin",
+  [Scopes.ManufacturingRead]: "inventory-admin",
+  [Scopes.FinanceRead]: "finance-admin",
+};
 const SUGGESTION_ORDER = ["it-admin", "finance-admin", "sales-admin", "marketing-admin", "inventory-admin", "executive-admin"];
 
 /** The demo persona to suggest when the current user lacks `scope`. */
 export function personaWithScope(scope: string, excludeRole?: string): DemoPersona | undefined {
-  return SUGGESTION_ORDER
+  const specialist = SCOPE_SPECIALISTS[scope];
+  return [specialist, ...SUGGESTION_ORDER]
+    .filter((role): role is string => Boolean(role))
     .map((role) => personaForRole(role)!)
     .find((p) => p.role !== excludeRole && p.scopes.includes(scope));
 }

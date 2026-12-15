@@ -107,8 +107,11 @@ describe("persona suggestions", () => {
   it.each([
     [Scopes.FinanceRead, undefined, "Wendy"],
     [Scopes.MonitoringRead, undefined, "Ken"],
-    [Scopes.SalesRead, undefined, "Jean"],
-    [Scopes.OrdersRead, "it-admin", "Wendy"],
+    [Scopes.OrdersRead, undefined, "Brian"],
+    [Scopes.OrdersRead, "sales-admin", "Jean"],
+    [Scopes.ManufacturingRead, undefined, "Sheela"],
+    [Scopes.InventoryRead, "inventory-admin", "Jean"],
+    [Scopes.AdminWrite, undefined, "Jean"],
   ])("suggests the right persona for %s", (scope, exclude, firstName) => {
     expect(personaWithScope(scope, exclude)?.firstName).toBe(firstName);
   });
