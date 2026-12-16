@@ -28,7 +28,8 @@ that, the `PeopleTimekeeping_Timer` function (`0 0 2 * * *`) runs each night. It
 - creates yesterday's cards from the published roster (hourly staff) and standard days
   (salaried staff), taking operation hours from the manufacturing workforce pool;
 - flags exceptions;
-- rolls the pay periods (creates the next one and locks the previous one);
+- rolls the pay periods (keeps 28 days of future periods and locks a finished period on
+  the third day of the next one);
 - starts a `timecard-exceptions` [AI HR Assistant](ai-hr-assistant.md) run when the open
   exceptions reach the configured threshold.
 

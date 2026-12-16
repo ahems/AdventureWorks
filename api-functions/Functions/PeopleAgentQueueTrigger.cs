@@ -102,6 +102,14 @@ public class PeopleAgentQueueTrigger
             return;
         }
 
+        var existing = await _runService.GetRunAsync(msg.RunId);
+        if (existing?.Status is "completed" or "failed")
+        {
+            attempt.SetOutcome("skipped");
+            _logger.LogInformation("[PeopleAgentQueue] RunId={RunId} is already {Status}; skipping.", msg.RunId, existing.Status);
+            return;
+        }
+
         var config = await _configService.GetConfigAsync();
         if (!config.Enabled)
         {
@@ -293,7 +301,9 @@ public class PeopleAgentQueueTrigger
     {
         if (inner.ValueKind != JsonValueKind.Object)
             throw new InvalidOperationException($"{AgentLabel} findings must be a JSON object.");
-        foreach (var name in new[] { "object", "output", "status", "error" })
+        // The prompt reports tool failures as {"error":{"code":"tool_failure"}}; surface the code, not "envelope".
+        ManufacturingAgentQueueTrigger.RejectResponseError(inner, AgentLabel);
+        foreach (var name in new[] { "object", "output", "status" })
             if (inner.TryGetProperty(name, out _))
                 throw new InvalidOperationException($"{AgentLabel} findings contain a response envelope.");
         if (!inner.TryGetProperty("summary", out var summary) || summary.ValueKind != JsonValueKind.String ||

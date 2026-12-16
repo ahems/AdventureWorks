@@ -21,6 +21,14 @@ public class PeopleAgentTests
             Enabled = enabled, TriggerCoverageGap = coverage, TriggerWeeklyRoster = weekly,
         });
 
+    [Fact]
+    public void Findings_reporting_a_tool_failure_surface_the_error_code()
+    {
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+            PeopleAgentQueueTrigger.ValidateFindingsObject(Json("""{"error":{"code":"tool_failure"}}""")));
+        Assert.Equal("Hosted agent reported an error (tool_failure).", ex.Message);
+    }
+
     // ── Config defaults and trigger gate ─────────────────────────────────────
 
     [Fact]

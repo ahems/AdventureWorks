@@ -141,6 +141,15 @@ describe("payPeriodOptions", () => {
       [8, "2025-05-05", "2025-05-18"],
     ]);
   });
+
+  it("leads with the current period and omits future ones from the API list", () => {
+    const period = (payPeriodId: number, startDate: string) => ({ payPeriodId, startDate, endDate: startDate, status: "Open" });
+    const periods = payPeriodOptions({
+      currentPayPeriod: period(7, "2026-12-14"),
+      payPeriods: [period(9, "2027-01-11"), period(6, "2026-11-30"), period(8, "2026-12-28"), period(7, "2026-12-14")],
+    });
+    expect(periods.map((p) => p.payPeriodId)).toEqual([7, 6]);
+  });
 });
 
 describe("People route guard", () => {

@@ -34,6 +34,18 @@ public class TimekeepingService : PeopleServiceBase
     {
     }
 
+    // Raw string literals drop their final newline, so the filter starts on its own line.
+    internal static readonly string ListSql = "SELECT TOP (@take) * FROM (" + PeopleSql.TimecardSelect + "\n" + """
+        WHERE (@payPeriodId IS NULL OR t.PayPeriodID = @payPeriodId)
+          AND (@status IS NULL OR t.Status = @status)
+          AND (@departmentId IS NULL OR t.DepartmentID = @departmentId)
+          AND (@exceptionMode IS NULL
+               OR (@exceptionMode = 'any' AND t.ExceptionCodes IS NOT NULL)
+               OR (@exceptionMode = 'none' AND t.ExceptionCodes IS NULL)
+               OR (@exceptionMode = 'code' AND ',' + t.ExceptionCodes + ',' LIKE '%' + @code + '%'))
+        ) q WHERE (@after IS NULL OR q.TimecardID < @after) ORDER BY q.TimecardID DESC
+        """;
+
     public async Task<TimecardPage> ListAsync(int? payPeriodId, string? status, string? exception, int? departmentId,
         int first, long? after, CancellationToken ct = default)
     {
@@ -52,18 +64,8 @@ public class TimekeepingService : PeopleServiceBase
             exceptionMode = string.IsNullOrEmpty(exceptionFilter) ? null : exceptionFilter is "any" or "none" ? exceptionFilter : "code",
             code = "," + exceptionFilter + ",",
         };
-        const string where = """
-            WHERE (@payPeriodId IS NULL OR t.PayPeriodID = @payPeriodId)
-              AND (@status IS NULL OR t.Status = @status)
-              AND (@departmentId IS NULL OR t.DepartmentID = @departmentId)
-              AND (@exceptionMode IS NULL
-                   OR (@exceptionMode = 'any' AND t.ExceptionCodes IS NOT NULL)
-                   OR (@exceptionMode = 'none' AND t.ExceptionCodes IS NULL)
-                   OR (@exceptionMode = 'code' AND ',' + t.ExceptionCodes + ',' LIKE '%' + @code + '%'))
-            """;
         var rows = (await conn.QueryAsync<TimecardRow>(new CommandDefinition(
-            "SELECT TOP (@take) * FROM (" + PeopleSql.TimecardSelect + where + ") q WHERE (@after IS NULL OR q.TimecardID < @after) ORDER BY q.TimecardID DESC",
-            parameters, cancellationToken: ct))).ToList();
+            ListSql, parameters, cancellationToken: ct))).ToList();
         var summaryRows = await conn.QueryAsync<(string? ExceptionCodes, string Status)>(new CommandDefinition("""
             SELECT t.ExceptionCodes, t.Status FROM People.Timecard t
             WHERE (@payPeriodId IS NULL OR t.PayPeriodID = @payPeriodId)
@@ -275,6 +277,12 @@ public class TimekeepingService : PeopleServiceBase
     }
 
     /// <summary>Keeps two future biweekly periods and locks Open periods that have ended.</summary>
+    /// <summary>Days a finished period stays open for review, matching the seed (locked from the third day of the next period).</summary>
+    public const int ReviewGraceDays = 3;
+
+    /// <summary>Open periods that ended before this date are locked.</summary>
+    internal static DateTime LockEndedBefore(DateTime today) => today.Date.AddDays(-ReviewGraceDays);
+
     private static async Task<(int Created, int Locked)> RollPayPeriodsAsync(SqlConnection conn, DateTime today, CancellationToken ct)
     {
         var created = 0;
@@ -292,8 +300,8 @@ public class TimekeepingService : PeopleServiceBase
             }
         }
         var locked = await conn.ExecuteAsync(new CommandDefinition(
-            "UPDATE People.PayPeriod SET Status = 'Locked' WHERE Status = 'Open' AND EndDate < @today",
-            new { today }, cancellationToken: ct));
+            "UPDATE People.PayPeriod SET Status = 'Locked' WHERE Status = 'Open' AND EndDate < @lockBefore",
+            new { lockBefore = LockEndedBefore(today) }, cancellationToken: ct));
         return (created, locked);
     }
 

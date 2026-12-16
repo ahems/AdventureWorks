@@ -53,7 +53,8 @@ and payroll approval always need Paula. See [Privacy and access](privacy.md).
    Staffing Plan and the AI HR Assistant.
 2. **Time & Attendance**: approve the clean timecards of the current pay period in one click,
    then decide the remaining exceptions and the pending time-off requests.
-3. **Staffing Plan**: next week starts empty. Ask the AI HR Assistant to plan it (the command
+3. **Staffing Plan**: next week is published with four small Evening-shift gaps (Frame Welding
+   and Specialized Paint, Tuesday and Thursday). Ask the AI HR Assistant to plan it (the command
    palette action "Ask the AI HR Assistant to plan next week's roster"), review the AI drafts
    and publish them. The Manufacturing portal's Workforce pages then show the roster.
 4. Approving a time-off request that overlaps a published roster day opens a coverage gap,

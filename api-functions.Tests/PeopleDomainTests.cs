@@ -11,6 +11,28 @@ public class PeopleDomainTests
     private static readonly ShiftWindow Day = ShiftWindow.Defaults[1];
     private static readonly ShiftWindow Night = ShiftWindow.Defaults[3];
 
+    // ---- Composed list SQL ----
+
+    [Fact]
+    public void ListSql_KeepsFiltersSeparateFromTheSharedSelect()
+    {
+        foreach (var sql in new[] { TimekeepingService.ListSql, TimeOffService.ListSql })
+        {
+            Assert.DoesNotMatch(@"\wWHERE\b", sql);
+            Assert.Matches(@"\sWHERE \(@\w+ IS NULL", sql);
+        }
+    }
+
+    [Theory]
+    [InlineData("2026-12-15", false)] // second day of the new period: still under review
+    [InlineData("2026-12-16", false)]
+    [InlineData("2026-12-17", true)]  // third day: locked
+    public void PayPeriod_StaysOpenForReviewIntoTheNextPeriod(string today, bool locked)
+    {
+        var previousPeriodEnd = new DateTime(2026, 12, 13);
+        Assert.Equal(locked, previousPeriodEnd < TimekeepingService.LockEndedBefore(DateTime.Parse(today)));
+    }
+
     // ---- TimecardCalculator ----
 
     [Fact]
@@ -149,6 +171,22 @@ public class PeopleDomainTests
     }
 
     // ---- Payroll ----
+
+    [Fact]
+    public void Coverage_WeekendsNeedNobodyAndAppearOnlyWhenRostered()
+    {
+        var saturday = D.AddDays(5);
+        var sunday = D.AddDays(6);
+        var cells = StaffingCoverageService.BuildCells(D.AddDays(4), sunday,
+            [new StaffingRuleRow { DepartmentID = 7, Department = "Production", LocationID = 10, LocationName = "Frame Forming", ShiftID = 1, Shift = "Day", MinHeadcount = 2, HoursPerOperator = 8m }],
+            [new DemandRow { WorkDate = saturday, LocationID = 10, DemandHours = 40m }],
+            [new RosterCountRow { WorkDate = sunday, DepartmentID = 7, LocationID = 10, ShiftID = 1, Status = "Published", Count = 1 }],
+            [], [], [], []);
+
+        Assert.Equal(["2024-03-08", "2024-03-10"], cells.Select(c => c.WorkDate));
+        Assert.Equal(("gap", 2), (cells[0].Status, cells[0].Required));
+        Assert.Equal(("over", 0), (cells[1].Status, cells[1].Required));
+    }
 
     [Fact]
     public void Payroll_HourlyPostsIndirectRemainderPremiumAndLeave()

@@ -181,10 +181,19 @@ public class ManufacturingService
         sb.AppendLine("## Manufacturing Workforce Summary");
         sb.AppendLine();
 
-        if (root.TryGetProperty("totalWorkers", out var total))
-            sb.AppendLine($"Total Workers: {total.GetInt32()}");
-        if (root.TryGetProperty("activeWorkers", out var active))
-            sb.AppendLine($"Active (On Shift): {active.GetInt32()}");
+        var total = root.GetIntOrDefault("totalActiveWorkers");
+        sb.AppendLine($"Total Workers: {total}");
+        sb.AppendLine($"Working Now: {root.GetIntOrDefault("currentlyWorking")}");
+        sb.AppendLine($"Available Now: {root.GetIntOrDefault("availableNow")}");
+        sb.AppendLine($"Off Shift: {root.GetIntOrDefault("offShift")}");
+        sb.AppendLine($"Unavailable: {root.GetIntOrDefault("unavailable")}");
+
+        if (total == 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("The shop-floor workforce pool is empty because the manufacturing simulation has not been started. This is a valid result, not an error.");
+            return sb.ToString();
+        }
 
         if (root.TryGetProperty("byLocation", out var byLocation) && byLocation.ValueKind == JsonValueKind.Array)
         {
@@ -192,7 +201,7 @@ public class ManufacturingService
             sb.AppendLine("### By Location");
             foreach (var loc in byLocation.EnumerateArray())
             {
-                sb.AppendLine($"  - {loc.GetStringOrDefault("locationName")} (ID {loc.GetIntOrDefault("locationId")}): {loc.GetIntOrDefault("headcount")} workers");
+                sb.AppendLine($"  - {loc.GetStringOrDefault("locationName")} (ID {loc.GetIntOrDefault("locationId")}): {loc.GetIntOrDefault("headcount")} workers, {loc.GetIntOrDefault("working")} working, {loc.GetIntOrDefault("available")} available, {loc.GetIntOrDefault("offShift")} off shift");
             }
         }
 

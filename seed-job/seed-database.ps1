@@ -499,12 +499,32 @@ function Initialize-FinanceLedger {
     }
 }
 
+# DAB's Employee entity reads HumanResources.vEmployeeDirectory and DAB refuses to start when an entity
+# source is missing. azd deploys DAB while the seed is still loading data, so the directory view is
+# created as soon as the base schema exists rather than with the rest of the People extension.
+function Initialize-EmployeeDirectory {
+    param([Parameter(Mandatory)] $Connection)
+    $sql = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'sql/AdventureWorks-People-Directory.sql'))
+    $migration = $Connection.CreateCommand()
+    try {
+        $migration.CommandTimeout = 300
+        foreach ($batch in ($sql -split '(?mi)^\s*GO\s*$')) {
+            if ($batch.Trim().Length -eq 0) { continue }
+            $migration.CommandText = $batch
+            $null = $migration.ExecuteNonQuery()
+        }
+    } finally {
+        $migration.Dispose()
+    }
+}
+
 # Demo/HR extension: the People schema (timecards, time off, rostering, qualifications) lives in its
 # own script. It must run after the employee load (seed data derives from current assignments) and
 # before Change Event Streaming (People tables are streamed). Every batch is idempotent and the
 # deterministic seed procedure does nothing when timecards already exist.
 function Initialize-PeopleData {
     param([Parameter(Mandatory)] $Connection)
+    Initialize-EmployeeDirectory -Connection $Connection
     $sql = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'sql/AdventureWorks-People.sql'))
     $migration = $Connection.CreateCommand()
     try {
@@ -890,6 +910,8 @@ EXEC sp_executesql @sql;
     # Overall assessment
     if ($unexpectedErrorCount -eq 0) {
         Write-Log "  ✓ Schema is up to date and ready for use"
+        Initialize-EmployeeDirectory -Connection $conn
+        Write-Log "  ✓ Employee directory view created for DAB"
     } else {
         Write-Log "FATAL: SQL script execution failed with $unexpectedErrorCount unexpected errors. Cannot proceed with AI enhancements and data loading."
         $conn.Close()

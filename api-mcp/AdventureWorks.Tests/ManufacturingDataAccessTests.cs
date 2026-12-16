@@ -118,6 +118,28 @@ public class ManufacturingDataAccessTests
         Assert.Equal("/api/plan/feasibility/838", Assert.Single(handler.Requests).Path);
     }
 
+    [Theory]
+    [InlineData(0, "The shop-floor workforce pool is empty")]
+    [InlineData(12, "Frame Forming (ID 10): 12 workers, 5 working, 4 available, 3 off shift")]
+    public async Task Workforce_summary_reads_the_snapshot_contract(int total, string expected)
+    {
+        var body = JsonSerializer.Serialize(new
+        {
+            totalActiveWorkers = total, currentlyWorking = total == 0 ? 0 : 5,
+            availableNow = total == 0 ? 0 : 4, offShift = total == 0 ? 0 : 3, unavailable = 0,
+            byLocation = total == 0 ? Array.Empty<object>() : new object[]
+            {
+                new { locationId = 10, locationName = "Frame Forming", headcount = 12, available = 4, working = 5, offShift = 3 },
+            },
+        });
+        using var handler = new WorkflowHandler(body);
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("https://functions.invalid/") };
+        var result = await new ManufacturingService(http, Configuration()).GetWorkforceAsync();
+
+        Assert.Contains($"Total Workers: {total}", result);
+        Assert.Contains(expected, result);
+    }
+
     [Fact]
     public async Task Feasibility_does_not_fabricate_results_when_contract_or_request_fails()
     {

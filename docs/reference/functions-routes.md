@@ -421,7 +421,7 @@ Source files: `PeopleFunctions.cs`, `PeopleTimeFunctions.cs`, `PeopleStaffingFun
 | `PeopleApprovePayrollRun` | HTTP | POST `/api/people/payroll/runs/{id:int}/approve` | Internal | `people.pay.write` | people:people-changed; finance (ledger) | Posts each line to `Finance.usp_PostCashEntry` (Category `Payroll`, SourceType `PayrollRun`, idempotent ReferenceId `PAYRUN-{runId}-{beid}`), then marks the run Posted |
 | `PeopleRecruitingCandidates` | HTTP | GET `/api/people/recruiting/candidates` | Internal | `people.read` | — | `HumanResources.JobCandidate` résumé summaries; no address, phone or email |
 | `PeopleRecruitingCandidate` | HTTP | GET `/api/people/recruiting/candidates/{id:int}` | Internal | `people.read` | — | Parsed résumé (skills, employment, education); no contact data |
-| `PeopleTimekeeping_Timer` | Timer | `0 0 2 * * *` | — | — | people (timecard table) | Rolls pay periods (locks ended Open periods; keeps 28 days ahead), generates yesterday's Submitted timecards from the Published roster (hourly) and weekdays (salaried), and queues an AI HR Assistant `timecard-exceptions` review when open exceptions reach 10. No HTTP self-calls |
+| `PeopleTimekeeping_Timer` | Timer | `0 0 2 * * *` | — | — | people (timecard table) | Rolls pay periods (locks an ended Open period on the third day of the next; keeps 28 days ahead), generates yesterday's Submitted timecards from the Published roster (hourly) and weekdays (salaried), and queues an AI HR Assistant `timecard-exceptions` review when open exceptions reach 10. No HTTP self-calls |
 
 ### Manufacturing content
 

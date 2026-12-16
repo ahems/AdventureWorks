@@ -6,10 +6,13 @@ import { addDays, type OrgChartNode, type CoverageCellData, type PayPeriod, type
  */
 export function payPeriodOptions(overview: Pick<PeopleOverview, "currentPayPeriod" | "payPeriods"> | undefined, history = 5): PayPeriod[] {
   if (!overview) return [];
-  if (overview.payPeriods?.length) {
-    return [...overview.payPeriods].sort((a, b) => b.startDate.localeCompare(a.startDate));
-  }
   const current = overview.currentPayPeriod;
+  if (overview.payPeriods?.length) {
+    // Future periods have no timecards or payroll yet, so the current period is listed (and selected) first.
+    return overview.payPeriods
+      .filter((p) => !current || p.startDate <= current.startDate)
+      .sort((a, b) => b.startDate.localeCompare(a.startDate));
+  }
   if (!current) return [];
   const periods: PayPeriod[] = [current];
   for (let i = 1; i <= history && current.payPeriodId - i > 0; i++) {

@@ -196,6 +196,10 @@ public static class CoverageCalculator
 
     public static string Status(int required, int rostered) =>
         rostered < required ? "gap" : rostered > required ? "over" : "ok";
+
+    /// <summary>The plant works Monday to Friday, matching the seeded rosters and timecards.</summary>
+    public static bool IsWorkingDay(DateTime date) =>
+        date.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday);
 }
 
 public sealed record PayrollInput(

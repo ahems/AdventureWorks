@@ -106,9 +106,9 @@ public sealed class AzureTableMcpTaskStore : IMcpTaskStore
         {
             ["Status"] = McpTaskStatus.Completed.ToString(),
             ["UpdatedAt"] = DateTimeOffset.UtcNow,
-            ["Result"] = result.GetRawText(),
             ["ProgressPercentage"] = 100L,
         };
+        WriteJson(entity, "Result", result.GetRawText());
         await _table.UpdateEntityAsync(entity, Azure.ETag.All, TableUpdateMode.Merge, cancellationToken);
     }
 
@@ -119,8 +119,8 @@ public sealed class AzureTableMcpTaskStore : IMcpTaskStore
         {
             ["Status"] = McpTaskStatus.Failed.ToString(),
             ["UpdatedAt"] = DateTimeOffset.UtcNow,
-            ["Error"] = error.GetRawText(),
         };
+        WriteJson(entity, "Error", error.GetRawText());
         await _table.UpdateEntityAsync(entity, Azure.ETag.All, TableUpdateMode.Merge, cancellationToken);
     }
 
@@ -189,6 +189,39 @@ public sealed class AzureTableMcpTaskStore : IMcpTaskStore
         return tcs.Task;
     }
 
+    // Table string properties are limited to 64 KiB (32K UTF-16 chars) and entities to 1 MiB,
+    // so larger tool results are split across Name_0..Name_{n-1} with a NameParts count.
+    internal const int JsonPartLength = 30_000;
+    internal const int MaxJsonParts = 14;
+
+    internal static void WriteJson(TableEntity entity, string name, string json)
+    {
+        if (json.Length <= JsonPartLength)
+        {
+            entity[name] = json;
+            entity[name + "Parts"] = 0L;
+            return;
+        }
+        var parts = (json.Length + JsonPartLength - 1) / JsonPartLength;
+        if (parts > MaxJsonParts)
+            throw new InvalidOperationException(
+                $"MCP task {name.ToLowerInvariant()} is {json.Length} characters, above the {JsonPartLength * MaxJsonParts}-character task store limit.");
+        entity[name] = string.Empty;
+        entity[name + "Parts"] = (long)parts;
+        for (var i = 0; i < parts; i++)
+            entity[$"{name}_{i}"] = json.Substring(i * JsonPartLength, Math.Min(JsonPartLength, json.Length - i * JsonPartLength));
+    }
+
+    internal static string? ReadJson(TableEntity entity, string name)
+    {
+        var parts = entity.GetInt64(name + "Parts") ?? 0;
+        if (parts <= 0) return entity.GetString(name);
+        var builder = new System.Text.StringBuilder();
+        for (var i = 0; i < parts; i++)
+            builder.Append(entity.GetString($"{name}_{i}"));
+        return builder.ToString();
+    }
+
     private static McpTaskInfo MapToTaskInfo(TableEntity entity)
     {
         var status = Enum.Parse<McpTaskStatus>(entity.GetString("Status"));
@@ -197,8 +230,8 @@ public sealed class AzureTableMcpTaskStore : IMcpTaskStore
         var pollMs = entity.GetInt64("PollIntervalMs");
         var progressPct = entity.GetInt64("ProgressPercentage");
         var progressMsg = entity.GetString("ProgressMessage");
-        var resultJson = entity.GetString("Result");
-        var errorJson = entity.GetString("Error");
+        var resultJson = ReadJson(entity, "Result");
+        var errorJson = ReadJson(entity, "Error");
         var inputRequestsJson = entity.GetString("InputRequests");
 
         JsonElement? result = string.IsNullOrEmpty(resultJson) ? null : JsonDocument.Parse(resultJson).RootElement;

@@ -158,14 +158,18 @@ public class StaffingCoverageService : PeopleServiceBase
         var cells = new List<CoverageCell>();
         for (var date = from.Date; date <= to.Date; date = date.AddDays(1))
         {
+            var workingDay = CoverageCalculator.IsWorkingDay(date);
             foreach (var rule in rules.OrderBy(r => r.DepartmentID).ThenBy(r => r.LocationID).ThenBy(r => r.ShiftID))
             {
-                var required = rule.LocationID is { } loc
+                var published = countBy.GetValueOrDefault((date, rule.DepartmentID, rule.LocationID, rule.ShiftID, "Published"));
+                var draft = countBy.GetValueOrDefault((date, rule.DepartmentID, rule.LocationID, rule.ShiftID, "Draft"));
+                // The plant runs Mon–Fri: weekend cells appear only when someone is rostered, and need nobody.
+                if (!workingDay && published == 0 && draft == 0)
+                    continue;
+                var required = !workingDay ? 0 : rule.LocationID is { } loc
                     ? CoverageCalculator.Required(demandBy.GetValueOrDefault((date, loc)),
                         shiftsPerLocation.GetValueOrDefault((rule.DepartmentID, rule.LocationID), 1), rule.HoursPerOperator, rule.MinHeadcount)
                     : Math.Max(rule.MinHeadcount, 0);
-                var published = countBy.GetValueOrDefault((date, rule.DepartmentID, rule.LocationID, rule.ShiftID, "Published"));
-                var draft = countBy.GetValueOrDefault((date, rule.DepartmentID, rule.LocationID, rule.ShiftID, "Draft"));
 
                 var members = pool.Where(p => p.DepartmentID == rule.DepartmentID && p.ShiftID == rule.ShiftID
                     && (rule.LocationID is null || qualified.Contains((p.BusinessEntityID, rule.LocationID.Value)))).ToList();

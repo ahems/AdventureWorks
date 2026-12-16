@@ -80,6 +80,95 @@ public sealed class PeopleServiceTests
         Assert.Empty(handler.Paths);
     }
 
+    [Theory]
+    [InlineData(null, new[] { "gap" })]
+    [InlineData("over", new[] { "over" })]
+    [InlineData("all", new[] { "gap", "ok", "over" })]
+    public async Task Staffing_coverage_returns_gap_cells_unless_asked_for_more(string? status, string[] expected)
+    {
+        var (tools, _) = Create(HttpStatusCode.OK,
+            """{"from":"2026-12-21","to":"2026-12-25","gaps":1,"cells":[{"status":"gap"},{"status":"ok"},{"status":"over"}]}""");
+
+        using var doc = JsonDocument.Parse(await tools.get_staffing_coverage("2026-12-21", "2026-12-25", status));
+
+        Assert.Equal(expected, doc.RootElement.GetProperty("cells").EnumerateArray()
+            .Select(c => c.GetProperty("status").GetString()).ToArray());
+        Assert.Equal(1, doc.RootElement.GetProperty("gaps").GetInt32());
+    }
+
+    [Fact]
+    public void Staffing_coverage_puts_the_largest_shortfalls_first_and_caps_the_cells()
+    {
+        var cells = string.Join(",", Enumerable.Range(1, PeopleService.MaxCoverageCells + 5)
+            .Select(i => $$"""{"status":"gap","required":{{i}},"rostered":0,"draft":0}"""));
+
+        using var doc = JsonDocument.Parse(PeopleService.FilterCoverage($$"""{"gaps":45,"cells":[{{cells}}]}""", null));
+
+        var required = doc.RootElement.GetProperty("cells").EnumerateArray()
+            .Select(c => c.GetProperty("required").GetInt32()).ToArray();
+        Assert.Equal(PeopleService.MaxCoverageCells, required.Length);
+        Assert.Equal(PeopleService.MaxCoverageCells + 5, required[0]);
+        Assert.Equal(5, doc.RootElement.GetProperty("omittedCells").GetInt32());
+    }
+
+    [Fact]
+    public void Qualified_staff_keeps_the_best_eligible_candidates_and_counts_ineligible_reasons()
+    {
+        var eligible = Enumerable.Range(1, 12).Select(i =>
+            $$"""{"businessEntityId":{{i}},"fullName":"Name {{i}}","qualificationLevel":3,"eligible":true,"reasons":[]}""");
+        var ineligible = new[]
+        {
+            """{"businessEntityId":90,"eligible":false,"reasons":["on leave"]}""",
+            """{"businessEntityId":91,"eligible":false,"reasons":["on leave","rest rule"]}""",
+        };
+
+        using var doc = JsonDocument.Parse(PeopleService.CompactCandidates(
+            $$"""{"items":[{{string.Join(",", eligible.Concat(ineligible))}}]}"""));
+
+        var items = doc.RootElement.GetProperty("items").EnumerateArray().ToArray();
+        Assert.Equal(Enumerable.Range(1, PeopleService.MaxEligibleCandidates),
+            items.Select(i => i.GetProperty("businessEntityId").GetInt32()));
+        Assert.False(items[0].TryGetProperty("fullName", out _));
+        Assert.Equal(12, doc.RootElement.GetProperty("eligibleCount").GetInt32());
+        Assert.Equal(2, doc.RootElement.GetProperty("ineligibleReasons").GetProperty("on leave").GetInt32());
+        Assert.Equal(1, doc.RootElement.GetProperty("ineligibleReasons").GetProperty("rest rule").GetInt32());
+    }
+
+    [Fact]
+    public void Employee_profile_keeps_only_the_latest_compact_timecards()
+    {
+        var cards = string.Join(",", Enumerable.Range(1, 10)
+            .Select(i => $$"""{"timecardId":{{i}},"workDate":"2026-12-{{i:00}}","clockIn":"x","decidedBy":"y","status":"Approved"}"""));
+
+        using var doc = JsonDocument.Parse(PeopleService.CompactProfile($$"""{"businessEntityId":1,"recentTimecards":[{{cards}}]}"""));
+
+        var kept = doc.RootElement.GetProperty("recentTimecards").EnumerateArray().ToArray();
+        Assert.Equal(PeopleService.ProfileRecentTimecards, kept.Length);
+        Assert.Equal(1, kept[0].GetProperty("timecardId").GetInt32());
+        Assert.False(kept[0].TryGetProperty("decidedBy", out _));
+    }
+
+    [Fact]
+    public async Task Staffing_coverage_can_embed_candidates_for_the_largest_gaps_in_one_tool_call()
+    {
+        var candidates = string.Join(",", Enumerable.Range(1, 8)
+            .Select(i => $$"""{"businessEntityId":{{i}},"eligible":true,"reasons":[]}"""));
+        var (tools, handler) = Create(HttpStatusCode.OK, $$"""{"items":[{{candidates}}]}""");
+        var cells = string.Join(",", Enumerable.Range(1, PeopleService.CandidateGapCells + 2).Select(i =>
+            $$"""{"workDate":"2026-12-22","departmentId":7,"locationId":20,"shiftId":2,"required":{{i}},"rostered":0,"draft":0,"status":"gap"}"""));
+        handler.Responses.Enqueue((HttpStatusCode.OK, $$"""{"gaps":8,"cells":[{{cells}}]}"""));
+
+        using var doc = JsonDocument.Parse(await tools.get_staffing_coverage("2026-12-21", "2026-12-25", null, candidates: true));
+
+        var withCandidates = doc.RootElement.GetProperty("cells").EnumerateArray()
+            .Where(c => c.TryGetProperty("candidates", out _)).ToArray();
+        Assert.Equal(PeopleService.CandidateGapCells, withCandidates.Length);
+        Assert.Equal(PeopleService.EmbeddedCandidates,
+            withCandidates[0].GetProperty("candidates").GetProperty("items").GetArrayLength());
+        Assert.Equal(8, withCandidates[0].GetProperty("candidates").GetProperty("eligibleCount").GetInt32());
+        Assert.Equal(PeopleService.CandidateGapCells, handler.Paths.Count(p => p.EndsWith("/staffing/candidates")));
+    }
+
     private static (PeopleMcpTools Tools, Handler Handler) Create(HttpStatusCode status, string body)
     {
         var handler = new Handler(status, body);

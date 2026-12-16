@@ -34,7 +34,7 @@ public class PeopleMcpTools
         => _people.SearchEmployeesAsync(search, departmentId, shiftId, type, current, first, after);
 
     [McpServerTool]
-    [Description("Get one employee's work profile: job title, department, shift, manager and direct-report count, vacation and sick-leave balances (hours), department/shift history, work-centre qualifications (location and level), the last 10 timecards and roster assignments for the next 14 days. The current pay rate is included only when the caller holds people.pay.read. Protected attributes (national ID, birth date, marital status, gender) are always removed and must never be inferred. Use before rostering, transferring or proposing anything for a named person.")]
+    [Description("Get one employee's work profile: job title, department, shift, manager and direct-report count, vacation and sick-leave balances (hours), department/shift history, work-centre qualifications (location and level), the last 5 timecards (date, shift, hours, exceptions, status) and roster assignments for the next 14 days. The current pay rate is included only when the caller holds people.pay.read. Protected attributes (national ID, birth date, marital status, gender) are always removed and must never be inferred. Use before rostering, transferring or proposing anything for a named person.")]
     public Task<string> get_employee_profile(
         [Description("Employee BusinessEntityID (from search_employees).")] int businessEntityId)
         => _people.GetEmployeeProfileAsync(businessEntityId);
@@ -46,13 +46,13 @@ public class PeopleMcpTools
         => _people.GetOrgChartAsync(rootId);
 
     [McpServerTool]
-    [Description("List timecards that have exceptions (for example missed punch, overtime, short rest, late or unrostered) with employee, work date, shift, department, work centre, clock in/out, regular, overtime and operation hours, exception codes and decision status, plus a summary (total, clean, exceptions, counts by exception code, approved, pending). Use to explain attendance problems or overtime. Exception cards always need a person; only approve_clean_timecards may approve, and only exception-free cards.")]
+    [Description("List timecards that have exceptions (for example missed punch, overtime, short rest, late or unrostered) with timecardId, businessEntityId, work date, shift, department, work centre, regular, overtime and operation hours, exception codes and decision status, plus a summary (total, clean, exceptions, counts by exception code, approved, pending). Use to explain attendance problems or overtime. Exception cards always need a person; only approve_clean_timecards may approve, and only exception-free cards.")]
     public Task<string> get_timecard_exceptions(
         [Description("Optional pay period id. Defaults to the current pay period.")] int? payPeriodId = null,
         [Description("Optional exception code filter. Omit for any exception.")] string? exceptionCode = null,
         [Description("Optional status filter, e.g. 'Open', 'Submitted', 'Approved' or 'Rejected'.")] string? status = null,
         [Description("Optional DepartmentID filter.")] int? departmentId = null,
-        [Description("Page size (1-200). Default 100.")] int first = 100,
+        [Description("Page size (1-200). Default 25.")] int first = 25,
         [Description("Optional nextCursor value from a previous page.")] string? after = null)
         => _people.GetTimecardExceptionsAsync(payPeriodId, exceptionCode, status, departmentId, first, after);
 
@@ -65,14 +65,16 @@ public class PeopleMcpTools
         => _people.GetTimeOffCalendarAsync(status, from, to);
 
     [McpServerTool]
-    [Description("Compare staffing demand with the roster for every work date × department × work centre × shift cell: required heads, published rostered heads, draft heads, available qualified staff, staff on leave and status 'gap', 'ok' or 'over', plus the total gap count. Defaults to today through today+13. Use to find where cover is short; then call get_qualified_available_staff for each gap cell.")]
+    [Description("Compare staffing demand with the roster for work date × department × work centre × shift cells: required heads, published rostered heads, draft heads, available qualified staff, staff on leave and status 'gap', 'ok' or 'over', plus the total gap count. Returns only gap cells unless status says otherwise, largest shortfall first and at most 15 cells (matchingCells and omittedCells give the full count). Weekends appear only when someone is rostered. Defaults to today through today+13. Use to find where cover is short; pass candidates=true to get who can fill the largest gaps in the same call.")]
     public Task<string> get_staffing_coverage(
         [Description("Optional start date (yyyy-MM-dd). Defaults to today.")] string? from = null,
-        [Description("Optional end date (yyyy-MM-dd). Defaults to today + 13 days.")] string? to = null)
-        => _people.GetStaffingCoverageAsync(from, to);
+        [Description("Optional end date (yyyy-MM-dd). Defaults to today + 13 days.")] string? to = null,
+        [Description("Cells to return: 'gap' (default), 'ok', 'over' or 'all'.")] string? status = null,
+        [Description("True to embed, in each of the 4 largest gap cells, the best 4 eligible candidates with eligibleCount and ineligibleReasons (saves calling get_qualified_available_staff per gap). Default false.")] bool candidates = false)
+        => _people.GetStaffingCoverageAsync(from, to, status, candidates);
 
     [McpServerTool]
-    [Description("List candidate employees for one roster cell with eligibility: qualification level, current shift, hours already worked this week, consecutive days worked, whether the 10-hour rest rule is met, whether they are on leave or already rostered, an overall eligible flag and the reasons when not eligible. Only eligible candidates may be drafted. Prefer same-shift staff, then cross-shift moves, then overtime.")]
+    [Description("List candidate employees for one roster cell with eligibility: qualification level, current shift, hours already worked this week, consecutive days worked, whether the 10-hour rest rule is met, whether they are on leave or already rostered, for the best 10 eligible candidates (already ranked), plus eligibleCount, candidatesChecked and ineligibleReasons (count per reason). Only eligible candidates may be drafted. Prefer same-shift staff, then cross-shift moves, then overtime.")]
     public Task<string> get_qualified_available_staff(
         [Description("Work date (yyyy-MM-dd).")] string workDate,
         [Description("ShiftID: 1 Day, 2 Evening, 3 Night.")] int shiftId,

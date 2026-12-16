@@ -23,6 +23,9 @@ status of `gap`, `ok` or `over`. Two things set the required headcount:
 - `People.vStaffingDemand`, the planned hours of open `Production.WorkOrderRouting` rows,
   divided by the hours per operator.
 
+The plant works Monday to Friday, like the seeded rosters and timecards. Saturday and Sunday need
+nobody: they appear only for teams with someone rostered that day, with a required headcount of 0.
+
 Coverage is recalculated in-process when routings change (through the `DatabaseChanges` Change
 Event Streaming trigger), after a roster is published and after leave is approved. A new gap
 starts a `coverage-gap` [AI HR Assistant](ai-hr-assistant.md) run, with a cool-down per
@@ -31,9 +34,10 @@ location per day.
 ## Rosters
 
 `People.RosterAssignment` rows are `Draft`, `Published` or `Cancelled`, created either by a
-human or by the AI (`Source`, `AgentRunID`, `ProposalID`). The seed publishes **this week**
-for hourly production, production control and shipping staff and leaves **next week empty**,
-so planning it is an obvious demo step.
+human or by the AI (`Source`, `AgentRunID`, `ProposalID`). The seed publishes **this week and
+next week** for hourly production, production control and shipping staff. Next week leaves three
+Evening operators off at Frame Welding and Specialized Paint on Tuesday and Thursday, so the plan
+shows four small gaps for the AI HR Assistant to close.
 
 Every create or move is checked against these rules, and a rejection explains which one failed:
 

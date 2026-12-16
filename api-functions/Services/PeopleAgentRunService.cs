@@ -281,10 +281,18 @@ public class PeopleAgentRunService
         return new ManufacturingAgentQueueStatus(pending, poisonDepth, isProcessing, lastCompletedAt, estimatedDrainMinutes);
     }
 
-    public async Task ClearQueueAsync()
+    /// <summary>Clears the queue and cancels the queued or deferred runs it held, so they stop blocking new runs.</summary>
+    public async Task<int> ClearQueueAsync()
     {
         await GetQueueService().GetQueueClient(QueueName).ClearMessagesAsync();
-        _logger.LogInformation("[PeopleAgentRun] Agent queue cleared.");
+        var waiting = new List<string>();
+        await foreach (var e in GetTableClient().QueryAsync<PeopleAgentRunEntity>(TableClient.CreateQueryFilter(
+            $"PartitionKey eq {PartitionKey} and (Status eq {"queued"} or Status eq {"deferred"})"), select: ["RunId"]))
+            waiting.Add(e.RunId);
+        foreach (var runId in waiting)
+            await FailRunAsync(runId, "Cancelled: the queue was cleared.");
+        _logger.LogInformation("[PeopleAgentRun] Agent queue cleared; {Count} waiting run(s) cancelled.", waiting.Count);
+        return waiting.Count;
     }
 
     public async Task ClearPoisonQueueAsync()

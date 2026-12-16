@@ -1,5 +1,6 @@
 """Static checks for the People (HR) schema seed script and its seed-job wiring."""
 
+import json
 import pathlib
 import re
 import unittest
@@ -7,6 +8,8 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PEOPLE_SQL = ROOT / "seed-job/sql/AdventureWorks-People.sql"
+DIRECTORY_SQL = ROOT / "seed-job/sql/AdventureWorks-People-Directory.sql"
+DAB_CONFIG = ROOT / "api/dab-config.json"
 SEED_SCRIPT = ROOT / "seed-job/seed-database.ps1"
 CES_SQL = ROOT / "seed-job/sql/change-event-streaming.sql"
 
@@ -26,7 +29,7 @@ def batch(sql, header):
 
 class PeopleSchemaTests(unittest.TestCase):
     def setUp(self):
-        self.sql = PEOPLE_SQL.read_text(encoding="utf-8")
+        self.sql = PEOPLE_SQL.read_text(encoding="utf-8") + DIRECTORY_SQL.read_text(encoding="utf-8")
 
     def test_tables_are_created_idempotently(self):
         for table in TABLES:
@@ -83,6 +86,22 @@ class PeopleSeedWiringTests(unittest.TestCase):
         for ledger, call in zip(ledgers, calls):
             self.assertLess(ledger, call)
             self.assertLess(call, min(s for s in streams if s > ledger))
+
+    def test_employee_directory_exists_before_dab_is_deployed(self):
+        # azd deploys DAB while the seed is still loading data; DAB will not start if the
+        # Employee entity's view is missing, so the full seed creates it with the base schema.
+        seed = SEED_SCRIPT.read_text(encoding="utf-8")
+        self.assertIn(
+            "HumanResources.vEmployeeDirectory",
+            json.loads(DAB_CONFIG.read_text(encoding="utf-8"))["entities"]["Employee"]["source"]["object"],
+        )
+        self.assertIn("CREATE OR ALTER VIEW HumanResources.vEmployeeDirectory", DIRECTORY_SQL.read_text(encoding="utf-8"))
+        self.assertNotIn("VIEW HumanResources.vEmployeeDirectory", PEOPLE_SQL.read_text(encoding="utf-8"))
+        schema_ready = seed.index('Write-Log "  ✓ Schema is up to date and ready for use"')
+        early = seed.index("Initialize-EmployeeDirectory -Connection $conn", schema_ready)
+        self.assertLess(early, seed.index("Applying AI schema enhancements", schema_ready))
+        people = seed.index("function Initialize-PeopleData")
+        self.assertIn("Initialize-EmployeeDirectory -Connection $Connection", seed[people:seed.index("$sql =", people)])
 
     def test_people_tables_are_streamed(self):
         ces = CES_SQL.read_text(encoding="utf-8")

@@ -2,7 +2,7 @@
 -- AdventureWorks-People.sql
 --
 -- Demo/AI extension (NOT part of the out-of-the-box AdventureWorks schema).
--- Creates the People schema that backs the admin People (HR) pages and the
+-- Creates the People tables that back the admin People (HR) pages and the
 -- AI HR Assistant:
 --   * People.PayPeriod              biweekly, Monday-aligned pay periods
 --   * People.Timecard               one card per employee per work day
@@ -11,8 +11,6 @@
 --   * People.EmployeeQualification  station (Production.Location) skill levels
 --   * People.StaffingRule           minimum headcount per department/location/shift
 --   * People.PayrollRun/PayrollLine payroll runs reconciled to the cash ledger
---   * HumanResources.vEmployeeDirectory  employee directory without personal data
---   * People.vCurrentAssignment     current department/shift per employee
 --   * People.vStaffingDemand        open work-order routing hours for the next 14 days
 --   * People.usp_DecideTimeOff      approve/reject leave, deducting balances atomically
 --   * People.usp_TransferEmployee   move an employee to a new department/shift
@@ -22,14 +20,12 @@
 -- date shift and AFTER Initialize-FinanceLedger, and BEFORE Change Event
 -- Streaming is enabled (People tables are streamed). Every batch is idempotent
 -- so the SEED_SKIP_EXISTING path can re-run it safely.
+-- The People schema, People.vCurrentAssignment and HumanResources.vEmployeeDirectory
+-- are created earlier by AdventureWorks-People-Directory.sql.
 -- Batches are separated by GO lines.
 -- =============================================================================
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
-GO
-
-IF SCHEMA_ID(N'People') IS NULL
-    EXEC (N'CREATE SCHEMA People AUTHORIZATION dbo;');
 GO
 
 IF OBJECT_ID(N'People.PayPeriod', N'U') IS NULL
@@ -218,68 +214,6 @@ CREATE TABLE People.PayrollLine (
     CONSTRAINT FK_PeoplePayrollLine_Run FOREIGN KEY (PayrollRunID) REFERENCES People.PayrollRun (PayrollRunID),
     CONSTRAINT FK_PeoplePayrollLine_Employee FOREIGN KEY (BusinessEntityID) REFERENCES HumanResources.Employee (BusinessEntityID)
 );
-GO
-
--- Current department/shift per employee: the open EmployeeDepartmentHistory row (latest if several).
-CREATE OR ALTER VIEW People.vCurrentAssignment
-AS
-SELECT BusinessEntityID, DepartmentID, ShiftID, StartDate
-FROM (
-    SELECT edh.BusinessEntityID, edh.DepartmentID, edh.ShiftID, edh.StartDate,
-           ROW_NUMBER() OVER (PARTITION BY edh.BusinessEntityID ORDER BY edh.StartDate DESC, edh.DepartmentID, edh.ShiftID) AS rn
-    FROM HumanResources.EmployeeDepartmentHistory edh
-    WHERE edh.EndDate IS NULL
-) current_rows
-WHERE rn = 1;
-GO
-
--- Directory view with NO personal data: never add NationalIDNumber, BirthDate, MaritalStatus,
--- Gender, LoginID, pay or leave balances here (HumanResources.vEmployee is the hr-admin-only view).
-CREATE OR ALTER VIEW HumanResources.vEmployeeDirectory
-AS
-SELECT e.BusinessEntityID,
-       p.FirstName,
-       p.LastName,
-       LTRIM(CONCAT(p.FirstName, N' ', p.LastName)) AS FullName,
-       e.JobTitle,
-       ca.DepartmentID,
-       d.Name AS Department,
-       d.GroupName,
-       ca.ShiftID,
-       s.Name AS Shift,
-       e.HireDate,
-       e.SalariedFlag,
-       e.CurrentFlag,
-       CONVERT(smallint, COALESCE(e.OrganizationLevel, CASE WHEN e.OrganizationNode IS NULL AND e.JobTitle = N'Chief Executive Officer' THEN 0 END)) AS OrganizationLevel,
-       COALESCE(mgr.BusinessEntityID, ceo.BusinessEntityID) AS ManagerID,
-       em.EmailAddress
-FROM HumanResources.Employee e
-JOIN Person.Person p ON p.BusinessEntityID = e.BusinessEntityID
-LEFT JOIN People.vCurrentAssignment ca ON ca.BusinessEntityID = e.BusinessEntityID
-LEFT JOIN HumanResources.Department d ON d.DepartmentID = ca.DepartmentID
-LEFT JOIN HumanResources.Shift s ON s.ShiftID = ca.ShiftID
-OUTER APPLY (
-    SELECT TOP (1) m.BusinessEntityID
-    FROM HumanResources.Employee m
-    WHERE e.OrganizationNode IS NOT NULL AND e.OrganizationNode.GetLevel() > 0
-      AND m.OrganizationNode = e.OrganizationNode.GetAncestor(1)
-    ORDER BY m.BusinessEntityID
-) mgr
--- The seed loads the CEO's root node (0x) as NULL, so first-level employees fall back to the CEO.
-OUTER APPLY (
-    SELECT TOP (1) c.BusinessEntityID
-    FROM HumanResources.Employee c
-    WHERE e.OrganizationNode IS NOT NULL AND e.OrganizationNode.GetLevel() = 1 AND mgr.BusinessEntityID IS NULL
-      AND (c.OrganizationNode = hierarchyid::GetRoot()
-           OR (c.OrganizationNode IS NULL AND c.JobTitle = N'Chief Executive Officer'))
-    ORDER BY c.BusinessEntityID
-) ceo
-OUTER APPLY (
-    SELECT TOP (1) ea.EmailAddress
-    FROM Person.EmailAddress ea
-    WHERE ea.BusinessEntityID = e.BusinessEntityID
-    ORDER BY CASE WHEN ea.EmailAddress LIKE N'%@adventure-works.com' THEN 0 ELSE 1 END, ea.EmailAddressID
-) em;
 GO
 
 -- Labour demand per production location and day for the next 14 days (today = UTC date of the
@@ -695,9 +629,23 @@ BEGIN
            x.PayPeriodID
     FROM hours x;
 
-    -- Roster: this week (Mon-Sun containing @SeedTime) published Monday-Friday for hourly
-    -- production, production control, warehouse and shipping staff on their current shift.
-    -- Next week is deliberately left empty so the staffing plan shows gaps.
+    -- Roster: this week and next week (Mon-Sun from @weekStart) published Monday-Friday for hourly
+    -- production, production control, warehouse and shipping staff on their current shift. Next
+    -- week deliberately leaves three Evening operators off at Frame Welding (20) and Specialized Paint (45) on
+    -- Tuesday and Thursday, so the staffing plan shows a few small gaps for the AI HR Assistant.
+    CREATE TABLE #gapOmit (BusinessEntityID int NOT NULL, WorkDate date NOT NULL,
+                           PRIMARY KEY (BusinessEntityID, WorkDate));
+    INSERT INTO #gapOmit (BusinessEntityID, WorkDate)
+    SELECT r.BusinessEntityID, DATEADD(day, g.n, @weekStart)
+    FROM (
+        SELECT st.BusinessEntityID,
+               ROW_NUMBER() OVER (PARTITION BY st.HomeLocationID ORDER BY st.BusinessEntityID) AS rn
+        FROM #staff st
+        WHERE st.DepartmentID = 7 AND st.SalariedFlag = 0 AND st.ShiftID = 2 AND st.HomeLocationID IN (20, 45)
+    ) r
+    CROSS JOIN (VALUES (8), (10)) g(n)
+    WHERE r.rn <= 3;
+
     INSERT INTO People.RosterAssignment (WorkDate, ShiftID, DepartmentID, LocationID, BusinessEntityID, Status, Source,
                                          CreatedBy, CreatedAt, PublishedBy, PublishedAt)
     SELECT d.WorkDate, st.ShiftID, st.DepartmentID,
@@ -706,12 +654,13 @@ BEGIN
            @hrBy, DATEADD(hour, -60, CONVERT(datetime2(0), @weekStart)),
            @hrBy, DATEADD(hour, -60, CONVERT(datetime2(0), @weekStart))
     FROM #staff st
-    CROSS JOIN (VALUES (0), (1), (2), (3), (4)) n(n)
+    CROSS JOIN (VALUES (0), (1), (2), (3), (4), (7), (8), (9), (10), (11)) n(n)
     CROSS APPLY (SELECT DATEADD(day, n.n, @weekStart) AS WorkDate) d
     WHERE st.SalariedFlag = 0
       AND st.DepartmentID IN (5, 7, 8, 15)
       AND (st.DepartmentID <> 7 OR st.HomeLocationID IS NOT NULL)
       AND d.WorkDate >= st.HireDate
+      AND NOT EXISTS (SELECT 1 FROM #gapOmit g WHERE g.BusinessEntityID = st.BusinessEntityID AND g.WorkDate = d.WorkDate)
       AND NOT EXISTS (SELECT 1 FROM People.TimeOffRequest t
                       WHERE t.BusinessEntityID = st.BusinessEntityID AND t.Status = 'Approved'
                         AND d.WorkDate BETWEEN t.StartDate AND t.EndDate);

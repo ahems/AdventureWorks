@@ -69,17 +69,21 @@ public class TimeOffService : PeopleServiceBase
         LEFT JOIN HumanResources.vEmployeeDirectory d ON d.BusinessEntityID = t.BusinessEntityID
         """;
 
+    // Raw string literals drop their final newline, so the filter starts on its own line.
+    internal static readonly string ListSql = "SELECT TOP (500) * FROM (" + Select + "\n" + """
+        WHERE (@status IS NULL OR t.Status = @status)
+          AND (@from IS NULL OR t.EndDate >= @from)
+          AND (@to IS NULL OR t.StartDate <= @to)
+        ) q ORDER BY CASE WHEN q.Status = 'Pending' THEN 0 ELSE 1 END, q.StartDate, q.RequestID
+        """;
+
     public async Task<IReadOnlyList<TimeOffDto>> ListAsync(string? status, DateTime? from, DateTime? to, CancellationToken ct = default)
     {
         if (status != null && !Statuses.Contains(status, StringComparer.OrdinalIgnoreCase))
             throw new PeopleValidationException($"status must be one of: {string.Join(", ", Statuses)}.");
         await using var conn = await OpenAsync(ct);
-        var rows = await conn.QueryAsync<TimeOffRow>(new CommandDefinition("SELECT TOP (500) * FROM (" + Select + """
-            WHERE (@status IS NULL OR t.Status = @status)
-              AND (@from IS NULL OR t.EndDate >= @from)
-              AND (@to IS NULL OR t.StartDate <= @to)
-            ) q ORDER BY CASE WHEN q.Status = 'Pending' THEN 0 ELSE 1 END, q.StartDate, q.RequestID
-            """, new { status, from = from?.Date, to = to?.Date }, cancellationToken: ct));
+        var rows = await conn.QueryAsync<TimeOffRow>(new CommandDefinition(ListSql,
+            new { status, from = from?.Date, to = to?.Date }, cancellationToken: ct));
         return rows.Select(r => r.ToDto()).ToList();
     }
 

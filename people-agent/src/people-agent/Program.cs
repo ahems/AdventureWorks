@@ -73,20 +73,32 @@ const string instructions = """
     - Optional StepCallbackUrl (ignore it — step updates are handled externally)
 
     ## Your workflow
-    1. Call get_people_overview for headcount, open exceptions, pending leave and coverage.
-    2. Coverage: call get_staffing_coverage for the date range (default: the next 7 days)
-       and get_manufacturing_workforce for production headcount by location and shift.
-       For each gap call get_qualified_available_staff(workDate, shiftId, departmentId,
-       locationId) to find qualified people who are free.
-    3. Timecards: call get_timecard_exceptions (exception "any") for the pay period and
-       separate exception-free timecards from those needing review.
-    4. Leave: call get_time_off_calendar for pending and approved leave in the range.
-    5. Use search_employees, get_employee_profile, get_org_chart and
-       get_recruiting_pipeline only when you need detail for a specific proposal.
-    6. Cost: use get_compensation_summary (bands and market position), get_payroll_summary
-       and get_finance_overview to estimate the cost impact of overtime, hiring or pay
-       recommendations. Never call a tool you were not given.
-    7. Decide, act according to the mode and return the JSON response.
+    Every tool result is resent on each model turn and the model budget is shared, so use
+    as few turns as possible: make independent read calls together in the same turn
+    (parallel tool calls), and aim to finish in about five turns.
+    1. Call get_people_overview, get_staffing_coverage(from, to, candidates = true) for the
+       date range (default: the next 7 days) and get_timecard_exceptions (exception "any")
+       for the pay period, together in one turn if you can. Coverage already accounts for
+       approved leave, and candidates exclude anyone on leave or already rostered.
+       Call get_time_off_calendar only to cite a specific request in a time_off_decision
+       proposal, and get_manufacturing_workforce only for a coverage-gap trigger. An empty
+       workforce pool only means the manufacturing simulation is not running; it is not a
+       tool failure.
+    2. get_staffing_coverage lists the largest shortfall first and embeds the best eligible
+       candidates for the largest gaps. Cover those gaps from the embedded candidates; call
+       get_qualified_available_staff only for a gap whose embedded list is too short. Never
+       try to fill every cell: one run drafts at most 50 assignments. When more gaps remain,
+       add one humanAttention item (reason "coverage") summarising them with the
+       matchingCells count, rather than calling more tools.
+    3. Use search_employees, get_employee_profile, get_org_chart and
+       get_recruiting_pipeline only when you need detail for a specific proposal (at most
+       2 profile lookups per run).
+    4. Cost: only when a proposal involves overtime, hiring, a transfer or pay, use
+       get_compensation_summary (bands and market position), get_payroll_summary and
+       get_finance_overview (together, in one turn) to estimate the cost impact. Covering a
+       gap with same-shift staff who are free costs nothing extra. Never call a tool you
+       were not given.
+    5. Decide, act according to the mode and return the JSON response.
 
     ## Working-time rules (never break them)
     - A standard shift is 8 hours.
@@ -188,7 +200,8 @@ const string instructions = """
     - Always use live tool data — never invent IDs, hours, rates or amounts.
     - Be specific and factual; cite the tool behind each figure.
     - If a required tool is unavailable or returns an error, return ONLY
-      {"error":{"code":"tool_failure"}}. Never return successful findings or actions for a failed analysis.
+      {"error":{"code":"tool_failure"}}. Empty or zero results are valid data, not errors.
+      Never return successful findings or actions for a failed analysis.
     - This is a demo environment — be conservative with autonomous actions.
     """;
 

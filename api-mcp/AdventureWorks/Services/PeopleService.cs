@@ -36,31 +36,156 @@ public class PeopleService
             ("type", type), ("current", current ? "true" : "false"),
             ("first", Math.Clamp(first, 1, 100).ToString()), ("after", after)));
 
-    public Task<string> GetEmployeeProfileAsync(int businessEntityId) =>
-        GetAsync($"api/people/employees/{businessEntityId}");
+    public async Task<string> GetEmployeeProfileAsync(int businessEntityId) =>
+        CompactProfile(await GetAsync($"api/people/employees/{businessEntityId}"));
+
+    /// <summary>Recent timecards kept in an agent-facing employee profile.</summary>
+    internal const int ProfileRecentTimecards = 5;
+
+    /// <summary>Coverage cells returned to an agent; the largest shortfalls come first.</summary>
+    internal const int MaxCoverageCells = 15;
+
+    /// <summary>Eligible candidates returned to an agent for one roster cell.</summary>
+    internal const int MaxEligibleCandidates = 10;
+
+    private static readonly string[] ProfileTimecardFields =
+        ["timecardId", "workDate", "shift", "regularHours", "overtimeHours", "exceptions", "status"];
+
+    private static readonly string[] CandidateFields =
+        ["businessEntityId", "qualificationLevel", "currentShiftId", "weekHours", "consecutiveDays"];
+
+    /// <summary>
+    /// Trims a profile's recent timecards to the latest few with only the attendance fields. The
+    /// tool output is resent on every model turn, so full timecards exhaust the agents' token budget.
+    /// </summary>
+    internal static string CompactProfile(string body)
+    {
+        if (TryParse(body) is not JsonObject obj || obj["recentTimecards"] is not JsonArray cards) return body;
+        obj["recentTimecards"] = new JsonArray(cards.Take(ProfileRecentTimecards)
+            .Select(card => (JsonNode)Pick(card, ProfileTimecardFields)).ToArray());
+        return obj.ToJsonString();
+    }
+
+    private static JsonObject Pick(JsonNode? source, IEnumerable<string> fields)
+    {
+        var result = new JsonObject();
+        if (source is JsonObject obj)
+            foreach (var field in fields)
+                if (obj[field] is { } value)
+                    result[field] = value.DeepClone();
+        return result;
+    }
 
     public Task<string> GetOrgChartAsync(int? rootId) =>
         GetAsync("api/people/org-chart" + FinanceService.Query(("rootId", rootId?.ToString())));
 
-    public Task<string> GetTimecardExceptionsAsync(
+    private static readonly string[] TimecardExceptionFields =
+        ["timecardId", "businessEntityId", "workDate", "shift", "department", "locationName", "regularHours",
+         "overtimeHours", "operationHours", "exceptions", "status"];
+
+    public async Task<string> GetTimecardExceptionsAsync(
         int? payPeriodId, string? exceptionCode, string? status, int? departmentId, int first, string? after) =>
-        GetAsync("api/people/timecards" + FinanceService.Query(
+        CompactTimecards(await GetAsync("api/people/timecards" + FinanceService.Query(
             ("payPeriodId", payPeriodId?.ToString()),
             ("status", status),
             ("exception", string.IsNullOrWhiteSpace(exceptionCode) ? "any" : exceptionCode),
             ("departmentId", departmentId?.ToString()),
-            ("first", Math.Clamp(first, 1, 200).ToString()), ("after", after)));
+            ("first", Math.Clamp(first, 1, 200).ToString()), ("after", after))));
+
+    /// <summary>Keeps only the attendance fields of each timecard row (no names, clock times or decision audit).</summary>
+    internal static string CompactTimecards(string body)
+    {
+        if (TryParse(body) is not JsonObject obj || obj["items"] is not JsonArray items) return body;
+        obj["items"] = new JsonArray(items.Select(item => (JsonNode)Pick(item, TimecardExceptionFields)).ToArray());
+        return obj.ToJsonString();
+    }
 
     public Task<string> GetTimeOffCalendarAsync(string? status, string? from, string? to) =>
         GetAsync("api/people/time-off" + FinanceService.Query(("status", status), ("from", from), ("to", to)));
 
-    public Task<string> GetStaffingCoverageAsync(string? from, string? to) =>
-        GetAsync("api/people/staffing/coverage" + FinanceService.Query(("from", from), ("to", to)));
+    /// <summary>Largest gap cells that get embedded candidates when coverage is asked for them.</summary>
+    internal const int CandidateGapCells = 4;
 
-    public Task<string> GetQualifiedAvailableStaffAsync(string workDate, int shiftId, int departmentId, int? locationId) =>
-        GetAsync("api/people/staffing/candidates" + FinanceService.Query(
+    /// <summary>Eligible candidates embedded per gap cell.</summary>
+    internal const int EmbeddedCandidates = 4;
+
+    public async Task<string> GetStaffingCoverageAsync(string? from, string? to, string? status = null,
+        bool includeCandidates = false)
+    {
+        var body = FilterCoverage(
+            await GetAsync("api/people/staffing/coverage" + FinanceService.Query(("from", from), ("to", to))), status);
+        if (!includeCandidates || TryParse(body) is not JsonObject obj || obj["cells"] is not JsonArray cells)
+            return body;
+
+        // One tool call instead of one per gap: every extra model turn resends the whole context.
+        var gaps = cells.OfType<JsonObject>()
+            .Where(c => string.Equals(c["status"]?.GetValue<string>(), "gap", StringComparison.OrdinalIgnoreCase))
+            .Take(CandidateGapCells).ToList();
+        var lists = await Task.WhenAll(gaps.Select(cell => GetQualifiedAvailableStaffAsync(
+            cell["workDate"]?.GetValue<string>() ?? "", Number(cell, "shiftId"), Number(cell, "departmentId"),
+            cell["locationId"] is JsonValue loc && loc.TryGetValue<int>(out var id) ? id : null)));
+        for (var i = 0; i < gaps.Count; i++)
+        {
+            if (TryParse(lists[i]) is not JsonObject list) continue;
+            if (list["items"] is JsonArray items)
+                list["items"] = new JsonArray(items.Take(EmbeddedCandidates).Select(item => item!.DeepClone()).ToArray());
+            gaps[i]["candidates"] = list;
+        }
+        return obj.ToJsonString();
+    }
+
+    /// <summary>
+    /// Keeps only the coverage cells with the requested status ('gap' by default, or 'ok', 'over',
+    /// 'all'), largest shortfall or surplus first and capped at <see cref="MaxCoverageCells"/>. A full
+    /// grid is large enough to exhaust the hosted agents' model budget.
+    /// </summary>
+    internal static string FilterCoverage(string body, string? status)
+    {
+        var wanted = string.IsNullOrWhiteSpace(status) ? "gap" : status.Trim().ToLowerInvariant();
+        if (TryParse(body) is not JsonObject obj || obj["cells"] is not JsonArray cells) return body;
+
+        var matching = cells.Where(cell => wanted == "all" ||
+                string.Equals(cell?["status"]?.GetValue<string>(), wanted, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(cell => Math.Abs(Number(cell, "required") - Number(cell, "rostered") - Number(cell, "draft")))
+            .ToList();
+        obj["totalCells"] = cells.Count;
+        obj["statusFilter"] = wanted;
+        obj["matchingCells"] = matching.Count;
+        obj["omittedCells"] = Math.Max(0, matching.Count - MaxCoverageCells);
+        obj["cells"] = new JsonArray(matching.Take(MaxCoverageCells).Select(cell => cell!.DeepClone()).ToArray());
+        return obj.ToJsonString();
+    }
+
+    private static int Number(JsonNode? node, string field) =>
+        node?[field] is JsonValue value && value.TryGetValue<int>(out var number) ? number : 0;
+
+    public async Task<string> GetQualifiedAvailableStaffAsync(string workDate, int shiftId, int departmentId, int? locationId) =>
+        CompactCandidates(await GetAsync("api/people/staffing/candidates" + FinanceService.Query(
             ("workDate", workDate), ("shiftId", shiftId.ToString()), ("departmentId", departmentId.ToString()),
-            ("locationId", locationId?.ToString())));
+            ("locationId", locationId?.ToString()))));
+
+    /// <summary>
+    /// Keeps the best eligible candidates (Functions already ranks them) with only the fields needed to
+    /// draft them, and replaces ineligible people with counts per reason.
+    /// </summary>
+    internal static string CompactCandidates(string body)
+    {
+        if (TryParse(body) is not JsonObject obj || obj["items"] is not JsonArray items) return body;
+        var eligible = items.Where(i => i?["eligible"] is JsonValue v && v.TryGetValue<bool>(out var e) && e).ToList();
+        var reasons = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        foreach (var item in items.Except(eligible))
+            if (item?["reasons"] is JsonArray list)
+                foreach (var reason in list.OfType<JsonValue>())
+                    if (reason.TryGetValue<string>(out var text))
+                        reasons[text] = reasons.GetValueOrDefault(text) + 1;
+
+        obj["items"] = new JsonArray(eligible.Take(MaxEligibleCandidates)
+            .Select(item => (JsonNode)Pick(item, CandidateFields)).ToArray());
+        obj["candidatesChecked"] = items.Count;
+        obj["eligibleCount"] = eligible.Count;
+        obj["ineligibleReasons"] = new JsonObject(reasons.Select(r => KeyValuePair.Create(r.Key, (JsonNode?)r.Value)));
+        return obj.ToJsonString();
+    }
 
     public Task<string> GetRecruitingPipelineAsync(int? jobCandidateId) =>
         GetAsync(jobCandidateId is { } id ? $"api/people/recruiting/candidates/{id}" : "api/people/recruiting/candidates");

@@ -15,7 +15,7 @@ namespace AdventureWorks.Tests;
 
 public sealed class McpTaskOwnershipTests
 {
-    private static ClaimsPrincipal Caller(int owner, string application = "eshop",
+    internal static ClaimsPrincipal Caller(int owner, string application = "eshop",
         string scope = OAuthScopes.ProductsRead, string category = UserCategories.Consumer) => new(new ClaimsIdentity([
             new Claim("sub", $"owner-{owner}"),
             new Claim("app", application),
@@ -176,10 +176,13 @@ public sealed class McpTaskOwnershipTests
         }
     }
 
-    private sealed class MemoryTable : TableClient
+    internal sealed class MemoryTable : TableClient
     {
         private readonly Dictionary<string, TableEntity> _rows = [];
         public int Mutations { get; private set; }
+
+        public IEnumerable<int> StringLengths(string taskId) =>
+            _rows[taskId].Select(pair => pair.Value).OfType<string>().Select(value => value.Length);
 
         public void RemoveOwner(string taskId)
         {

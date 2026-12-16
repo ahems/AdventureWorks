@@ -596,7 +596,7 @@ public class ManufacturingAgentQueueTrigger
             return agentText;
     }
 
-    private static void RejectResponseError(JsonElement value, string agentLabel)
+    internal static void RejectResponseError(JsonElement value, string agentLabel)
     {
         if (value.TryGetProperty("error", out var error) && error.ValueKind != JsonValueKind.Null)
         {
