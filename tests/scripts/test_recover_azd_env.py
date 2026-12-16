@@ -67,6 +67,7 @@ class FakeCli:
             {"name": "AI_AGENT_REVIEW_ID", "value": ""},
             {"name": "MANUFACTURING_AGENT_ENDPOINT", "value": "https://agent.example"},
             {"name": "FINANCE_AGENT_ENDPOINT", "value": "https://finance-agent.example"},
+            {"name": "PEOPLE_AGENT_ENDPOINT", "value": "https://people-agent.example"},
             {"name": "SQL_CONNECTION_STRING", "value": "do-not-copy"},
         ]
         self.tags = tags if tags is not None else {"azd-env-name": ENV}
@@ -125,6 +126,7 @@ class RecoverAzdEnvTests(unittest.TestCase):
         self.assertEqual(values["AI_AGENT_CHAT_ID"], "chat-agent:3")
         self.assertEqual(values["MANUFACTURING_AGENT_ENDPOINT"], "https://agent.example")
         self.assertEqual(values["FINANCE_AGENT_ENDPOINT"], "https://finance-agent.example")
+        self.assertEqual(values["PEOPLE_AGENT_ENDPOINT"], "https://people-agent.example")
         for excluded in ("AZURE_STATIC_WEB_APP_DEPLOYMENT_TOKEN", "HIDDEN", "SQL_CONNECTION_STRING",
                          "AI_AGENT_REVIEW_ID", "AZURE_OPENAI_ACCOUNT_NAME", "FOUNDRY_AGENT_CONFIG_HASH"):
             self.assertNotIn(excluded, values)

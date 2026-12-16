@@ -140,7 +140,7 @@ flowchart TB
   m4 --> m5["Autonomy guard + confirmation"]
 ```
 
-- **DAB** — role permissions on each of the 69 entities, with row filters such as
+- **DAB** — role permissions on each of the 70 entities, with row filters such as
   `@item.CustomerID eq @claims.customer_id`. Without a token the caller is `anonymous`
   (read-only catalog). See the [DAB entity reference](../reference/dab-entities.md).
 - **Functions** — all 231 HTTP functions are anonymous at the platform level; the worker
@@ -148,8 +148,8 @@ flowchart TB
   Authenticated group-scoped 1 (Web PubSub negotiate), Consumer 20, Internal 190.
   Unclassified functions are denied. See
   [ROUTE_SCOPE_MATRIX.md](../features/functions-oauth/ROUTE_SCOPE_MATRIX.md).
-- **MCP** — each of the 69 tools has a required scope and access mode (Public 7,
-  SelfOrInternal 3, InternalOnly 59). Self-or-internal tools replace a consumer's
+- **MCP** — each of the 82 tools has a required scope and access mode (Public 7,
+  SelfOrInternal 3, InternalOnly 72). Self-or-internal tools replace a consumer's
   `customerId` with the caller's own. See
   [TOOL_SCOPE_MATRIX.md](../features/mcp-oauth/TOOL_SCOPE_MATRIX.md).
 - **Web PubSub** — group grants are computed from scopes at negotiate time; see

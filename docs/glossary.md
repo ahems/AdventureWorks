@@ -17,7 +17,7 @@ pages that cover each area in depth.
 | Term | Definition |
 | --- | --- |
 | **DAB (Data API builder)** | Microsoft's open-source engine that exposes database tables and views as GraphQL, REST and MCP endpoints from a JSON configuration (`api/dab-config.json`). The `api` service runs it on Container Apps. See [Data API builder](services/dab-api.md). |
-| **Entity** | A DAB configuration entry that maps one database object (for example `Production.Product`) to a GraphQL type and REST path, with per-role permissions. The demo defines 69 entities. See [DAB entities](reference/dab-entities.md) and [naming conventions](architecture/dab-naming-conventions.md). |
+| **Entity** | A DAB configuration entry that maps one database object (for example `Production.Product`) to a GraphQL type and REST path, with per-role permissions. The demo defines 70 entities. See [DAB entities](reference/dab-entities.md) and [naming conventions](architecture/dab-naming-conventions.md). |
 | **`X-MS-API-ROLE`** | HTTP header that tells DAB which role from the caller's token to evaluate permissions under (for example `executive-admin` or `consumer`). Without it DAB uses the `authenticated` system role. |
 | **AdventureWorks schema** | The Microsoft sample database schemas used by the demo: `Production`, `Sales`, `Person`, `Purchasing` and `HumanResources`, plus demo extensions in `dbo`. |
 
@@ -28,7 +28,7 @@ pages that cover each area in depth.
 | **Flex Consumption** | The Azure Functions hosting plan used by `api-functions`: per-function scaling, VNet integration and optional always-ready instances. See [Azure Functions](services/functions.md). |
 | **Always-ready instance** | A Flex Consumption instance kept running for a specific function group. The demo configures none, so every function can scale to zero. |
 | **Durable Functions / `push-v1`** | Durable Functions run long utility workflows (for example language-file translation). `push-v1` is the orchestration version new instances start with; the worker uses `CurrentOrOlder` matching so older histories still replay. |
-| **Change Event Streaming (CES)** | An Azure SQL preview feature that reads committed inserts, updates and deletes from the transaction log and sends them as CloudEvents to Azure Event Hubs. The seed job streams 24 tables to the `sql-changes` hub, so changes made directly through DAB still produce real-time events. See [Real-time eventing](architecture/realtime-eventing.md#3-sql-changes-through-change-event-streaming). |
+| **Change Event Streaming (CES)** | An Azure SQL preview feature that reads committed inserts, updates and deletes from the transaction log and sends them as CloudEvents to Azure Event Hubs. The seed job streams 29 tables to the `sql-changes` hub, so changes made directly through DAB still produce real-time events. See [Real-time eventing](architecture/realtime-eventing.md#3-sql-changes-through-change-event-streaming). |
 | **DatabaseChanges** | The single Event Hubs-trigger function that reads Change Event Streaming events from the `sql-changes` hub, maps each changed table to Web PubSub groups and publishes a `database-changed` event. |
 | **Web PubSub hub / group** | Azure Web PubSub delivers WebSocket messages. The demo uses one hub, `adventureworks`, and ten groups (for example `orders`, `manufacturing-ops`, `warehouse`); a client joins only the groups its token allows. See [Real-time eventing](architecture/realtime-eventing.md). |
 | **Coalescing** | Server-side batching of bursts of the same event: the first event is sent immediately and later ones within five seconds collapse into one trailing event. |
@@ -49,7 +49,7 @@ pages that cover each area in depth.
 | **PKCE** | Proof Key for Code Exchange: the authorization-code protection (S256) used by the admin, manufacturing and Inspector sign-ins. |
 | **E-shop credentials grant** | A custom OAuth grant (`urn:adventureworks:params:oauth:grant-type:eshop-credentials`) that lets the storefront exchange a consumer's email and password directly for tokens. |
 | **Managed-identity grant** | A custom OAuth grant (`urn:adventureworks:params:oauth:grant-type:managed-identity`) that exchanges an Entra managed-identity token from a trusted workload (Functions or the hosted agent) for an MCP token with category `service`. |
-| **MCP (Model Context Protocol)** | An open protocol for exposing tools to AI clients. api-mcp hosts 69 tools; DAB also exposes an MCP endpoint. See [api-mcp](services/api-mcp.md). |
+| **MCP (Model Context Protocol)** | An open protocol for exposing tools to AI clients. api-mcp hosts 82 tools; DAB also exposes an MCP endpoint. See [api-mcp](services/api-mcp.md). |
 | **MRTR elicitation** | An MCP request for user input: destructive tools (such as starting a manufacturing run) ask the client to confirm before acting unless the call already includes `confirmed=true`. |
 | **MCP Tasks** | MCP support for long-running tool calls that return a task the client can check later. api-mcp stores tasks in the `awMcpTasks` table, bound to the caller that created them. |
 

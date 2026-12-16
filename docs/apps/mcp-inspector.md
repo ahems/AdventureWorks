@@ -15,7 +15,7 @@ related:
 
 The MCP Inspector app (`mcp-inspector/`) is an internal test console for the two Model Context Protocol (MCP) servers in AdventureWorks:
 
-- **Custom MCP**: the api-mcp server with 69 AdventureWorks tools.
+- **Custom MCP**: the api-mcp server with 82 AdventureWorks tools.
 - **DAB MCP**: the MCP endpoint built into Data API builder (DAB).
 
 It wraps the open-source [`@modelcontextprotocol/inspector`](https://github.com/modelcontextprotocol/inspector) UI (version 0.15.0) behind a small Node.js **OAuth gateway**. Employees sign in once, choose a target, and list and call tools. The gateway keeps the access tokens on the server and adds them to each proxied MCP request.
@@ -38,7 +38,7 @@ flowchart LR
     GW --> Shell["/ shell page: user, role, target switch, sign out"]
     Shell --> UI["/inspector iframe: MCP Inspector UI"]
     UI -->|"/proxy/mcp"| GW
-    GW -->|"Bearer MCP token"| MCP["api-mcp /mcp (69 tools)"]
+    GW -->|"Bearer MCP token"| MCP["api-mcp /mcp (82 tools)"]
     GW -->|"Bearer DAB token + X-MS-API-ROLE"| DAB["DAB /mcp"]
     GW -->|"/auth/login"| OAUTH["api-mcp OAuth server"]
 ```
@@ -177,7 +177,7 @@ See [testing strategy](../testing/testing-strategy.md).
 
 | Topic | Doc |
 |---|---|
-| api-mcp server and its 69 tools | [api-mcp service](../services/api-mcp.md) |
+| api-mcp server and its 82 tools | [api-mcp service](../services/api-mcp.md) |
 | DAB and its MCP endpoint | [DAB API service](../services/dab-api.md) |
 | OAuth server, clients and scopes | [mcp-oauth](../features/mcp-oauth/README.md) |
 | Tool scopes by role | [TOOL_SCOPE_MATRIX](../features/mcp-oauth/TOOL_SCOPE_MATRIX.md) |

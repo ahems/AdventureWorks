@@ -98,6 +98,7 @@ public class SupplyChainServiceTests(OAuthTestFactory factory) : IClassFixture<O
     [InlineData(nameof(SupplyChainService))]
     [InlineData(nameof(ManufacturingService))]
     [InlineData(nameof(FinanceService))]
+    [InlineData(nameof(PeopleService))]
     [InlineData(nameof(SimulatorService))]
     public async Task Real_functions_pipeline_allows_slow_reads_and_never_retries_mutations(string clientName)
     {
@@ -126,6 +127,7 @@ public class SupplyChainServiceTests(OAuthTestFactory factory) : IClassFixture<O
         Assert.Contains("AddFunctionsClient<ManufacturingService>(90);", source);
         Assert.Contains("AddFunctionsClient<SupplyChainService>(90);", source);
         Assert.Contains("AddFunctionsClient<FinanceService>(90);", source);
+        Assert.Contains("AddFunctionsClient<PeopleService>(90);", source);
         Assert.Contains("AddFunctionsClient<SimulatorService>(200);", source);
         Assert.DoesNotContain("AddHttpClient<FinanceService>", source);
         Assert.DoesNotContain("AddHttpClient<SimulatorService>", source);

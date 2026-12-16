@@ -15,6 +15,8 @@ const GROUPS = [
   "supply-chain",
   "finance",
   "finance-agent",
+  "people",
+  "people-agent",
 ];
 
 const QUERY_KEYS: Record<string, string[][]> = {
@@ -36,6 +38,9 @@ const QUERY_KEYS: Record<string, string[][]> = {
     ["admin", "localizationCounts"], ["admin", "localizations"],
     ["admin", "productDescriptions"], ["admin", "productNames"],
   ],
+  // People payloads are generic change signals (no record IDs), so each refreshes its whole domain.
+  people: [["people"]],
+  "people-agent": [["people-agent"]],
 };
 
 /**

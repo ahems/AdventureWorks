@@ -21,6 +21,10 @@ export const Scopes = {
   MonitoringWrite: "monitoring.write",
   FinanceRead: "finance.read",
   FinanceWrite: "finance.write",
+  PeopleRead: "people.read",
+  PeopleWrite: "people.write",
+  PeoplePayRead: "people.pay.read",
+  PeoplePayWrite: "people.pay.write",
 } as const;
 
 export type Scope = (typeof Scopes)[keyof typeof Scopes];

@@ -56,6 +56,8 @@ export const GROUP_QUERY_KEYS: Record<string, readonly string[]> = {
     ...OPERATIONS_KEYS, ...PRODUCT_KEYS, ...INVENTORY_KEYS, ...COST_KEYS,
     "location-config", "scrap-config", "scrap-reasons", "departments", "shifts",
     "supply-orders-shortages",
+    // `roster-published` carries no IDs; the group-level refresh also covers the workforce keys.
+    "manufacturing-roster",
   ],
   warehouse: [
     "warehouse-status", "warehouse-active", "warehouse-damage-events",

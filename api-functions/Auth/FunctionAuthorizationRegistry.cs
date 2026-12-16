@@ -118,6 +118,48 @@ public static class FunctionAuthorizationRegistry
         new("RejectFinanceProposal", AccessTier.Internal, FunctionScopes.FinanceWrite, AccessMode.InternalOnly, null),  // POST /api/finance/proposals/{id}/reject
         new("ApproveAllFinanceProposals", AccessTier.Internal, FunctionScopes.FinanceWrite, AccessMode.InternalOnly, null),  // POST /api/finance/proposals/approve-all
         new("RejectAllFinanceProposals", AccessTier.Internal, FunctionScopes.FinanceWrite, AccessMode.InternalOnly, null),  // POST /api/finance/proposals/reject-all
+        new("HandoffFinanceProposal", AccessTier.Internal, FunctionScopes.FinanceWrite, AccessMode.InternalOnly, null),  // POST /api/finance/proposals/{id}/handoff
+        new("GetPeopleAgentConfig", AccessTier.Internal, FunctionScopes.PeopleRead, AccessMode.InternalOnly, null),  // GET /api/people/agent-config
+        new("PutPeopleAgentConfig", AccessTier.Internal, FunctionScopes.PeopleWrite, AccessMode.InternalOnly, null),  // PUT /api/people/agent-config
+        new("GetPeopleAgentRuns", AccessTier.Internal, FunctionScopes.PeopleRead, AccessMode.InternalOnly, null),  // GET /api/people/agent-runs
+        new("StartPeopleAgentRun", AccessTier.Internal, FunctionScopes.PeopleWrite, AccessMode.InternalOnly, null),  // POST /api/people/agent-runs
+        new("GetPeopleAgentRun", AccessTier.Internal, FunctionScopes.PeopleRead, AccessMode.InternalOnly, null),  // GET /api/people/agent-runs/{id}
+        new("PostPeopleAgentStep", AccessTier.Internal, FunctionScopes.PeopleWrite, AccessMode.InternalOnly, null),  // POST /api/people/agent-runs/{id}/step
+        new("GetPeopleAgentQueueStatus", AccessTier.Internal, FunctionScopes.PeopleRead, AccessMode.InternalOnly, null),  // GET /api/people/agent-queue-status
+        new("ClearPeopleAgentQueue", AccessTier.Internal, FunctionScopes.PeopleWrite, AccessMode.InternalOnly, null),  // DELETE /api/people/agent-queue
+        new("ClearPeopleAgentPoisonQueue", AccessTier.Internal, FunctionScopes.PeopleWrite, AccessMode.InternalOnly, null),  // DELETE /api/people/agent-queue/poison
+        new("GetPeopleProposals", AccessTier.Internal, FunctionScopes.PeopleRead, AccessMode.InternalOnly, null),  // GET /api/people/proposals
+        new("ApprovePeopleProposal", AccessTier.Internal, FunctionScopes.PeopleWrite, AccessMode.InternalOnly, null),  // POST /api/people/proposals/{id}/approve (pay_adjustment also needs people.pay.write)
+        new("RejectPeopleProposal", AccessTier.Internal, FunctionScopes.PeopleWrite, AccessMode.InternalOnly, null),  // POST /api/people/proposals/{id}/reject
+        new("HandoffPeopleProposal", AccessTier.Internal, FunctionScopes.PeopleWrite, AccessMode.InternalOnly, null),  // POST /api/people/proposals/{id}/handoff
+        new("GetAgentHandoffs", AccessTier.Internal, FunctionScopes.PeopleRead, AccessMode.InternalOnly, null),  // GET /api/people/handoffs
+        new("PeopleOverview", AccessTier.Internal, FunctionScopes.PeopleRead, AccessMode.InternalOnly, null),  // GET /api/people/overview
+        new("PeopleEmployees", AccessTier.Internal, FunctionScopes.PeopleRead, AccessMode.InternalOnly, null),  // GET /api/people/employees
+        new("PeopleEmployeeProfile", AccessTier.Internal, FunctionScopes.PeopleRead, AccessMode.InternalOnly, null),  // GET /api/people/employees/{id:int} (pay needs people.pay.read; sensitive needs people.write)
+        new("PeopleOrgChart", AccessTier.Internal, FunctionScopes.PeopleRead, AccessMode.InternalOnly, null),  // GET /api/people/org-chart
+        new("PeopleDepartments", AccessTier.Internal, FunctionScopes.PeopleRead, AccessMode.InternalOnly, null),  // GET /api/people/departments
+        new("PeopleTransferEmployee", AccessTier.Internal, FunctionScopes.PeopleWrite, AccessMode.InternalOnly, null),  // PUT /api/people/employees/{id:int}/assignment
+        new("PeopleTimecards", AccessTier.Internal, FunctionScopes.PeopleRead, AccessMode.InternalOnly, null),  // GET /api/people/timecards
+        new("PeopleTimecardDecision", AccessTier.Internal, FunctionScopes.PeopleWrite, AccessMode.InternalOnly, null),  // POST /api/people/timecards/{id:long}/decision
+        new("PeopleApproveCleanTimecards", AccessTier.Internal, FunctionScopes.PeopleWrite, AccessMode.InternalOnly, null),  // POST /api/people/timecards/approve-clean
+        new("PeopleTimeOff", AccessTier.Internal, FunctionScopes.PeopleRead, AccessMode.InternalOnly, null),  // GET /api/people/time-off
+        new("PeopleCreateTimeOff", AccessTier.Internal, FunctionScopes.PeopleWrite, AccessMode.InternalOnly, null),  // POST /api/people/time-off
+        new("PeopleTimeOffDecision", AccessTier.Internal, FunctionScopes.PeopleWrite, AccessMode.InternalOnly, null),  // POST /api/people/time-off/{id:int}/decision
+        new("PeopleRoster", AccessTier.Internal, FunctionScopes.PeopleRead, AccessMode.InternalOnly, null),  // GET /api/people/roster
+        new("PeopleRosterAssignments", AccessTier.Internal, FunctionScopes.PeopleWrite, AccessMode.InternalOnly, null),  // POST /api/people/roster/assignments
+        new("PeopleRosterPublish", AccessTier.Internal, FunctionScopes.PeopleWrite, AccessMode.InternalOnly, null),  // POST /api/people/roster/publish
+        new("PeopleStaffingCoverage", AccessTier.Internal, FunctionScopes.PeopleRead, AccessMode.InternalOnly, null),  // GET /api/people/staffing/coverage
+        new("PeopleStaffingCandidates", AccessTier.Internal, FunctionScopes.PeopleRead, AccessMode.InternalOnly, null),  // GET /api/people/staffing/candidates
+        new("PeopleCompensationSummary", AccessTier.Internal, FunctionScopes.PeoplePayRead, AccessMode.InternalOnly, null),  // GET /api/people/compensation/summary
+        new("PeoplePayHistory", AccessTier.Internal, FunctionScopes.PeoplePayRead, AccessMode.InternalOnly, null),  // GET /api/people/employees/{id:int}/pay-history
+        new("PeoplePayChange", AccessTier.Internal, FunctionScopes.PeoplePayWrite, AccessMode.InternalOnly, null),  // POST /api/people/pay-changes
+        new("PeoplePayrollRuns", AccessTier.Internal, FunctionScopes.PeoplePayRead, AccessMode.InternalOnly, null),  // GET /api/people/payroll/runs
+        new("PeoplePayrollRun", AccessTier.Internal, FunctionScopes.PeoplePayRead, AccessMode.InternalOnly, null),  // GET /api/people/payroll/runs/{id:int}
+        new("PeopleCreatePayrollRun", AccessTier.Internal, FunctionScopes.PeoplePayWrite, AccessMode.InternalOnly, null),  // POST /api/people/payroll/runs
+        new("PeopleApprovePayrollRun", AccessTier.Internal, FunctionScopes.PeoplePayWrite, AccessMode.InternalOnly, null),  // POST /api/people/payroll/runs/{id:int}/approve
+        new("PeopleRecruitingCandidates", AccessTier.Internal, FunctionScopes.PeopleRead, AccessMode.InternalOnly, null),  // GET /api/people/recruiting/candidates
+        new("PeopleRecruitingCandidate", AccessTier.Internal, FunctionScopes.PeopleRead, AccessMode.InternalOnly, null),  // GET /api/people/recruiting/candidates/{id:int}
+        new("ManufacturingWorkforceRoster", AccessTier.Internal, FunctionScopes.ManufacturingRead, AccessMode.InternalOnly, null),  // GET /api/manufacturing/workforce/roster
         new("BeginProcessingOrder", AccessTier.Internal, FunctionScopes.OrdersWrite, AccessMode.InternalOnly, null),  // /api/orders/begin-processing-order
         new("CancelOrder", AccessTier.Internal, FunctionScopes.OrdersWrite, AccessMode.InternalOnly, null),  // POST /api/orders/{salesOrderId:int}/cancel
         new("ClearManufacturingAgentPoisonQueue", AccessTier.Internal, FunctionScopes.ManufacturingWrite, AccessMode.InternalOnly, null),  // /api/manufacturing/agent-queue/poison

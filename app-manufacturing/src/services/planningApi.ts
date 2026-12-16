@@ -173,6 +173,34 @@ export interface WorkerStatus {
   scrapRateMultiplier: number;
 }
 
+export type RosterWorkerStatus = 'rostered' | 'on-leave';
+
+export interface RosterWorker {
+  businessEntityId: number;
+  fullName: string;
+  shiftId: number;
+  shift: string;
+  locationId: number | null;
+  locationName: string | null;
+  status: RosterWorkerStatus;
+}
+
+export interface RosterCoverage {
+  locationId: number | null;
+  locationName: string | null;
+  shiftId: number;
+  required: number;
+  rostered: number;
+  status: 'gap' | 'ok' | 'over';
+}
+
+/** Published roster for one day; deliberately carries no pay fields. */
+export interface ManufacturingRoster {
+  date: string;
+  items: RosterWorker[];
+  coverage: RosterCoverage[];
+}
+
 // ── API functions ─────────────────────────────────────────────────────────────
 
 export async function fetchFeasibility(productId: number, qty = 1): Promise<FeasibilityResult> {
@@ -261,4 +289,19 @@ export async function fetchWorkforceDetail(): Promise<WorkerStatus[]> {
   const res = await fetch(`${BASE}/manufacturing/workforce/detail`);
   if (!res.ok) throw new Error(`Workforce detail error: ${res.status}`);
   return res.json();
+}
+
+export async function fetchManufacturingRoster(date: string): Promise<ManufacturingRoster> {
+  const res = await fetch(`${BASE}/manufacturing/workforce/roster?date=${encodeURIComponent(date)}`);
+  if (!res.ok) throw new Error(`Workforce roster error: ${res.status}`);
+  const body = await res.json() as Partial<ManufacturingRoster>;
+  return {
+    date: body.date ?? date,
+    items: (body.items ?? []).map(({ businessEntityId, fullName, shiftId, shift, locationId, locationName, status }) => ({
+      businessEntityId, fullName, shiftId, shift, locationId: locationId ?? null, locationName: locationName ?? null, status,
+    })),
+    coverage: (body.coverage ?? []).map(({ locationId, locationName, shiftId, required, rostered, status }) => ({
+      locationId: locationId ?? null, locationName: locationName ?? null, shiftId, required, rostered, status,
+    })),
+  };
 }

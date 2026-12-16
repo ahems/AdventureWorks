@@ -53,6 +53,9 @@ public static class ApplicationRoles
     /// <summary>Information Services: broad e-shop administration without finance or MCP admin.</summary>
     public const string ItAdmin = "it-admin";
 
+    /// <summary>Human Resources: People directory, time and attendance, rosters and pay.</summary>
+    public const string HrAdmin = "hr-admin";
+
     /// <summary>Executive: broad administration including sensitive MCP admin.</summary>
     public const string ExecutiveAdmin = "executive-admin";
 
@@ -67,6 +70,7 @@ public static class ApplicationRoles
         [15] = InventoryAdmin,
         [7] = ManufacturingEngineer,
         [8] = ManufacturingEngineer,
+        [9] = HrAdmin,
         [10] = FinanceAdmin,
         [11] = ItAdmin,
         [16] = ExecutiveAdmin,
@@ -115,12 +119,19 @@ public static class ApplicationRoles
             OAuthScopes.CustomersWrite, OAuthScopes.InventoryRead, OAuthScopes.ManufacturingRead, OAuthScopes.OrdersRead,
             OAuthScopes.OrdersWrite, OAuthScopes.AdminRead, OAuthScopes.AdminWrite, OAuthScopes.McpAdmin,
             OAuthScopes.MonitoringRead, OAuthScopes.MonitoringWrite, OAuthScopes.FinanceRead, OAuthScopes.FinanceWrite,
+            // Read-only People access: HR decisions stay with Human Resources (separation of duties).
+            OAuthScopes.PeopleRead, OAuthScopes.PeoplePayRead,
         },
         [FinanceAdmin] = new[]
         {
             OAuthScopes.McpAccess, OAuthScopes.RealtimeConnect, OAuthScopes.ProductsRead, OAuthScopes.SalesRead, OAuthScopes.CustomersRead,
             OAuthScopes.OrdersRead, OAuthScopes.InventoryRead, OAuthScopes.ManufacturingRead, OAuthScopes.AdminRead,
             OAuthScopes.FinanceRead, OAuthScopes.FinanceWrite,
+        },
+        [HrAdmin] = new[]
+        {
+            OAuthScopes.McpAccess, OAuthScopes.RealtimeConnect, OAuthScopes.ProductsRead, OAuthScopes.AdminRead,
+            OAuthScopes.PeopleRead, OAuthScopes.PeopleWrite, OAuthScopes.PeoplePayRead, OAuthScopes.PeoplePayWrite,
         },
         [ItAdmin] = new[]
         {

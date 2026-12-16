@@ -12,7 +12,7 @@ AdventureWorks uses AI for the storefront shopping assistant, the admin assistan
 "Help Me Choose" wizard, semantic search, content and data generation, and an
 autonomous manufacturing agent. All models and agents live in **one Microsoft Foundry
 account**. Conversational and planning agents read and act on business data through the
-**69 MCP tools** in api-mcp, and every tool call is authorized as a real user or an
+**82 MCP tools** in api-mcp, and every tool call is authorized as a real user or an
 allow-listed service identity. Content-generation agents (for example promotions) instead
 receive the SQL-derived data they need in the prompt from Azure Functions.
 
@@ -45,7 +45,7 @@ flowchart LR
     hostedFin["Hosted finance-agent<br/>(Agent Framework, .NET 10)"]
   end
 
-  mcp["api-mcp /mcp<br/>69 tools"]
+  mcp["api-mcp /mcp<br/>82 tools"]
   sql[("Azure SQL<br/>VECTOR(1536)")]
 
   sf --> chat

@@ -10,7 +10,7 @@ related:
   - docs/reference/storage-resources.md
 ---
 
-# Azure Functions route and trigger reference (all 260 functions)
+# Azure Functions route and trigger reference (all 304 functions)
 
 This page lists every function in the `api-functions` Flex Consumption app: what triggers it, the HTTP route or trigger source, the OAuth tier and scope enforced by the Functions middleware, and the Web PubSub events it pushes.
 
@@ -27,34 +27,38 @@ If you add, rename or re-route a function, update this page and the route matrix
 
 | Trigger type | Count |
 |---|---|
-| HTTP | 231 |
+| HTTP | 273 |
 | Durable activity | 6 |
-| Queue | 17 |
-| Timer | 3 |
+| Queue | 18 |
+| Timer | 4 |
 | Durable orchestrator | 2 |
 | Event Hubs trigger | 1 |
-| **Total** | **260** |
+| **Total** | **304** |
 
 | HTTP authorization tier | Count | Meaning |
 |---|---|---|
 | Public | 20 | No token required: guest cart, sign-up, password reset, semantic search and Help Me Choose, AI chat entry points, health, OpenAPI, sitemap and seed status. Some of these routes apply their own checks when a token is present. |
 | Authenticated | 1 | Any valid Functions-audience token (`/api/webpubsub/negotiate`, which also requires `realtime.connect`). |
 | Consumer | 20 | Signed-in shopper; the registry adds an ownership check on the customer or business-entity identifier. |
-| Internal | 190 | Employee or manufacturing category plus the listed scope. |
+| Internal | 232 | Employee or manufacturing category plus the listed scope. |
 
 | Scope (HTTP functions) | Count |
 |---|---|
-| `manufacturing.read` | 38 |
+| `manufacturing.read` | 39 |
 | `admin.write` | 40 |
 | `manufacturing.write` | 28 |
 | `admin.read` | 19 |
+| `people.read` | 18 |
+| `people.write` | 15 |
 | `sales.read` | 19 |
 | `finance.read` | 15 |
-| `finance.write` | 14 |
+| `finance.write` | 15 |
 | `orders.write` | 9 |
 | `customers.write` | 9 |
 | `orders.read` | 7 |
 | `customers.read` | 5 |
+| `people.pay.read` | 4 |
+| `people.pay.write` | 3 |
 | `monitoring.read` | 5 |
 | `monitoring.write` | 2 |
 | `realtime.connect` | 1 |
@@ -301,7 +305,8 @@ Source files: `ManufacturingControlFunction.cs`, `ManufacturingPlanningFunction.
 | `PutScrapConfig` | HTTP | PUT `/api/manufacturing/scrap-config/{locationId:int}` | Internal | `manufacturing.write` | manufacturing-ops:config-changed | Also called by api-mcp (MCP tool proxy) |
 | `GetLocationConfig` | HTTP | GET `/api/manufacturing/location-config` | Internal | `manufacturing.read` | — | Also called by api-mcp (MCP tool proxy) |
 | `PutLocationConfig` | HTTP | PUT `/api/manufacturing/location-config/{locationId:int}` | Internal | `manufacturing.write` | manufacturing-ops:config-changed | Also called by api-mcp (MCP tool proxy) |
-| `ManufacturingWorkforce` | HTTP | GET `/api/manufacturing/workforce` | Internal | `manufacturing.read` | — | Also called by api-mcp (MCP tool proxy) |
+| `ManufacturingWorkforce` | HTTP | GET `/api/manufacturing/workforce` | Internal | `manufacturing.read` | — | Also called by api-mcp (MCP tool proxy). When a Published roster exists for today, rostered workers are available at their rostered location and workers on approved leave show `on-leave` |
+| `ManufacturingWorkforceRoster` | HTTP | GET `/api/manufacturing/workforce/roster` | Internal | `manufacturing.read` | — | Source: `ManufacturingRosterFunctions.cs`. `?date=` (default today): published roster and on-leave workers plus coverage (`locationId, locationName, shiftId, shift, departmentId, department, required, rostered, status`) |
 | `ManufacturingWorkforceDetail` | HTTP | GET `/api/manufacturing/workforce/detail` | Internal | `manufacturing.read` | — | Read-only; frontend initializes workforce through the explicit POST route |
 | `ManufacturingWorkforceInitialize` | HTTP | POST `/api/manufacturing/workforce/initialize` | Internal | `manufacturing.write` | — | Explicitly initializes workforce data from `HumanResources` |
 | `ManufacturingGetScrapEvents` | HTTP | GET `/api/manufacturing/scrap-events` | Internal | `manufacturing.read` | — | Also called by api-mcp (MCP tool proxy) |
@@ -317,7 +322,7 @@ Source files: `ManufacturingControlFunction.cs`, `ManufacturingPlanningFunction.
 | `PlanShortageForeceast` | HTTP | GET `/api/plan/shortage-forecast` | Internal | `manufacturing.read` | — | Also called by api-mcp (MCP tool proxy) |
 | `PlanReorderRecommendations` | HTTP | GET `/api/plan/reorder-recommendations` | Internal | `manufacturing.read` | — | Also called by api-mcp (MCP tool proxy) |
 | `WorkOrderOperationProcessor` | Queue | `production-wo-queue` | — | — | manufacturing-ops:shortage-updated; manufacturing-ops:routing-updated; manufacturing-ops:scrap-event; manufacturing-ops:wo-completed; warehouse:inventory-updated; manufacturing-ops:state-changed (table) | — |
-| `SimulationMaintenance_Timer` | Timer | `0 * * * * *` (also on startup) | — | — | manufacturing-agent, finance-agent (table writes) | Table-backed manufacturing and finance agent auto-shutoff and proposal expiry (finance proposals expire after 24 hours); no SQL simulator initialization or SQL pruning |
+| `SimulationMaintenance_Timer` | Timer | `0 * * * * *` (also on startup) | — | — | manufacturing-agent, finance-agent (table writes) | Table-backed manufacturing and finance agent auto-shutoff and proposal expiry (finance proposals expire after 24 hours); no SQL simulator initialization; once a day from 03:00 UTC it deletes timecards older than 120 days |
 
 ### Manufacturing agent and proposals
 
@@ -348,18 +353,75 @@ Source files: `FinanceAgentConfigFunctions.cs`, `FinanceAgentRunFunctions.cs`, `
 |---|---|---|---|---|---|---|
 | `GetFinanceAgentConfig` | HTTP | GET `/api/finance/agent-config` | Internal | `finance.read` | — | Read-only: mode, auto-shutoff and trigger thresholds; reports Mode=Off once AutoShutoffAt has passed. Read by api-mcp's finance autonomy guard |
 | `PutFinanceAgentConfig` | HTTP | PUT `/api/finance/agent-config` | Internal | `finance.write` | finance-agent:config-changed; finance-agent:state-changed (table) | Body `{mode, autoShutoffHours?, cashFloorUsd?, minRunwayDays?, cooldownHours?}` |
-| `GetFinanceAgentRuns` | HTTP | GET `/api/finance/agent-runs` | Internal | `finance.read` | — | Same query parameters as the manufacturing activity feed (history, status, cursor, from, to, search, summary) |
+| `GetFinanceAgentRuns` | HTTP | GET `/api/finance/agent-runs` | Internal | `finance.read` | — | Same query parameters as the manufacturing activity feed (history, status, cursor, from, to, search, summary). Runs queued by an HR hand-off have trigger `hr-handoff` and `sourceHandoffId` |
 | `StartFinanceAgentRun` | HTTP | POST `/api/finance/agent-runs` | Internal | `finance.write` | finance-agent:run-queued; finance-agent:state-changed (run table) | Manual review: 202 `{runId}`; 409 when the mode is Off or a review is pending, running or retrying |
 | `PostFinanceAgentStep` | HTTP | POST `/api/finance/agent-runs/{id}/step` | Internal | `finance.write` | finance-agent:step-updated; finance-agent:state-changed (run table) | Hosted agent progress callback |
 | `GetFinanceAgentQueueStatus` | HTTP | GET `/api/finance/agent-queue-status` | Internal | `finance.read` | — | — |
 | `ClearFinanceAgentQueue` | HTTP | DELETE `/api/finance/agent-queue` | Internal | `finance.write` | finance-agent:queue-cleared | — |
 | `ClearFinanceAgentPoisonQueue` | HTTP | DELETE `/api/finance/agent-queue/poison` | Internal | `finance.write` | finance-agent:poison-queue-cleared | — |
 | `FinanceAgentQueue_QueueTrigger` | Queue | `finance-agent-queue` | — | — | finance-agent:run-started; finance-agent:proposal-created; finance-agent:proposal-decided (Guided skip); finance-agent:run-completed; finance-agent:state-changed (run/proposal tables) | Validated `recommendedActions` become proposals (ProposePending/Guided); unknown kinds or invalid parameters become advisory. Shared model-capacity backoff on throttling |
-| `GetFinanceProposals` | HTTP | GET `/api/finance/proposals` | Internal | `finance.read` | — | `?status=pending` (default, hides expired) or `all` |
+| `GetFinanceProposals` | HTTP | GET `/api/finance/proposals` | Internal | `finance.read` | — | `?status=pending` (default, hides expired) or `all`. Proposals sent to the AI HR Assistant include `handoffId`, `handoffTargetRunId` and `handoffStatus` |
 | `ApproveFinanceProposal` | HTTP | POST `/api/finance/proposals/{id}/approve` | Internal | `finance.write` | finance-agent:proposal-decided; finance-agent:state-changed (proposal table) | Executable proposals run through `FinanceActionService` as the approving user (executed/failed); advisory ones are acknowledged |
 | `RejectFinanceProposal` | HTTP | POST `/api/finance/proposals/{id}/reject` | Internal | `finance.write` | finance-agent:proposal-decided; finance-agent:state-changed (proposal table) | — |
 | `ApproveAllFinanceProposals` | HTTP | POST `/api/finance/proposals/approve-all` | Internal | `finance.write` | finance-agent:proposal-decided; finance-agent:state-changed (proposal table) | Up to 20 pending proposals: executes executable ones and acknowledges advisory ones |
 | `RejectAllFinanceProposals` | HTTP | POST `/api/finance/proposals/reject-all` | Internal | `finance.write` | finance-agent:proposal-decided; finance-agent:state-changed (proposal table) | — |
+| `HandoffFinanceProposal` | HTTP | POST `/api/finance/proposals/{id}/handoff` | Internal | `finance.write` | people-agent:state-changed (hand-off/run tables) | Source: `PeopleProposalFunctions.cs`. Sends the proposal to the AI HR Assistant (trigger `finance-handoff`) → `{handoffId, targetAgent:'hr-agent', targetRunId}`; deduplicated per proposal. Also sent automatically for `handoff: "hr-agent"` proposals when People `acceptFinanceHandoffs` is on |
+
+### AI HR Assistant and agent hand-offs
+
+Source files: `PeopleAgentConfigFunctions.cs`, `PeopleAgentRunFunctions.cs`, `PeopleAgentQueueTrigger.cs`, `PeopleProposalFunctions.cs`. 15 functions (plus `HandoffFinanceProposal` above). The hosted AI HR Assistant (`people-agent`) is invoked at `PEOPLE_AGENT_ENDPOINT`. Runs are queued manually, by the weekly roster, timecard-exception and coverage-gap triggers (`PeopleAgentTrigger`, honouring `enabled`, per-trigger switches, `maxRunsPerDay` and the per-location coverage cool-down) or by a Finance hand-off. Every push on the `people-agent` group is the generic `people-agent-changed` signal.
+
+| Function | Trigger | Method and route / source | Tier | Scope | Web PubSub push | Notes |
+|---|---|---|---|---|---|---|
+| `GetPeopleAgentConfig` | HTTP | GET `/api/people/agent-config` | Internal | `people.read` | — | Mode (ReadOnly, ProposePending, FullyAutonomous), enabled, triggers and thresholds |
+| `PutPeopleAgentConfig` | HTTP | PUT `/api/people/agent-config` | Internal | `people.write` | people-agent (config table) | Validated partial update |
+| `GetPeopleAgentRuns` | HTTP | GET `/api/people/agent-runs` | Internal | `people.read` | — | `{items}` of recent runs (`?limit=`, max 50) |
+| `StartPeopleAgentRun` | HTTP | POST `/api/people/agent-runs` | Internal | `people.write` | people-agent (run table) | Body `{trigger?: manual\|weekly-roster, prompt?, from?, to?}` → 202 run; 409 when disabled, the trigger is off or a run is active; 429 when the daily budget is used |
+| `GetPeopleAgentRun` | HTTP | GET `/api/people/agent-runs/{id}` | Internal | `people.read` | — | The run's fields plus `proposals` and `handoffs`; proposed pay is shown only with `people.pay.read` |
+| `PostPeopleAgentStep` | HTTP | POST `/api/people/agent-runs/{id}/step` | Internal | `people.write` | people-agent (run table) | Hosted agent progress callback |
+| `GetPeopleAgentQueueStatus` | HTTP | GET `/api/people/agent-queue-status` | Internal | `people.read` | — | — |
+| `ClearPeopleAgentQueue` | HTTP | DELETE `/api/people/agent-queue` | Internal | `people.write` | people-agent | — |
+| `ClearPeopleAgentPoisonQueue` | HTTP | DELETE `/api/people/agent-queue/poison` | Internal | `people.write` | people-agent | — |
+| `PeopleAgentQueue_QueueTrigger` | Queue | `people-agent-queue` | — | — | people-agent (run/proposal tables) | Validated proposals (ProposePending/FullyAutonomous); FullyAutonomous auto-executes only `roster_assignment` and `approve_timecards`, never pay. Shared model-capacity backoff on throttling |
+| `GetPeopleProposals` | HTTP | GET `/api/people/proposals` | Internal | `people.read` | — | `?status=` (default `all`) |
+| `ApprovePeopleProposal` | HTTP | POST `/api/people/proposals/{id}/approve` | Internal | `people.write` | people-agent (proposal table) | `pay_adjustment` also needs `people.pay.write`. Roster, timecard, time-off and pay proposals execute through the HR services as the approver; advisory, transfer and hiring requests are acknowledged |
+| `RejectPeopleProposal` | HTTP | POST `/api/people/proposals/{id}/reject` | Internal | `people.write` | people-agent (proposal table) | — |
+| `HandoffPeopleProposal` | HTTP | POST `/api/people/proposals/{id}/handoff` | Internal | `people.write` | people-agent; finance-agent:run-queued | Queues an AI Finance Manager run (trigger `hr-handoff`) → `{handoffId, targetAgent:'finance-agent', targetRunId}`; 409 when Finance is Off |
+| `GetAgentHandoffs` | HTTP | GET `/api/people/handoffs` | Internal | `people.read` | — | `{items}` of agent hand-offs |
+
+### People (HR)
+
+Source files: `PeopleFunctions.cs`, `PeopleTimeFunctions.cs`, `PeopleStaffingFunctions.cs`, `PeopleCompensationFunctions.cs`, `PeopleRecruitingFunctions.cs`, `PeopleTimekeepingTimerFunction.cs`. 27 functions. Data lives in the `People` schema and `HumanResources` tables. Every write pushes the generic `people-changed` signal on the `people` group (no record identifiers or values).
+
+| Function | Trigger | Method and route / source | Tier | Scope | Web PubSub push | Notes |
+|---|---|---|---|---|---|---|
+| `PeopleOverview` | HTTP | GET `/api/people/overview` | Internal | `people.read` | — | Headcount by department, open timecard exceptions, pending time off, uncovered shifts in the next 7 days, current pay period and `payPeriods` (all, newest first) |
+| `PeopleEmployees` | HTTP | GET `/api/people/employees` | Internal | `people.read` | — | `?search=&departmentId=&shiftId=&type=hourly\|salaried&current=true&first=&after=` keyset page; no pay or sensitive fields |
+| `PeopleEmployeeProfile` | HTTP | GET `/api/people/employees/{id:int}` | Internal | `people.read` | — | `pay` only with `people.pay.read`; `sensitive` only with `people.write`; NationalIDNumber is always masked |
+| `PeopleOrgChart` | HTTP | GET `/api/people/org-chart` | Internal | `people.read` | — | `?rootId=`; at most 300 nodes |
+| `PeopleDepartments` | HTTP | GET `/api/people/departments` | Internal | `people.read` | — | Departments, shifts and current headcount per department and shift |
+| `PeopleTransferEmployee` | HTTP | PUT `/api/people/employees/{id:int}/assignment` | Internal | `people.write` | people:people-changed | Body `{departmentId, shiftId, startDate, reason}` via `People.usp_TransferEmployee`; 409 for a same or overlapping assignment |
+| `PeopleTimecards` | HTTP | GET `/api/people/timecards` | Internal | `people.read` | — | `?payPeriodId=&status=&exception=any\|none\|<code>&departmentId=&first=&after=` → `{items, nextCursor, summary}` |
+| `PeopleTimecardDecision` | HTTP | POST `/api/people/timecards/{id:long}/decision` | Internal | `people.write` | people:people-changed | Body `{decision: approve\|reject\|correct, reason?, clockIn?, clockOut?, breakMinutes?}`; corrections recompute hours and exceptions; 409 when the pay period is locked |
+| `PeopleApproveCleanTimecards` | HTTP | POST `/api/people/timecards/approve-clean` | Internal | `people.write` | people:people-changed | Body `{payPeriodId, timecardIds?}`: approves Submitted cards without exceptions in an Open period → `{approved}` |
+| `PeopleTimeOff` | HTTP | GET `/api/people/time-off` | Internal | `people.read` | — | `?status=&from=&to=` |
+| `PeopleCreateTimeOff` | HTTP | POST `/api/people/time-off` | Internal | `people.write` | people:people-changed | Body `{businessEntityId, type, startDate, endDate, hours, note?}` → 201; rejects overlaps and insufficient balance |
+| `PeopleTimeOffDecision` | HTTP | POST `/api/people/time-off/{id:int}/decision` | Internal | `people.write` | people:people-changed | Body `{decision: approve\|reject, note?}` via `People.usp_DecideTimeOff`; an approval cancels overlapping roster assignments and may queue a coverage-gap review |
+| `PeopleRoster` | HTTP | GET `/api/people/roster` | Internal | `people.read` | — | `?from=&to=&locationId=&departmentId=` (default 7 days) → `{items}` assignments |
+| `PeopleRosterAssignments` | HTTP | POST `/api/people/roster/assignments` | Internal | `people.write` | people:people-changed | One `{action: create\|move\|cancel, …}` or a batch (array or `{assignments, source?, agentRunId?, proposalId?}` → created plus rejected with reasons); enforces double booking, approved leave, location qualification, 10-hour rest (Night spans midnight) and at most 6 consecutive days (400 `{error, reasons}`) |
+| `PeopleRosterPublish` | HTTP | POST `/api/people/roster/publish` | Internal | `people.write` | people:people-changed; manufacturing-ops:roster-published | Body `{from, to, onlySource?, agentRunId?}`: Draft → Published → `{published}` |
+| `PeopleStaffingCoverage` | HTTP | GET `/api/people/staffing/coverage` | Internal | `people.read` | — | `?from=&to=` (default 14 days): required versus rostered per location and shift, from `People.vStaffingDemand` |
+| `PeopleStaffingCandidates` | HTTP | GET `/api/people/staffing/candidates` | Internal | `people.read` | — | `?workDate=&shiftId=&departmentId=&locationId=`: qualified, available hourly employees with eligibility reasons, ranked |
+| `PeopleCompensationSummary` | HTTP | GET `/api/people/compensation/summary` | Internal | `people.pay.read` | — | Pay bands, department averages and equity by department/shift/tenure (groups under 5 employees suppressed; never by gender, age or marital status), recent changes and payroll reconciliation |
+| `PeoplePayHistory` | HTTP | GET `/api/people/employees/{id:int}/pay-history` | Internal | `people.pay.read` | — | — |
+| `PeoplePayChange` | HTTP | POST `/api/people/pay-changes` | Internal | `people.pay.write` | people:people-changed | Body `{businessEntityId, rate, payFrequency, effectiveDate, reason}`; new `EmployeePayHistory` row only |
+| `PeoplePayrollRuns` | HTTP | GET `/api/people/payroll/runs` | Internal | `people.pay.read` | — | Latest 50 runs |
+| `PeoplePayrollRun` | HTTP | GET `/api/people/payroll/runs/{id:int}` | Internal | `people.pay.read` | — | Run with per-employee lines |
+| `PeopleCreatePayrollRun` | HTTP | POST `/api/people/payroll/runs` | Internal | `people.pay.write` | people:people-changed | Body `{payPeriodId}` → 201 Draft run (recomputed while Draft): salaried pay, indirect hours (approved timecard hours minus operation-posted pay), overtime premium (×0.5) and paid leave |
+| `PeopleApprovePayrollRun` | HTTP | POST `/api/people/payroll/runs/{id:int}/approve` | Internal | `people.pay.write` | people:people-changed; finance (ledger) | Posts each line to `Finance.usp_PostCashEntry` (Category `Payroll`, SourceType `PayrollRun`, idempotent ReferenceId `PAYRUN-{runId}-{beid}`), then marks the run Posted |
+| `PeopleRecruitingCandidates` | HTTP | GET `/api/people/recruiting/candidates` | Internal | `people.read` | — | `HumanResources.JobCandidate` résumé summaries; no address, phone or email |
+| `PeopleRecruitingCandidate` | HTTP | GET `/api/people/recruiting/candidates/{id:int}` | Internal | `people.read` | — | Parsed résumé (skills, employment, education); no contact data |
+| `PeopleTimekeeping_Timer` | Timer | `0 0 2 * * *` | — | — | people (timecard table) | Rolls pay periods (locks ended Open periods; keeps 28 days ahead), generates yesterday's Submitted timecards from the Published roster (hourly) and weekdays (salaried), and queues an AI HR Assistant `timecard-exceptions` review when open exceptions reach 10. No HTTP self-calls |
 
 ### Manufacturing content
 
@@ -493,6 +555,6 @@ Source files: `HealthCheckFunction.cs`, `OpenApiFunction.cs`, `SitemapFunction.c
 | `GetSitemap` | HTTP | GET `/api/sitemap.xml` | Public | — | — | — |
 | `SeedJobStatus` | HTTP | GET `/api/seed/status` | Public | — | — | — |
 | `NegotiateWebPubSub` | HTTP | GET `/api/webpubsub/negotiate` | Authenticated | `realtime.connect` | — | — |
-| `DatabaseChanges` | Event Hubs | `%SQL_CHANGES_EVENT_HUB%` (`sql-changes`), consumer group `functions` | — | — | mapped groups:database-changed (coalesced per entity); for `SalesOrderHeader` inserts: orders:order-placed; manufacturing-agent:run-created*; manufacturing-agent:state-changed (run table)*; promotions:state-changed (counter); for `Finance.Account` changes: finance-agent:state-changed (config/run tables)* | Azure SQL Change Event Streaming CloudEvents; a `Finance.Account` change evaluates the AI Finance Manager cash trigger (config table read first; SQL cash/runway read only when the mode is not Off and the cooldown has elapsed; ETag-claimed so at most one review is queued on `finance-agent-queue`); reads table and operation, plus order key columns for header inserts; idempotent order steps via `awOrderPlacements`; exponential-backoff retry (5) |
+| `DatabaseChanges` | Event Hubs | `%SQL_CHANGES_EVENT_HUB%` (`sql-changes`), consumer group `functions` | — | — | mapped groups:database-changed (coalesced per entity); for `SalesOrderHeader` inserts: orders:order-placed; manufacturing-agent:run-created*; manufacturing-agent:state-changed (run table)*; promotions:state-changed (counter); for `Finance.Account` changes: finance-agent:state-changed (config/run tables)* | Azure SQL Change Event Streaming CloudEvents; a `Finance.Account` change evaluates the AI Finance Manager cash trigger (config table read first; SQL cash/runway read only when the mode is not Off and the cooldown has elapsed; ETag-claimed so at most one review is queued on `finance-agent-queue`); a `Production.WorkOrderRouting` change runs the staffing coverage check (throttled to once per 5 minutes) and may queue an AI HR Assistant `coverage-gap` review; reads table and operation, plus order key columns for header inserts; idempotent order steps via `awOrderPlacements`; exponential-backoff retry (5) |
 | `RegisterUtilityLifecycle` | Durable activity | — | — | — | utilities:utility-status-changed | — |
 | `ObserveUtilityLifecycle` | Queue | `utility-status-queue` | — | — | utilities:utility-status-changed | — |

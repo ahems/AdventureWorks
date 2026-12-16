@@ -43,6 +43,11 @@ public class FinanceProposalEntity : ITableEntity
     /// <summary>Another agent or team that should own the item, e.g. "hr-agent".</summary>
     public string? Handoff { get; set; }
 
+    /// <summary>The awAgentHandoffs row sent for this proposal (sent | completed | failed | duplicate).</summary>
+    public string? HandoffId { get; set; }
+    public string? HandoffTargetRunId { get; set; }
+    public string? HandoffStatus { get; set; }
+
     /// <summary>pending | executed | failed | rejected | expired | acknowledged</summary>
     public string Status { get; set; } = "pending";
 

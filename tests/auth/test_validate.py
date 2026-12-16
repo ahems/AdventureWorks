@@ -895,7 +895,7 @@ class ContractTests(unittest.TestCase):
                      '(name: "get_customer_orders")')
         expected.update(prefix + "Each_service_profile_enforces_its_tool_boundary" +
                         f'(name: "get_customer_orders", profile: "{profile}")'
-                        for profile in ["functions", "hosted", "finance"])
+                        for profile in ["functions", "hosted", "finance", "people"])
         expected.add(prefix + "Denied_task_opt_in_returns_authorization_error_not_a_background_task" +
                      '(name: "get_customer_orders")')
         expected.add(prefix + "Authorized_task_opt_in_preserves_background_dispatch")
@@ -7813,6 +7813,28 @@ trigger:
             with self.subTest(configuration=invalid, finance=agent):
                 self.assertFalse(auth.mcp_service_profiles_match(invalid, functions, hosted, agent))
 
+    def test_mcp_service_profiles_bind_the_optional_hosted_people_principal(self):
+        functions = "b2b35cbf-5e15-4f4a-a2c2-7f450bb88b39"
+        hosted = "46d650b8-8ee8-44aa-a7ba-5b917737fa5b"
+        finance = "8f0e7c4a-1d2b-4c3d-9e8f-0a1b2c3d4e5f"
+        people = "5c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f"
+        configuration = {
+            "MCP_FUNCTIONS_PRINCIPAL_ID": functions,
+            "MCP_HOSTED_MANUFACTURING_PRINCIPAL_ID": hosted,
+            "MCP_HOSTED_FINANCE_PRINCIPAL_ID": finance,
+            "MCP_HOSTED_PEOPLE_PRINCIPAL_ID": people.upper(),
+        }
+        self.assertTrue(auth.mcp_service_profiles_match(configuration, functions, hosted, finance, people))
+        for invalid, agent in [
+                ({**configuration, "MCP_HOSTED_PEOPLE_PRINCIPAL_ID": finance}, finance),
+                ({**configuration, "MCP_HOSTED_PEOPLE_PRINCIPAL_ID": hosted}, people),
+                ({**configuration, "MCP_HOSTED_PEOPLE_PRINCIPAL_ID": "invalid"}, people),
+                ({**configuration, "MCP_HOSTED_PEOPLE_PRINCIPAL_ID": ""}, people),
+                (configuration, None),
+        ]:
+            with self.subTest(configuration=invalid, people=agent):
+                self.assertFalse(auth.mcp_service_profiles_match(invalid, functions, hosted, finance, agent))
+
     def test_seed_identity_edges_require_exact_acr_pull_and_sql_admin_binding(self):
         principal = "b2b35cbf-5e15-4f4a-a2c2-7f450bb88b39"
         registry = "/subscriptions/test/resourceGroups/demo/providers/Microsoft.ContainerRegistry/registries/registry"
@@ -8187,6 +8209,23 @@ class DabWriteDecisionTests(unittest.TestCase):
         reduced["sales-admin"].discard("customers.write")
         violations = auth.dab_write_decision_violations(self.CONFIG, reduced)[1]
         self.assertTrue(any(v.startswith("EmailAddress/sales-admin/") for v in violations))
+
+    def test_hr_records_are_written_only_by_hr_admin(self):
+        cells, _ = auth.dab_write_decision_violations(self.CONFIG)
+        allowed = {(c["entity"], c["role"], c["operation"]) for c in cells if c["decision"] == "allow"}
+        for entity in auth.DAB_HR_ONLY_WRITE_ENTITIES:
+            writers = {role for name, role, _ in allowed if name == entity}
+            self.assertEqual(writers, {"hr-admin"}, entity)
+        self.assertNotIn(("EmployeePayHistory", "hr-admin", "update"), allowed)
+        def executive_department(entities):
+            entities["Department"]["permissions"].append({"role": "executive-admin", "actions": ["update"]})
+        self.assertTrue(any("writable only by hr-admin" in item for item in self.mutate(executive_department)))
+        reduced = {role: set(granted) for role, granted in auth.application_role_scopes().items()}
+        reduced["hr-admin"].discard("people.pay.write")
+        violations = auth.dab_write_decision_violations(self.CONFIG, reduced)[1]
+        self.assertTrue(any(v.startswith("EmployeePayHistory/hr-admin/create") for v in violations))
+        permissions = {p["role"]: p for p in self.CONFIG["entities"]["EmployeeSensitive"]["permissions"]}
+        self.assertEqual(set(permissions), {"hr-admin"})
 
     def mutate(self, change):
         config = copy.deepcopy(self.CONFIG)

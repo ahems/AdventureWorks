@@ -39,7 +39,9 @@ INSERT INTO @tables VALUES
     ('Purchasing.PurchaseOrderHeader'), ('Purchasing.PurchaseOrderDetail'),
     ('Production.ProductReview'), ('Production.ProductReviewReply'),
     ('Sales.SpecialOffer'), ('Sales.SpecialOfferProduct'), ('Sales.CurrencyRate'),
-    ('Finance.Account');
+    ('Finance.Account'),
+    ('People.Timecard'), ('People.TimeOffRequest'), ('People.RosterAssignment'),
+    ('HumanResources.EmployeeDepartmentHistory'), ('HumanResources.EmployeePayHistory');
 
 IF EXISTS (SELECT 1 FROM @tables WHERE OBJECT_ID(name, 'U') IS NULL)
     THROW 51031, 'A Change Event Streaming source table is missing.', 1;

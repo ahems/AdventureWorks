@@ -90,10 +90,16 @@ const string instructions = """
        Out-of-stock, insufficient components, no vendors and unavailable supply are valid
        business findings, not tool execution failures. Never invent an action for them;
        report them in humanAttention (see below).
-    5. In FullyAutonomous mode, call place_supply_order for each component order and
+    5. Call get_staffing_coverage (from today to the latest work-order due date you plan,
+       at most 14 days) to check whether the production departments have enough rostered
+       operators for the work. Labour gaps are a finding only: never change your supply or
+       manufacturing plan to work around them, and never mention individual employees.
+       get_staffing_coverage is advisory, not required: if it is unavailable or returns an
+       error, skip the labour check and continue.
+    6. In FullyAutonomous mode, call place_supply_order for each component order and
        begin_manufacturing_run for each product that needs action. In all other modes
        skip this step.
-    6. Return the JSON response.
+    7. Return the JSON response.
 
     ## Human attention (all modes)
     Add an entry to humanAttention for every supply bottleneck you cannot fully resolve
@@ -109,6 +115,11 @@ const string instructions = """
     'Only Vendor #1688 stocks Product #2: 18 units, all ordered; 2,885 needed.'>",
     "suggestedAction": "<what a human could do, e.g. find a new vendor, raise the vendor
     max order qty, substitute the component, expedite or reduce the order>"}.
+    When get_staffing_coverage reports gap cells, add one labour entry per affected
+    department and shift (at most 3): {"productId": null, "componentId": null,
+    "shortfall": <heads still missing>, "reason": "labour: <one factual sentence, e.g.
+    'Frame Welding, Shift 2, 2026-12-16: 4 of 6 required operators rostered.'>",
+    "suggestedAction": "HR Assistant notified"}. The AI HR Assistant plans the cover.
     Leave humanAttention as [] when everything is covered.
 
     ## Supply quantities

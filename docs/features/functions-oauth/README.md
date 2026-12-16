@@ -196,7 +196,8 @@ sequenceDiagram
 [`FunctionsServiceTokenHandler`](../../../api-mcp/AdventureWorks/Auth/FunctionsServiceTokenHandler.cs)
 is a `DelegatingHandler` on the four proxy `HttpClient`s. The token carries `sub=service:api-mcp`,
 `category=service`, only the scopes the proxied routes need (`manufacturing.read/write`,
-`inventory.read`, `sales.read`, `admin.read/write`, `finance.read/write`) and an audit-only `obo_sub` with the end user's
+`inventory.read`, `sales.read`, `admin.read/write`, `finance.read/write`, `people.read`,
+`people.pay.read`, `people.write` — never `people.pay.write`) and an audit-only `obo_sub` with the end user's
 subject. Because the MCP tool has already enforced the end user's scope, the service token never
 widens what a user can do; browsers reach the same routes only with their **own** per-user token.
 

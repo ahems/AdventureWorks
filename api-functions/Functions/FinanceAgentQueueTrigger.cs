@@ -46,6 +46,7 @@ public class FinanceAgentQueueTrigger
     private readonly WebPubSubService _webPubSub;
     private readonly DecisionService _decisions;
     private readonly TelemetryClient? _telemetry;
+    private readonly AgentHandoffFlows? _handoffs;
     private readonly string _agentEndpoint;
     private readonly string _projectEndpoint;
     private readonly string _functionsBaseUrl;
@@ -60,7 +61,8 @@ public class FinanceAgentQueueTrigger
         WebPubSubService webPubSub,
         DecisionService decisions,
         IConfiguration configuration,
-        TelemetryClient? telemetry = null)
+        TelemetryClient? telemetry = null,
+        AgentHandoffFlows? handoffs = null)
     {
         _logger            = logger;
         _configService     = configService;
@@ -71,6 +73,7 @@ public class FinanceAgentQueueTrigger
         _webPubSub         = webPubSub;
         _decisions         = decisions;
         _telemetry         = telemetry;
+        _handoffs          = handoffs;
         _agentEndpoint     = configuration["FINANCE_AGENT_ENDPOINT"] ?? string.Empty;
         _projectEndpoint   = configuration["AI_FOUNDRY_PROJECT_ENDPOINT"] ?? string.Empty;
         _functionsBaseUrl  = (configuration["API_FUNCTIONS_URL"] ?? string.Empty).TrimEnd('/');
@@ -115,6 +118,8 @@ public class FinanceAgentQueueTrigger
             _logger.LogInformation("[FinanceAgentQueue] Agent is Off — discarding RunId={RunId}.", msg.RunId);
             await _runService.CompleteRunAsync(msg.RunId,
                 "Agent was switched to Off — review skipped without analysis.", null, null, null, null);
+            if (msg.HandoffId is { } skippedHandoff && _handoffs is not null)
+                await _handoffs.CompleteAsync(skippedHandoff, false, "The AI Finance Manager is Off.");
             return;
         }
 
@@ -158,6 +163,8 @@ public class FinanceAgentQueueTrigger
                 proposals = await CreateProposalsAsync(msg.RunId, result.Recommendations);
             if (mode == FinanceAgentMode.Guided && proposals.Count > 0)
                 await TriageProposalsAsync(proposals, result.FindingsSummary, msg.RunId);
+            if (_handoffs is not null && proposals.Count > 0)
+                await _handoffs.AutoSendFinanceProposalsAsync(msg.RunId, msg.HandoffId is not null, proposals);
 
             var attention = AttentionFor(result.Recommendations, proposals);
             await _runService.CompleteRunAsync(msg.RunId, result.FindingsSummary, result.RootCauses, result.ToolsUsed,
@@ -165,6 +172,8 @@ public class FinanceAgentQueueTrigger
                 result.ToolEvidenceJson, result.MetricsJson, attention);
 
             _logger.LogInformation("[FinanceAgentQueue] RunId={RunId} completed.", msg.RunId);
+            if (msg.HandoffId is { } completedHandoff && _handoffs is not null)
+                await _handoffs.CompleteAsync(completedHandoff, true);
             await _webPubSub.SendToGroupAsync(Group, new
             {
                 @event = "run-completed",
@@ -196,7 +205,10 @@ public class FinanceAgentQueueTrigger
         }
     }
 
-    internal static bool IsKnownTrigger(string? trigger) => trigger is "manual" or "cash-floor" or "runway";
+    internal static bool IsKnownTrigger(string? trigger) => trigger is "manual" or "cash-floor" or "runway" or HrHandoffTrigger;
+
+    /// <summary>A review requested by the AI HR Assistant through an agent hand-off.</summary>
+    internal const string HrHandoffTrigger = "hr-handoff";
 
     /// <summary>Guided runs the hosted agent as ProposePending; Decision triage happens afterwards here.</summary>
     public static FinanceAgentMode HostedAgentMode(FinanceAgentMode mode) =>
@@ -212,7 +224,18 @@ public class FinanceAgentQueueTrigger
             $"CashFloorUsd={FinanceProposalValidator.Usd(msg.CashFloorUsd)}\n" +
             $"Mode={agentMode} ({(int)agentMode})\n" +
             $"RunID={msg.RunId}\n" +
-            (stepCallbackUrl != null ? $"StepCallbackUrl={stepCallbackUrl}\n" : "");
+            (stepCallbackUrl != null ? $"StepCallbackUrl={stepCallbackUrl}\n" : "") +
+            HandoffContext(msg);
+    }
+
+    /// <summary>Hand-off context for hr-handoff runs (one line each; the summary carries no PII).</summary>
+    internal static string HandoffContext(FinanceAgentQueueMessage msg)
+    {
+        if (msg.HandoffId is null) return "";
+        var summary = Regex.Replace(msg.HandoffSummary ?? "", @"\s+", " ").Trim();
+        return $"HandoffId={msg.HandoffId}\n" +
+            "HandoffFrom=hr-agent\n" +
+            (summary.Length > 0 ? $"HandoffSummary={summary}\n" : "");
     }
 
     private async Task TryRecordEvidenceAsync(string runId, string body)
@@ -470,6 +493,8 @@ public class FinanceAgentQueueTrigger
         BackgroundWorkTelemetry.Outcome("failed");
         _logger.LogError("[FinanceAgentQueue] RunId={RunId} failed: {Error}", msg.RunId, error);
         await _runService.FailRunAsync(msg.RunId, error);
+        if (msg.HandoffId is { } failedHandoff && _handoffs is not null)
+            await _handoffs.CompleteAsync(failedHandoff, false, "The AI Finance Manager run failed.");
         await _webPubSub.SendToGroupAsync(Group, new { @event = "run-completed", runId = msg.RunId, status = "failed" });
         // Runtime retries still apply; poison transfer is not confirmed here.
         throw new InvalidOperationException($"Max retries exceeded for RunId={msg.RunId}");

@@ -17,10 +17,15 @@ public sealed class DatabaseChangeNotifications(
     OrderPlacedProcessor orders,
     IWorkOrderShortageCleanup shortages,
     ILogger<DatabaseChangeNotifications> logger,
-    IFinanceAgentTrigger? financeTrigger = null)
+    IFinanceAgentTrigger? financeTrigger = null,
+    StaffingCoverageService? coverage = null,
+    IPeopleAgentEnqueuer? peopleEnqueuer = null)
 {
     public const string OrderHeaderTable = "Sales.SalesOrderHeader";
     public const string FinanceAccountTable = "Finance.Account";
+    public const string WorkOrderRoutingTable = "Production.WorkOrderRouting";
+    public static readonly TimeSpan CoverageCheckInterval = TimeSpan.FromMinutes(5);
+    private static long _lastCoverageCheckTicks;
 
     private static readonly Dictionary<string, string[]> Groups = new(StringComparer.Ordinal)
     {
@@ -47,7 +52,12 @@ public sealed class DatabaseChangeNotifications(
         ["Sales.SpecialOffer"] = ["promotions"],
         ["Sales.CurrencyRate"] = ["finance"],
         ["Sales.SpecialOfferProduct"] = ["promotions"],
-        ["Finance.Account"] = ["finance"]
+        ["Finance.Account"] = ["finance"],
+        ["People.Timecard"] = ["people"],
+        ["People.TimeOffRequest"] = ["people"],
+        ["People.RosterAssignment"] = ["people"],
+        ["HumanResources.EmployeeDepartmentHistory"] = ["people"],
+        ["HumanResources.EmployeePayHistory"] = ["people"]
     };
 
     public static IReadOnlyCollection<string> StreamedTables => Groups.Keys;
@@ -146,6 +156,20 @@ public sealed class DatabaseChangeNotifications(
                 logger.LogWarning(ex, "Finance agent cash trigger evaluation failed; the next Finance.Account change re-evaluates.");
             }
         }
+        if (coverage is not null && peopleEnqueuer is not null && changes.Any(change => change.Entity == WorkOrderRoutingTable)
+            && TryClaimCoverageCheck(DateTime.UtcNow))
+        {
+            // Advisory staffing check: new operation demand may open roster gaps. Throttled per instance;
+            // the enqueuer applies the HR assistant's per-location cool-down. Never retries the batch.
+            try
+            {
+                await coverage.DetectAndEnqueueAsync(peopleEnqueuer);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Staffing coverage check after work-order routing changes failed; a later change re-checks.");
+            }
+        }
         attempt.Tag("orders.placed", placedOrders.Count);
         attempt.Tag("workorders.deleted", deletedWorkOrders.Count);
         if (failures.Count > 0)
@@ -154,6 +178,13 @@ public sealed class DatabaseChangeNotifications(
             throw new AggregateException("One or more placed orders could not be processed.", failures);
         }
         attempt.Complete();
+    }
+
+    internal static bool TryClaimCoverageCheck(DateTime nowUtc)
+    {
+        var last = Interlocked.Read(ref _lastCoverageCheckTicks);
+        if (nowUtc.Ticks - last < CoverageCheckInterval.Ticks) return false;
+        return Interlocked.CompareExchange(ref _lastCoverageCheckTicks, nowUtc.Ticks, last) == last;
     }
 }
 

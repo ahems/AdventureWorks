@@ -27,6 +27,9 @@ IDENTITIES = {
     "finance": ("wendy0@adventure-works.com", "Finance1234!",
                 "adventureworks-admin", "http://localhost:5174/oauth/callback",
                 "finance-admin"),
+    "hr": ("paula0@adventure-works.com", "People1234!",
+           "adventureworks-admin", "http://localhost:5174/oauth/callback",
+           "hr-admin"),
     "it-admin": ("jean0@adventure-works.com", "ItAdmin1234!",
                  "adventureworks-admin", "http://localhost:5174/oauth/callback",
                  "it-admin"),
@@ -47,9 +50,11 @@ SCOPES = {
     "admin": "mcp.access realtime.connect products.read sales.read customers.read customers.write "
              "inventory.read orders.read orders.write manufacturing.read "
              "manufacturing.write admin.read admin.write mcp.admin monitoring.read monitoring.write "
-             "finance.read finance.write",
+             "finance.read finance.write people.read people.pay.read",
     "finance": "mcp.access realtime.connect products.read sales.read customers.read orders.read "
                "inventory.read manufacturing.read admin.read finance.read finance.write",
+    "hr": "mcp.access realtime.connect products.read admin.read "
+          "people.read people.write people.pay.read people.pay.write",
     "it-admin": "mcp.access realtime.connect products.read sales.read customers.read customers.write "
                 "inventory.read orders.read orders.write manufacturing.read admin.read admin.write",
     "sales": "mcp.access realtime.connect products.read sales.read customers.read customers.write "

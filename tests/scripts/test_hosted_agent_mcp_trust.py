@@ -23,6 +23,8 @@ ENDPOINT = ("https://account.services.ai.azure.com/api/projects/project/agents/"
 
 FINANCE = "3a3f63e6-0000-0000-0000-000000000007"
 FINANCE_ENDPOINT = ENDPOINT.replace("/manufacturing-agent/", "/finance-agent/")
+PEOPLE = "3a3f63e6-0000-0000-0000-000000000008"
+PEOPLE_ENDPOINT = ENDPOINT.replace("/manufacturing-agent/", "/people-agent/")
 
 
 def agent(principal=HOSTED, kind="hosted", name="manufacturing-agent"):
@@ -183,6 +185,37 @@ class HostedAgentMcpTrustTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     trust.resolve_trust(endpoint, "group", "app", "identity", SUBSCRIPTION, agent_name=name)
                 read.assert_not_called()
+
+    def test_people_agent_chains_after_finance_with_its_own_profile_and_distinct_principal(self):
+        result, calls = self.resolve(deployed=agent(PEOPLE, name="people-agent"), endpoint=PEOPLE_ENDPOINT,
+                                     configured=settings(f"{SHARED},{HOSTED},{FINANCE}"), agent_name="people-agent",
+                                     trusted_override=f"{SHARED},{HOSTED},{FINANCE}",
+                                     distinct_from=[HOSTED, FINANCE])
+        self.assertEqual(result["trusted"], f"{SHARED},{HOSTED},{FINANCE},{PEOPLE}")
+        self.assertEqual(result["hosted"], PEOPLE)
+        self.assertIn("MCP_HOSTED_PEOPLE_PRINCIPAL_ID", calls[2].args[0][-1])
+        for shared in (HOSTED, FINANCE):
+            with self.subTest(shared=shared), self.assertRaises(ValueError):
+                self.resolve(deployed=agent(shared, name="people-agent"), endpoint=PEOPLE_ENDPOINT,
+                             agent_name="people-agent", distinct_from=[HOSTED, FINANCE])
+
+    def test_root_hook_chains_people_trust_after_finance(self):
+        hook = (ROOT / "scripts/hooks/postdeploy.sh").read_text()
+        self.assertIn('redirect_env_pairs+=("MCP_HOSTED_PEOPLE_PRINCIPAL_ID=$people_principal")', hook)
+        published = hook.index('get_azd_value "AGENT_PEOPLE_AGENT_RESPONSES_ENDPOINT"')
+        fallback = hook.index('people_endpoint=$(get_azd_value "PEOPLE_AGENT_ENDPOINT")')
+        finance = hook.index('--agent-name "finance-agent"')
+        people = hook.index('--agent-name "people-agent"')
+        self.assertLess(published, fallback)
+        self.assertLess(finance, people)
+        people_call = hook[people:hook.index("people_principal=", people)]
+        self.assertIn('--trusted "$hosted_trust"', people_call)
+        self.assertIn('--distinct-from "$hosted_principal"', people_call)
+        self.assertIn('--distinct-from "$finance_principal"', people_call)
+        self.assertLess(people, hook.index('redirect_env_pairs+=("MCP_TRUSTED_SERVICE_PRINCIPAL_IDS='))
+        self.assertIn('azd env set "PEOPLE_AGENT_ENDPOINT" "$people_endpoint"', hook)
+        functions_hook = (ROOT / "scripts/hooks/api-functions-postdeploy.sh").read_text()
+        self.assertIn('${people_agent_endpoint:+"PEOPLE_AGENT_ENDPOINT=$people_agent_endpoint"}', functions_hook)
 
     def test_missing_finance_endpoint_discovers_live_agent_from_selected_project(self):
         result, calls = self.resolve(deployed=agent(FINANCE, name="finance-agent"), endpoint="",

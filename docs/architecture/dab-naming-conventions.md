@@ -110,7 +110,7 @@ objects are deliberately not in the configuration:
 | Object | Reason | Alternative |
 | ------ | ------ | ----------- |
 | `Person.Address` | `SpatialLocation` uses the SQL `geography` type | `AddressFunctions` in [api-functions](../services/functions.md) |
-| `HumanResources.Employee` | `hierarchyid` columns | `Employee` entity backed by the `HumanResources.vEmployee` view |
+| `HumanResources.Employee` | `hierarchyid` columns | `Employee` entity backed by the `HumanResources.vEmployeeDirectory` view (no PII); hr-admin-only `EmployeeSensitive` backed by `HumanResources.vEmployee` |
 | `Production.Document`, `Production.ProductDocument` | `hierarchyid` column | Not exposed |
 | `Sales.GuestCartSession` | Guest cart state owned by Functions | Cart routes in api-functions |
 | `Person.PasswordResetToken` | Password-reset token hashes owned by Functions | Password reset routes in api-functions |

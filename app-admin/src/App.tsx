@@ -40,6 +40,13 @@ import RequireAuth from "./components/RequireAuth";
 import MonitoringPage from "./pages/MonitoringPage";
 import AiQualityPage from "./pages/AiQualityPage";
 import FinancePage from "./pages/FinancePage";
+import EmployeesPage from "./pages/people/EmployeesPage";
+import DepartmentsShiftsPage from "./pages/people/DepartmentsShiftsPage";
+import TimeAttendancePage from "./pages/people/TimeAttendancePage";
+import StaffingPlanPage from "./pages/people/StaffingPlanPage";
+import CompensationPage from "./pages/people/CompensationPage";
+import RecruitingPage from "./pages/people/RecruitingPage";
+import HrAssistantPage from "./pages/people/HrAssistantPage";
 import NavGuard from "./components/NavGuard";
 
 const queryClient = new QueryClient({
@@ -104,6 +111,13 @@ const App = () => (
                     element={<InventoryTransactionsPage />}
                   />
                   <Route path="/finance" element={<FinancePage />} />
+                  <Route path="/people" element={<EmployeesPage />} />
+                  <Route path="/people/departments" element={<DepartmentsShiftsPage />} />
+                  <Route path="/people/time" element={<TimeAttendancePage />} />
+                  <Route path="/people/staffing" element={<StaffingPlanPage />} />
+                  <Route path="/people/compensation" element={<CompensationPage />} />
+                  <Route path="/people/recruiting" element={<RecruitingPage />} />
+                  <Route path="/people/assistant" element={<HrAssistantPage />} />
                   <Route path="/reports" element={<ReportsPage />} />
                   <Route
                     path="/product-profitability"

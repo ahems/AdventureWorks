@@ -841,6 +841,7 @@ public class WarehouseService
     {
         var byShift = new Dictionary<int, (string name, int total, int avail, int working, int offShift)>();
         int total = 0, working = 0, available = 0, offShift = 0, unavailable = 0;
+        var overlay = await WorkforceRosterOverlay.GetAsync(_connectionString, _logger);
 
         await foreach (var e in _tableClient.QueryAsync<TableEntity>(
             filter: $"PartitionKey eq '{PART_WORKFORCE}'"))
@@ -848,7 +849,7 @@ public class WarehouseService
             total++;
             int shiftId    = e.GetInt32("ShiftId") ?? 1;
             string shiftName = e.GetString("ShiftName") ?? "Day";
-            string status  = GetEffectiveWorkerStatus(e);
+            string status  = GetEffectiveWorkerStatus(e, overlay);
 
             if (!byShift.ContainsKey(shiftId))
                 byShift[shiftId] = (shiftName, 0, 0, 0, 0);
@@ -877,10 +878,11 @@ public class WarehouseService
     public async Task<List<WarehouseWorkerStatus>> GetWorkersDetailAsync()
     {
         var result = new List<WarehouseWorkerStatus>();
+        var overlay = await WorkforceRosterOverlay.GetAsync(_connectionString, _logger);
         await foreach (var e in _tableClient.QueryAsync<TableEntity>(
             filter: $"PartitionKey eq '{PART_WORKFORCE}'"))
         {
-            string status = GetEffectiveWorkerStatus(e);
+            string status = GetEffectiveWorkerStatus(e, overlay);
             result.Add(new WarehouseWorkerStatus(
                 EmployeeId:         int.TryParse(e.RowKey, out int eid) ? eid : 0,
                 Name:               e.GetString("FullName") ?? "",
@@ -901,10 +903,11 @@ public class WarehouseService
         string operationId, string operationType)
     {
         var workers = new List<TableEntity>();
+        var overlay = await WorkforceRosterOverlay.GetAsync(_connectionString, _logger);
         await foreach (var e in _tableClient.QueryAsync<TableEntity>(
             filter: $"PartitionKey eq '{PART_WORKFORCE}'"))
         {
-            if (GetEffectiveWorkerStatus(e) == "available")
+            if (GetEffectiveWorkerStatus(e, overlay) == "available")
                 workers.Add(e);
         }
 
@@ -1420,9 +1423,12 @@ public class WarehouseService
             Note:           e.GetString("Note"));
     }
 
-    private static string GetEffectiveWorkerStatus(TableEntity e)
+    // Approved People time off makes a warehouse worker unassignable ("on-leave").
+    private static string GetEffectiveWorkerStatus(TableEntity e, RosterOverlaySnapshot? overlay = null)
     {
         string stored = e.GetString("Status") ?? "available";
+        if (stored != "working" && overlay != null && int.TryParse(e.RowKey, out var beid) && overlay.OnLeave.Contains(beid))
+            return "on-leave";
         if (stored == "working")
         {
             // Auto-release if safety timeout expired

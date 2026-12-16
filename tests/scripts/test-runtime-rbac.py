@@ -296,6 +296,7 @@ def selected_service_profile(deployment, identity):
         environment = containers[0]["env"]
         keys = {"MCP_TRUSTED_SERVICE_PRINCIPAL_IDS", "MCP_FUNCTIONS_PRINCIPAL_ID",
                 "MCP_HOSTED_MANUFACTURING_PRINCIPAL_ID", "MCP_HOSTED_FINANCE_PRINCIPAL_ID",
+                "MCP_HOSTED_PEOPLE_PRINCIPAL_ID",
                 "MCP_PUBLIC_BASE_URL", "MCP_RESOURCE_IDENTIFIER"}
         items = [item for item in environment if item.get("name") in keys]
         if len(items) != len({item["name"] for item in items}):
@@ -321,13 +322,21 @@ def selected_service_profile(deployment, identity):
                 raise ValueError("Finance agent is not a hosted agent")
             finance = finance_latest["instance_identity"]["principal_id"]
             expected_trust.add(str(uuid.UUID(finance)))
+        people = None
+        if "people-agent" in agents:
+            people_latest = agents["people-agent"]["versions"]["latest"]
+            if people_latest["definition"]["kind"] != "hosted":
+                raise ValueError("People agent is not a hosted agent")
+            people = people_latest["instance_identity"]["principal_id"]
+            expected_trust.add(str(uuid.UUID(people)))
         if (latest["definition"]["kind"] != "hosted" or
-                not auth.mcp_service_profiles_match(configured, identity["principalId"], hosted, finance) or
+                not auth.mcp_service_profiles_match(configured, identity["principalId"], hosted, finance, people) or
                 auth.parse_principal_id_allowlist(configured["MCP_TRUSTED_SERVICE_PRINCIPAL_IDS"]) !=
                 expected_trust):
             raise ValueError("MCP service trust or profile does not match the deployed identities")
         return {"origin": origin, "revision": revision, "hosted": str(uuid.UUID(hosted)),
-                "finance": str(uuid.UUID(finance)) if finance is not None else None}
+                "finance": str(uuid.UUID(finance)) if finance is not None else None,
+                "people": str(uuid.UUID(people)) if people is not None else None}
     except (KeyError, TypeError, ValueError, AttributeError) as error:
         raise auth.EvidenceError("Selected MCP revision and service identity profiles could not be confirmed") from error
 

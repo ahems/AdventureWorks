@@ -45,7 +45,7 @@ lists every user-visible feature with its route, backend and documentation page.
 - **AI and agents** ([docs](docs/architecture/ai-architecture.md)) — 15 Microsoft Foundry prompt
   agents plus hosted Manufacturing and Finance agents that can observe, propose or autonomously act on
   production, procurement and company cash, with human approval of proposals.
-- **MCP server** ([docs](docs/services/api-mcp.md)) — 69 MCP tools with per-tool OAuth scopes,
+- **MCP server** ([docs](docs/services/api-mcp.md)) — 82 MCP tools with per-tool OAuth scopes,
   ownership checks and confirmation prompts for destructive actions; explore them with the bundled
   [MCP Inspector](docs/apps/mcp-inspector.md).
 - **Real-time updates** ([docs](docs/architecture/realtime-eventing.md)) — server mutations push events
@@ -113,7 +113,7 @@ The demo deploys these Azure services (details in
   new-order processing arrive through Azure SQL Change Event Streaming and Event Hubs, so the app
   scales to zero when idle.
 - **api-mcp** on Container Apps — a self-contained OpenIddict OAuth authorization server that signs
-  in AdventureWorks database users and issues resource-bound tokens, plus the MCP server with 69 tools.
+  in AdventureWorks database users and issues resource-bound tokens, plus the MCP server with 82 tools.
 - **Microsoft Foundry** — chat and embedding model deployments, 15 prompt agents and the hosted Manufacturing
   and Finance agents.
 - **Platform services** — Azure SQL Database (serverless, private endpoint only), Storage (queues,

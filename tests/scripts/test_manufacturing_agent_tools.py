@@ -23,7 +23,7 @@ class ManufacturingAgentToolTests(unittest.TestCase):
         policies = dict(re.findall(r'new\("([^"]+)",\s*OAuthScopes\.(\w+)', REGISTRY.read_text()))
         scope_values = dict(re.findall(r'public const string (\w+)\s*=\s*"([^"]+)"', SCOPES.read_text()))
         requested = re.findall(r'"([^"]+)"', re.search(r"ReadScopes\s*=\s*\[(.*?)\]", source, re.S).group(1))
-        self.assertEqual(len(names), 20)
+        self.assertEqual(len(names), 21)
         self.assertEqual(len(names), len(set(names)))
         self.assertEqual(set(names) - policies.keys(), set())
         self.assertTrue(all(re.fullmatch(r"[a-z]+(?:_[a-z]+)*", name) for name in names))
@@ -41,6 +41,8 @@ class ManufacturingAgentToolTests(unittest.TestCase):
         self.assertIn("get_production_feasibility", names)
         self.assertIn("begin_manufacturing_run", names)
         self.assertIn("place_supply_order", names)
+        self.assertIn("get_staffing_coverage", reads)
+        self.assertIn("people.read", requested)
 
     def test_instructions_refer_to_wire_names_not_csharp_method_names(self):
         instructions = PROGRAM.read_text().split('const string instructions = """', 1)[1].split('""";', 1)[0]

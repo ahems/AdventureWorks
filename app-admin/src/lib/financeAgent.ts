@@ -69,12 +69,12 @@ export const PROPOSAL_KIND_LABELS: Record<string, string> = {
 };
 
 const HANDOFF_LABELS: Record<string, string> = {
-  "hr-agent": "HR agent",
+  "hr-agent": "AI HR Assistant",
   "manufacturing-agent": "Manufacturing agent",
   "supply-chain-agent": "Supply chain agent",
 };
 
-/** Human label for a hand-off target, e.g. "hr-agent" → "HR agent". */
+/** Human label for a hand-off target, e.g. "hr-agent" → "AI HR Assistant". */
 export function handoffLabel(handoff: string | null | undefined): string | null {
   if (!handoff) return null;
   if (HANDOFF_LABELS[handoff]) return HANDOFF_LABELS[handoff];
@@ -170,7 +170,11 @@ export const TRIGGER_LABELS: Record<string, string> = {
   manual: "Manual review",
   "cash-floor": "Cash below floor",
   runway: "Runway below minimum",
+  "hr-handoff": "From HR",
 };
+
+/** Runs started by an AI HR Assistant hand-off carry a "From HR" badge. */
+export const isFromHr = (run: { trigger?: string | null }) => run.trigger === "hr-handoff";
 
 /** Hours (1–72) to keep the current auto-shutoff when other settings are saved; undefined = none. */
 export function remainingShutoffHours(autoShutoffAt: string | null | undefined, now = Date.now()): number | undefined {

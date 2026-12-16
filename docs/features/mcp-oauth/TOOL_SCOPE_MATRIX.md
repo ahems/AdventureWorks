@@ -1,5 +1,5 @@
 ---
-title: MCP tool-to-scope authorization matrix (all 69 tools)
+title: MCP tool-to-scope authorization matrix (all 82 tools)
 summary: Canonical reference for every api-mcp MCP tool, with description, required OAuth scope, access mode, ownership argument and the service principals allowed to call it.
 audience: [developer, security-reviewer, ai-agent]
 components: [api-mcp, api-functions, manufacturing-agent]
@@ -10,9 +10,9 @@ related:
   - docs/services/manufacturing-agent.md
 ---
 
-# MCP tool-to-scope authorization matrix (all 69 api-mcp tools)
+# MCP tool-to-scope authorization matrix (all 82 api-mcp tools)
 
-This is the canonical list of the **69** MCP tools that api-mcp exposes at `/mcp`, across 6 tool classes, with the authorization rule applied to each one.
+This is the canonical list of the **82** MCP tools that api-mcp exposes at `/mcp`, across 7 tool classes, with the authorization rule applied to each one.
 
 **How this page is maintained.** It is hand-maintained. The rules it describes are enforced in code:
 
@@ -31,11 +31,11 @@ To compare this page with the code, run the `AuthInventoryTests` test in `api-mc
 | **Required scope** | The single business-domain OAuth scope the access token must carry. Enforced server-side before the tool body runs. |
 | **Access mode** | `Public` = any holder of the scope. `Self-or-internal (ownership)` = consumers may act only on their own records (server-resolved `CustomerID`), internal roles are unrestricted. `Internal-only` = requires the scope **and** a non-consumer category (defense-in-depth even if a token carried the scope). |
 | **Ownership arg** | For ownership-checked tools, the tool argument whose customer identifier is validated/overwritten against the caller's server-resolved `CustomerID`. A client-supplied value can never widen access. |
-| **Service-principal callers** | Workload identities (not users) allowed to call the tool. **Functions** = the Azure Functions app's managed identity (12 tools). **Hosted Manufacturing agent** = the Foundry hosted Manufacturing agent's identity (20 tools). **Hosted Finance agent** = the Foundry hosted Finance agent's identity (14 tools; its four action tools also require the FullyAutonomous finance agent mode). `—` = user tokens only. |
+| **Service-principal callers** | Workload identities (not users) allowed to call the tool. **Functions** = the Azure Functions app's managed identity (12 tools). **Hosted Manufacturing agent** = the Foundry hosted Manufacturing agent's identity (21 tools). **Hosted Finance agent** = the Foundry hosted Finance agent's identity (14 tools; its four action tools also require the FullyAutonomous finance agent mode). **Hosted People agent** = the Foundry hosted AI HR Assistant's identity (16 tools; it never receives `people.pay.write`). `—` = user tokens only. |
 
 Every authenticated MCP connection additionally requires the baseline **`mcp.access`**
 scope (validated on `/mcp` before any tool dispatch). The scopes below are *in addition*
-to `mcp.access`. `tools/list` returns all 69 tools to every caller; authorization is enforced when a tool is called.
+to `mcp.access`. `tools/list` returns all 82 tools to every caller; authorization is enforced when a tool is called.
 
 Five tools ask the user to confirm before they run (MCP elicitation): `begin_manufacturing_run`, `stop_manufacturing`, `update_scrap_configuration`, `update_location_configuration` and `reset_all_simulators`.
 
@@ -45,21 +45,24 @@ Five tools ask the user to confirm before they run (MCP elicitation): `begin_man
 | -------------- | ---------- |
 | `manufacturing.read` | 22 |
 | `finance.read` | 10 |
+| `people.read` | 9 |
 | `manufacturing.write` | 9 |
 | `products.read` | 7 |
 | `sales.read` | 6 |
 | `finance.write` | 5 |
 | `orders.read` | 3 |
+| `people.write` | 3 |
 | `admin.write` | 2 |
 | `customers.read` | 2 |
 | `inventory.read` | 1 |
 | `admin.read` | 1 |
 | `mcp.admin` | 1 |
-| **Total** | **69** |
+| `people.pay.read` | 1 |
+| **Total** | **82** |
 
 | Access mode | Tool count |
 | ----------- | ---------- |
-| Internal-only | 59 |
+| Internal-only | 72 |
 | Public | 7 |
 | Self-or-internal (ownership) | 3 |
 
@@ -71,6 +74,7 @@ Five tools ask the user to confirm before they run (MCP elicitation): `begin_man
 | `FinanceMcpTools` | 15 |
 | `CustomerGeneratorMcpTools` | 2 |
 | `SimulatorMcpTools` | 1 |
+| `PeopleMcpTools` | 13 |
 
 ## Matrix by tool class
 
@@ -103,7 +107,7 @@ Five tools ask the user to confirm before they run (MCP elicitation): `begin_man
 
 | Tool (MCP wire name) | Description | Required scope | Access mode | Ownership arg | Service-principal callers |
 | -------------------- | ----------- | -------------- | ----------- | ------------- | ------------------------- |
-| `get_finance_overview` | Get the company cash position: per-currency balances with USD equivalents, opening balance, total inflows/outflows and net movement per category. | `finance.read` | Internal-only | — | Hosted Finance agent |
+| `get_finance_overview` | Get the company cash position: per-currency balances with USD equivalents, opening balance, total inflows/outflows and net movement per category. | `finance.read` | Internal-only | — | Hosted Finance agent, Hosted People agent |
 | `get_cash_flow` | Get cash flow in hour, day or week buckets with inflow, outflow, net, closing balance and net per category. | `finance.read` | Internal-only | — | Hosted Finance agent |
 | `get_cash_breakdown` | Break cash inflows or outflows down by category, source type, vendor, product, product category, location or employee. | `finance.read` | Internal-only | — | Hosted Finance agent |
 | `get_working_capital` | Get working-capital indicators: cash, inventory value, paid-but-unreceived purchase orders and unshipped customer orders. | `finance.read` | Internal-only | — | Hosted Finance agent |
@@ -112,7 +116,7 @@ Five tools ask the user to confirm before they run (MCP elicitation): `begin_man
 | `get_promotion_performance` | Measure promotion (Sales.SpecialOffer) performance: discount given away, net revenue, cost and gross profit. | `finance.read` | Internal-only | — | Hosted Finance agent |
 | `get_ship_method_costs` | Compare freight charged on sales orders with freight paid on purchase orders by ship method. | `finance.read` | Internal-only | — | Hosted Finance agent |
 | `get_store_profitability` | Rank B2B stores by revenue, gross profit and unshipped orders, with each store's credit-hold status. | `finance.read` | Internal-only | — | Hosted Finance agent |
-| `get_payroll_summary` | Summarise payroll by department: headcount, annualised pay, pay-rate changes and Payroll cash paid. | `finance.read` | Internal-only | — | Hosted Finance agent |
+| `get_payroll_summary` | Summarise payroll by department: headcount, annualised pay, pay-rate changes and Payroll cash paid. | `finance.read` | Internal-only | — | Hosted Finance agent, Hosted People agent |
 | `change_product_list_price` | Change a finished good's ListPrice within 0.5x–2x of the current price; a reason is mandatory. | `finance.write` | Internal-only | — | Hosted Finance agent |
 | `discontinue_product` | Discontinue a finished good so it is no longer sold or built; a reason is mandatory. | `finance.write` | Internal-only | — | Hosted Finance agent |
 | `adjust_promotion` | Reduce a promotion's discount or end it now; a reason is mandatory. | `finance.write` | Internal-only | — | Hosted Finance agent |
@@ -140,7 +144,7 @@ Five tools ask the user to confirm before they run (MCP elicitation): `begin_man
 | `get_active_manufacturing_operations` | List all manufacturing routing operations that are currently in progress, including elapsed time, product name, location, and operation sequence number. | `manufacturing.read` | Internal-only | — | Hosted Manufacturing agent |
 | `begin_manufacturing_run` | Start a new manufacturing production run for a finished good. Explodes the bill of materials, creates work orders for all components, and queues routing operations. | `manufacturing.write` | Internal-only | — | Hosted Manufacturing agent |
 | `stop_manufacturing` | Stop the manufacturing simulation by clearing the production queue. In-flight operations will finish but no new ones will be started. | `manufacturing.write` | Internal-only | — | — |
-| `get_manufacturing_workforce` | Get a headcount summary of the manufacturing workforce grouped by production location and shift. Shows total workers and how many are currently active. | `manufacturing.read` | Internal-only | — | — |
+| `get_manufacturing_workforce` | Get a headcount summary of the manufacturing workforce grouped by production location and shift. Shows total workers and how many are currently active. | `manufacturing.read` | Internal-only | — | Hosted People agent |
 | `get_manufacturing_scrap_events` | Retrieve scrap events recorded during manufacturing. Optionally filter by vendorId to investigate scrap attributable to components from a specific supplier. | `manufacturing.read` | Internal-only | — | — |
 | `get_vendor_quality_report` | Get an aggregated quality report per supplier vendor showing total components supplied, number of scrap events, total scrapped quantity, and scrap rate. | `manufacturing.read` | Internal-only | — | — |
 | `get_scrap_configuration` | Get the current per-location scrap failure rates and applicable scrap reason codes. Use this to understand the current quality configuration of each production station before making adjustments. | `manufacturing.read` | Internal-only | — | — |
@@ -172,3 +176,21 @@ Five tools ask the user to confirm before they run (MCP elicitation): `begin_man
 | `cancel_supply_order` | Cancel a pending supply chain purchase order. Only orders in 'pending' status can be cancelled. | `manufacturing.write` | Internal-only | — | — |
 | `restock_vendor_inventory` | Trigger an immediate restock of a vendor's simulated inventory — useful when testing or when vendor stock has been depleted through orders. | `manufacturing.write` | Internal-only | — | — |
 | `propose_supply_order` | Propose placing a supply order with a vendor, pending human approval. Use this instead of PlaceSupplyOrder when the agent mode is ProposePending. | `manufacturing.write` | Internal-only | — | — |
+
+### PeopleMcpTools (13 tools)
+
+| Tool (MCP wire name) | Description | Required scope | Access mode | Ownership arg | Service-principal callers |
+| -------------------- | ----------- | -------------- | ----------- | ------------- | ------------------------- |
+| `get_people_overview` | Get the People (HR) overview: total headcount split into hourly and salaried staff, headcount per department (with department group), open timecard exceptions, pending time-off requests, uncovered roster shifts in the next 7 days and the current pay period (id, dates, status). | `people.read` | Internal-only | — | Hosted People agent |
+| `search_employees` | Search the employee directory. | `people.read` | Internal-only | — | Hosted People agent |
+| `get_employee_profile` | Get one employee's work profile: job title, department, shift, manager and direct-report count, vacation and sick-leave balances (hours), department/shift history, work-centre qualifications (location and level), the last 10 timecards and roster assignments for the next 14 days. | `people.read` | Internal-only | — | Hosted People agent |
+| `get_org_chart` | Get the organisation chart of current employees (up to 300 nodes): businessEntityId, full name, job title, department, managerId, organisation level and direct-report count. | `people.read` | Internal-only | — | Hosted People agent |
+| `get_timecard_exceptions` | List timecards that have exceptions (for example missed punch, overtime, short rest, late or unrostered) with employee, work date, shift, department, work centre, clock in/out, regular, overtime and operation hours, exception codes and decision status, plus a summary (total, clean, exceptions, counts by exception code, approved, pending). | `people.read` | Internal-only | — | Hosted People agent |
+| `get_time_off_calendar` | List time-off requests (approved, pending and rejected) in a date range: employee, department, leave type, start and end dates, hours, status, decision, remaining balance after the request and the number of roster assignments it conflicts with. | `people.read` | Internal-only | — | Hosted People agent |
+| `get_staffing_coverage` | Compare staffing demand with the roster for every work date × department × work centre × shift cell: required heads, published rostered heads, draft heads, available qualified staff, staff on leave and status 'gap', 'ok' or 'over', plus the total gap count. | `people.read` | Internal-only | — | Hosted Manufacturing agent, Hosted People agent |
+| `get_qualified_available_staff` | List candidate employees for one roster cell with eligibility: qualification level, current shift, hours already worked this week, consecutive days worked, whether the 10-hour rest rule is met, whether they are on leave or already rostered, an overall eligible flag and the reasons when not eligible. | `people.read` | Internal-only | — | Hosted People agent |
+| `get_recruiting_pipeline` | List recruiting candidates parsed from their résumés: name, current title, years of experience, skills, education and a short summary (no address, phone or email). | `people.read` | Internal-only | — | Hosted People agent |
+| `get_compensation_summary` | Get aggregate compensation (people.pay.read): pay bands per job title (count, min, median, max, pay frequency; suppressed when fewer than 5 people), annualised pay per department, recent rate changes, pay-equity aggregates by department, shift and tenure only (groups under 5 suppressed), and payroll reconciliation per pay period (timecard pay, salaried pay, operation-posted and payroll-run-posted amounts, gap). | `people.pay.read` | Internal-only | — | Hosted People agent |
+| `draft_roster_assignments` | Create Draft roster assignments (people.write) for one AI HR Assistant run: each item rosters one employee on one work date, shift and department (optionally a work centre). | `people.write` | Internal-only | — | Hosted People agent |
+| `publish_roster_drafts` | Publish the Draft roster assignments that this AI HR Assistant run created (people.write) for a date range, making them the operational roster (manufacturing is notified). | `people.write` | Internal-only | — | Hosted People agent |
+| `approve_clean_timecards` | Approve exception-free timecards for a pay period (people.write). | `people.write` | Internal-only | — | Hosted People agent |

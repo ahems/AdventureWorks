@@ -13,6 +13,7 @@ internal sealed class McpServiceAuthentication(TokenCredential credential, HttpC
     private static readonly string[] ReadScopes =
     [
         "mcp.access", "products.read", "orders.read", "inventory.read", "manufacturing.read",
+        "people.read",
     ];
 
     private static readonly string[] ReadTools =
@@ -26,6 +27,7 @@ internal sealed class McpServiceAuthentication(TokenCredential credential, HttpC
         "get_supply_catalog", "get_supply_quote",
         "get_active_supply_orders", "get_supply_order_history",
         "get_order_details", "check_inventory_availability", "get_product_details",
+        "get_staffing_coverage",
     ];
 
     internal static string[] GetToolsForMode(string mode) =>

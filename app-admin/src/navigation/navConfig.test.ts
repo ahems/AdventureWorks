@@ -67,8 +67,10 @@ describe("persona lock states", () => {
     expect(lockedItemIds("executive-admin")).toEqual([]);
   });
 
-  it("locks only Finance and executive pages for Jean", () => {
-    expect(lockedItemIds("it-admin")).toEqual(["ai-quality", "finance", "monitoring"]);
+  it("locks only Finance, People and executive pages for Jean", () => {
+    expect(lockedItemIds("it-admin").sort()).toEqual(
+      ["ai-quality", "finance", "monitoring", "people-assistant", "people-compensation", "people-departments", "people-employees", "people-recruiting", "people-staffing", "people-time"].sort(),
+    );
   });
 
   it("opens Finance only to Ken and Wendy", () => {
@@ -94,6 +96,18 @@ describe("persona lock states", () => {
     expect(lockedItemIds("inventory-admin")).not.toContain("inventory-transactions");
   });
 
+  it("opens People to Paula and Ken, Compensation included, and locks Paula out of sales and Finance", () => {
+    const people = NAV_SECTIONS.find((s) => s.id === "people")!;
+    for (const role of ["hr-admin", "executive-admin"]) {
+      const locked = lockedItemIds(role);
+      for (const item of people.items) expect(locked, `${role}: ${item.id}`).not.toContain(item.id);
+    }
+    expect(lockedItemIds("hr-admin")).toEqual(expect.arrayContaining(["orders", "customers", "finance", "reports"]));
+    expect(canFor("executive-admin")(Scopes.PeopleWrite)).toBe(false);
+    const allowed = DEMO_PERSONAS.filter((p) => !lockedItemIds(p.role).includes("people-employees")).map((p) => p.firstName);
+    expect(allowed.sort()).toEqual(["Ken", "Paula"]);
+  });
+
   it("lands each persona on a page it can open, or marks the section locked", () => {
     const finance = NAV_SECTIONS.find((s) => s.id === "finance")!;
     const insights = NAV_SECTIONS.find((s) => s.id === "insights")!;
@@ -106,6 +120,8 @@ describe("persona lock states", () => {
 describe("persona suggestions", () => {
   it.each([
     [Scopes.FinanceRead, undefined, "Wendy"],
+    [Scopes.PeopleRead, undefined, "Paula"],
+    [Scopes.PeoplePayRead, undefined, "Paula"],
     [Scopes.MonitoringRead, undefined, "Ken"],
     [Scopes.OrdersRead, undefined, "Brian"],
     [Scopes.OrdersRead, "sales-admin", "Jean"],

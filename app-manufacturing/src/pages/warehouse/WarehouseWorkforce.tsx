@@ -25,6 +25,8 @@ import {
   fetchWarehouseWorkforceDetail,
   type WarehouseWorkerStatus,
 } from "@/services/warehouseApi";
+import { RosterCoverageBanner, RosterStatusBadge } from "@/components/workforce/RosterStatus";
+import { useManufacturingRoster } from "@/hooks/useManufacturingRoster";
 
 const STATUS_COLOURS: Record<string, string> = {
   available: "bg-green-100 text-green-800",
@@ -45,6 +47,8 @@ const WarehouseWorkforce: React.FC = () => {
     queryKey: ["warehouse-workforce-detail"],
     queryFn: fetchWarehouseWorkforceDetail,
   });
+
+  const { data: roster, isLoading: rosterLoading, byWorker: rosterByWorker } = useManufacturingRoster();
 
   const groupedByShift = React.useMemo(() => {
     if (!workers) return new Map<number, WarehouseWorkerStatus[]>();
@@ -67,6 +71,13 @@ const WarehouseWorkforce: React.FC = () => {
           Three-shift warehouse team — Finished Goods Storage (Location 7).
         </p>
       </div>
+
+      {/* Warehouse roles are rostered without a station (or at Finished Goods Storage). */}
+      <RosterCoverageBanner
+        roster={roster}
+        isLoading={rosterLoading}
+        include={(row) => row.locationId === null || row.locationId === 7}
+      />
 
       {/* Snapshot cards */}
       {snapshotLoading ? (
@@ -258,11 +269,14 @@ const WarehouseWorkforce: React.FC = () => {
                             {w.shiftName}
                           </TableCell>
                           <TableCell>
-                            <Badge
-                              className={`text-xs ${STATUS_COLOURS[w.status] ?? "bg-gray-100 text-gray-800"}`}
-                            >
-                              {w.status}
-                            </Badge>
+                            <div className="flex flex-wrap items-center gap-1">
+                              <Badge
+                                className={`text-xs ${STATUS_COLOURS[w.status] ?? "bg-gray-100 text-gray-800"}`}
+                              >
+                                {w.status}
+                              </Badge>
+                              <RosterStatusBadge entry={rosterByWorker.get(w.employeeId)} />
+                            </div>
                           </TableCell>
                           <TableCell className="text-xs text-muted-foreground max-w-[200px] truncate">
                             {w.currentOperation ?? "—"}

@@ -202,6 +202,16 @@ describe("manufacturing real-time refresh batching", () => {
     unmount();
   });
 
+  it("refreshes the roster and workforce views on roster-published", async () => {
+    const { unmount, invalidateQueries } = setup();
+    emit("manufacturing-ops", "roster-published");
+    await advance(2000);
+    for (const key of ["manufacturing-roster", "workforce", "workforce-detail", "workforce-snapshot"]) {
+      expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: [key] }, { cancelRefetch: false });
+    }
+    unmount();
+  });
+
   it("ignores unknown groups", async () => {
     const { unmount, invalidateQueries } = setup();
     emit("unrelated");

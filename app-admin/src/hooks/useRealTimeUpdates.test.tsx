@@ -49,3 +49,10 @@ describe("finance real-time invalidation", () => {
     unmount();
   });
 });
+
+describe("people real-time invalidation", () => {
+  it("maps the people and people-agent groups to their whole domains", () => {
+    expect(ids(queryKeysForUpdate({ group: "people", event: "people-changed" }))).toEqual(ids([["people"]]));
+    expect(ids(queryKeysForUpdate({ group: "people-agent", event: "people-agent-changed" }))).toEqual(ids([["people-agent"]]));
+  });
+});

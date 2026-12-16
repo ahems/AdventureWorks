@@ -69,7 +69,7 @@ $functions = Get-Content -Raw (Join-Path $PSScriptRoot '../../api-functions/Func
 foreach ($table in $outboxTables) {
     Assert ($functions.Contains('["' + $table + '"]')) "Functions maps streamed table $table to a Web PubSub group"
 }
-Assert ($outboxTables.Count -eq 24) 'All 24 realtime tables, including order inserts and the Finance ledger, are streamed'
+Assert ($outboxTables.Count -eq 29) 'All 29 realtime tables, including order inserts, the Finance ledger and People HR tables, are streamed'
 $seed = Get-Content -Raw (Join-Path $PSScriptRoot '../seed-database.ps1')
 Assert ($seed -match 'if \(\$RealtimeNotificationsOnly\)' -and
     $seed.IndexOf('Realtime Change Event Streaming, order tracking') -lt $seed.IndexOf('Read-ManufacturingOverlays')) 'Migration-only mode exits before any seed artifacts are read/imported'

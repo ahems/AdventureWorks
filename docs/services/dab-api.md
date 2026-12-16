@@ -1,6 +1,6 @@
 ---
 title: Data API builder service (GraphQL, REST and MCP)
-summary: How the DAB container exposes 69 AdventureWorks tables and views as GraphQL, REST and MCP endpoints, how it authenticates callers with api-mcp tokens and roles, and how it is built, started and deployed.
+summary: How the DAB container exposes 70 AdventureWorks tables and views as GraphQL, REST and MCP endpoints, how it authenticates callers with api-mcp tokens and roles, and how it is built, started and deployed.
 audience: [developer, operator, architect, ai-agent]
 components: [api, api-mcp, infra]
 related:
@@ -26,9 +26,9 @@ All three endpoints run in one Azure Container App (`av-api-*`) on port 80 behin
 | MCP | `/mcp` | The MCP Inspector (Foundry agents use the api-mcp tools instead) |
 
 - The `API_URL` azd output is the GraphQL endpoint and already ends in `/graphql/`. Strip that suffix to get the REST and MCP base.
-- DAB exposes **69 entities** (66 tables and 3 views; no stored procedures). Every entity uses DAB's default names: REST path `/api/<Entity>`, GraphQL list `<camelPlural>` and single-record `<camelSingular>_by_pk`. See [DAB entities](../reference/dab-entities.md) for every entity, role and relationship, and [DAB naming conventions](../architecture/dab-naming-conventions.md) for the naming rules.
+- DAB exposes **70 entities** (66 tables and 4 views; no stored procedures). Every entity uses DAB's default names: REST path `/api/<Entity>`, GraphQL list `<camelPlural>` and single-record `<camelSingular>_by_pk`. See [DAB entities](../reference/dab-entities.md) for every entity, role and relationship, and [DAB naming conventions](../architecture/dab-naming-conventions.md) for the naming rules.
 - `Person.Address` is not exposed because its `SpatialLocation` column uses the SQL `geography` type, which DAB does not support. Use the Functions address routes instead.
-- `HumanResources.Employee` is exposed through the `HumanResources.vEmployee` view because the table has `hierarchyid` columns.
+- `HumanResources.Employee` has `hierarchyid` columns, so it is exposed through views: `Employee` reads the no-PII directory view `HumanResources.vEmployeeDirectory` (internal admin roles), and `EmployeeSensitive` reads `HumanResources.vEmployee` for `hr-admin` only.
 - `host.mode` is `production`: database error details are hidden, and the Swagger UI and the Nitro GraphQL IDE are off. GraphQL introspection stays on, and the OpenAPI document is still served at `/api/openapi`. Response caching is off.
 
 ### Lists and pagination

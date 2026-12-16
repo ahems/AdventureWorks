@@ -133,6 +133,47 @@ services:
         docker:
             path: Dockerfile
             remoteBuild: true
+    people-agent:
+        project: ./people-agent/src/people-agent
+        host: azure.ai.agent
+        language: csharp
+        codeConfiguration:
+            entryPoint: people-agent.dll
+            runtime: dotnet_10
+        container:
+            resources:
+                cpu: "0.5"
+                memory: 1Gi
+        description: |
+            AI HR Assistant. Triggered by timecard exceptions, staffing coverage gaps, AI Finance
+            Manager hand-offs, the weekly roster or a manual HR review. Plans staffing within
+            working-time rules and reports, proposes or drafts and publishes roster cover and approves
+            clean timecards based on the configured autonomy mode (ReadOnly / ProposePending /
+            FullyAutonomous). Never changes pay.
+        displayName: AI HR Assistant
+        environmentVariables:
+            - name: AZURE_AI_MODEL_DEPLOYMENT_NAME
+              value: ${chatGptDeploymentName}
+            - name: MCP_SERVICE_URL
+              value: ${MCP_SERVICE_URL}
+            - name: APPLICATIONINSIGHTS_CONNECTION_STRING
+              value: ${APPLICATIONINSIGHTS_CONNECTION_STRING}
+            - name: OTEL_SERVICE_NAME
+              value: people-agent
+        kind: hosted
+        metadata:
+            tags:
+                - AI Agent Hosting
+                - Azure AI AgentServer
+                - Responses Protocol
+                - Agent Framework
+                - MCP
+                - People
+                - HR
+        name: people-agent
+        protocols:
+            - protocol: responses
+              version: 2.0.0
 infra:
     provider: bicep
 hooks:

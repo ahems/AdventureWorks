@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
 const can = vi.hoisted(() => ({ useCan: vi.fn() }));
@@ -40,8 +41,8 @@ vi.mock("@/hooks/useFinance", () => ({
 }));
 
 import { FinanceAnalysis } from "@/components/finance/FinanceAnalysis";
-import { ProposalCard } from "@/components/finance/FinanceAgentTab";
-import type { FinanceProposal } from "@/services/financeService";
+import { ProposalCard, RunEntry } from "@/components/finance/FinanceAgentTab";
+import type { FinanceAgentRun, FinanceProposal } from "@/services/financeService";
 
 const renderAnalysis = (onLedger = vi.fn()) =>
   render(
@@ -121,7 +122,7 @@ describe("Finance proposals", () => {
   it("renders advisory hand-offs with Acknowledge and the hand-off badge", () => {
     renderProposal(proposal({ kind: "advisory", executable: false, handoff: "hr-agent", title: "Review overtime" }));
     expect(screen.getByTestId("proposal-advisory")).toBeInTheDocument();
-    expect(screen.getByTestId("proposal-handoff")).toHaveTextContent("HR agent");
+    expect(screen.getByTestId("proposal-handoff")).toHaveTextContent("AI HR Assistant");
     expect(screen.getByRole("button", { name: /acknowledge/i })).toBeEnabled();
     expect(screen.queryByRole("button", { name: /^approve$/i })).toBeNull();
   });
@@ -131,5 +132,44 @@ describe("Finance proposals", () => {
     renderProposal(proposal({}));
     expect(screen.getByRole("button", { name: /approve/i })).toBeDisabled();
     expect(screen.getByRole("button", { name: /reject/i })).toBeDisabled();
+  });
+});
+
+describe("Finance ↔ HR hand-off", () => {
+  beforeEach(() => can.useCan.mockReturnValue(true));
+
+  it("offers Send to AI HR Assistant for an hr-agent proposal that has not been handed off", () => {
+    const onHandoff = vi.fn();
+    render(
+      <TooltipProvider>
+        <ProposalCard proposal={proposal({ kind: "advisory", executable: false, handoff: "hr-agent" })} now={NOW} onHandoff={onHandoff} />
+      </TooltipProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /send to ai hr assistant/i }));
+    expect(onHandoff).toHaveBeenCalled();
+  });
+
+  it("links a handed-off proposal to the HR run", () => {
+    render(
+      <MemoryRouter>
+        <TooltipProvider>
+          <ProposalCard
+            proposal={proposal({ handoff: "hr-agent", handoffId: "h1", handoffTargetRunId: "run-abcdef123" })}
+            now={NOW}
+            onHandoff={vi.fn()}
+          />
+        </TooltipProvider>
+      </MemoryRouter>,
+    );
+    const link = screen.getByTestId("proposal-handoff-sent");
+    expect(link).toHaveTextContent("Sent to AI HR Assistant → run run-abcd");
+    expect(link).toHaveAttribute("href", "/people/assistant?run=run-abcdef123");
+    expect(screen.queryByRole("button", { name: /send to ai hr assistant/i })).toBeNull();
+  });
+
+  it("badges runs triggered by an HR hand-off as From HR", () => {
+    const run: FinanceAgentRun = { runId: "r1", trigger: "hr-handoff", status: "completed", startedAt: "2024-12-31T12:00:00Z" };
+    render(<ul><RunEntry run={run} now={NOW} /></ul>);
+    expect(screen.getByTestId("run-from-hr")).toHaveTextContent("From HR");
   });
 });

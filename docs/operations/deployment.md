@@ -135,7 +135,7 @@ It then removes `app/dist` and renders `app/staticwebapp.config.json` from its t
 [`scripts/hooks/postdeploy.sh`](../../scripts/hooks/postdeploy.sh) runs these steps:
 
 1. Publishes `AGENT_MANUFACTURING_AGENT_RESPONSES_ENDPOINT` as `MANUFACTURING_AGENT_ENDPOINT`. A service-scoped `azd deploy` (or an environment rebuilt by `recover-azd-env.py`) doesn't republish the hosted agent output. In that case the hook reuses the `MANUFACTURING_AGENT_ENDPOINT` value from the earlier deployment, and the next step still checks the agent live in Foundry. It warns only when neither value exists. It does the same for `AGENT_FINANCE_AGENT_RESPONSES_ENDPOINT` → `FINANCE_AGENT_ENDPOINT`.
-2. Applies the hosted-agent MCP trust settings for both hosted agents (`MCP_HOSTED_MANUFACTURING_PRINCIPAL_ID`, `MCP_HOSTED_FINANCE_PRINCIPAL_ID` and the merged `MCP_TRUSTED_SERVICE_PRINCIPAL_IDS`) in one api-mcp update.
+2. Applies the hosted-agent MCP trust settings for the hosted agents (`MCP_HOSTED_MANUFACTURING_PRINCIPAL_ID`, `MCP_HOSTED_FINANCE_PRINCIPAL_ID`, `MCP_HOSTED_PEOPLE_PRINCIPAL_ID` and the merged `MCP_TRUSTED_SERVICE_PRINCIPAL_IDS`) in one api-mcp update.
 3. Configures the api-mcp OAuth redirect URIs (`OAUTH_*_REDIRECT_URIS`) for the deployed app URLs.
 4. Recreates the prompt agents if their configuration hash changed.
 5. Runs `api-functions-postdeploy.sh`, which writes the agent IDs, `MCP_SERVICE_URL`, `MANUFACTURING_AGENT_ENDPOINT` and `FINANCE_AGENT_ENDPOINT` to the Function App settings. This is the only place those settings are applied, so it runs once per `azd deploy` (including service-scoped deploys) after every service has deployed. It doesn't recreate any agent.

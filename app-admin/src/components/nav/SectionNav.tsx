@@ -20,7 +20,7 @@ export const SectionBar: React.FC = () => {
   const activeId = findNavLocation(location.pathname)?.section.id;
 
   return (
-    <nav aria-label="Main" className="hidden xl:flex items-center gap-5 mx-6">
+    <nav aria-label="Main" className="hidden xl:flex items-center gap-4 2xl:gap-5 mx-4 2xl:mx-6">
       {NAV_SECTIONS.map((section) => {
         if (isFinanceOnly(section)) return <FinanceNavItem key={section.id} className={tabClass} activeClassName={activeTabClass} />;
         const landing = getLanding(section, can);

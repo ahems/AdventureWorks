@@ -31,6 +31,7 @@ SPEC.loader.exec_module(auth)
 
 CONTEXT_ROOTS = {
     "api", "api-functions", "api-functions.Tests", "api-mcp", "manufacturing-agent", "finance-agent",
+    "people-agent",
     "app", "app-admin", "app-manufacturing", "mcp-inspector", "tests", "scripts", "seed-job",
     "infra", "docs", "workflows", ".github",
 }

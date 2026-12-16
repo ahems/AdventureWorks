@@ -24,9 +24,9 @@ This page is the map. Each linked page goes deeper.
 | Storefront | Customer shop: browse, search, cart, checkout, account, AI assistant (23 locales) | [`app/`](../../app/) | [Storefront](../apps/storefront.md) |
 | Admin portal | Employee back office: catalog, orders, customers, stores, finance, reviews, promotions, reports, simulators | [`app-admin/`](../../app-admin/) | [Admin portal](../apps/admin-portal.md) |
 | Manufacturing portal | Shop floor, planning, supply chain, warehouse, AI agent control | [`app-manufacturing/`](../../app-manufacturing/) | [Manufacturing portal](../apps/manufacturing-portal.md) |
-| DAB API | Data API Builder: REST, GraphQL and MCP over 69 entities (66 tables + 3 views) | [`api/`](../../api/) | [DAB API](../services/dab-api.md) |
+| DAB API | Data API Builder: REST, GraphQL and MCP over 70 entities (66 tables + 4 views) | [`api/`](../../api/) | [DAB API](../services/dab-api.md) |
 | Functions API | 260 Azure Functions (231 HTTP) for business logic, AI, simulators and eventing | [`api-functions/`](../../api-functions/) | [Functions](../services/functions.md) |
-| OAuth + MCP server | OpenIddict authorization server and 69 protected MCP tools | [`api-mcp/`](../../api-mcp/) | [api-mcp](../services/api-mcp.md) |
+| OAuth + MCP server | OpenIddict authorization server and 82 protected MCP tools | [`api-mcp/`](../../api-mcp/) | [api-mcp](../services/api-mcp.md) |
 | MCP Inspector | Hosted, authenticated MCP Inspector for the two MCP endpoints | [`mcp-inspector/`](../../mcp-inspector/) | [MCP Inspector](../apps/mcp-inspector.md) |
 | Manufacturing agent | Foundry hosted agent that analyses and acts on manufacturing state | [`manufacturing-agent/`](../../manufacturing-agent/) | [Manufacturing agent](../services/manufacturing-agent.md) |
 | Finance agent | Foundry hosted AI Finance Manager that reviews cash and proposes or takes finance actions | [`finance-agent/`](../../finance-agent/) | [Finance agent](../services/finance-agent.md) |

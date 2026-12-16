@@ -48,7 +48,8 @@ This is a **3-tier Azure application** demonstrating enterprise patterns with pa
 - **Backend API** (`api/`): Microsoft Data API Builder (DAB) providing GraphQL + REST (plus DAB's native `/mcp` endpoint), running in Azure Container Apps
 - **Serverless Functions** (`api-functions/`): .NET 10 isolated Azure Functions on Flex Consumption for custom business logic, provisioned by `infra/modules/flex-api-functions.bicep`; published directly without a container image
 - **OAuth + MCP** (`api-mcp/`): Self-contained OpenIddict authorization server and protected MCP tools, running in Azure Container Apps
-- **AI**: Microsoft Foundry agent definitions plus the hosted `manufacturing-agent/` and `finance-agent/` (AI Finance Manager), deployed with `host: azure.ai.agent`
+- **AI**: Microsoft Foundry agent definitions plus the hosted `manufacturing-agent/`, `finance-agent/` (AI Finance Manager) and `people-agent/`
+  (AI HR Assistant), deployed with `host: azure.ai.agent`
 - **MCP Inspector** (`mcp-inspector/`): Container App for exploring the api-mcp tools interactively
 - **Database**: Azure SQL with AdventureWorks schema, Entra ID authentication and private networking
 - **Infrastructure** (`infra/`): Bicep modules with modular service definitions
@@ -120,7 +121,8 @@ them into every interactive shell. Read only needed values using
   `MODEL_ROUTER_DEPLOYMENT`, `DECISION_DEPLOYMENT`,
   `MANUFACTURING_AGENT_ENDPOINT` (published from
   `AGENT_MANUFACTURING_AGENT_RESPONSES_ENDPOINT`), `FINANCE_AGENT_ENDPOINT` (published from
-  `AGENT_FINANCE_AGENT_RESPONSES_ENDPOINT`), and model-selection inputs
+  `AGENT_FINANCE_AGENT_RESPONSES_ENDPOINT`), `PEOPLE_AGENT_ENDPOINT` (published from
+  `AGENT_PEOPLE_AGENT_RESPONSES_ENDPOINT`), and model-selection inputs
   `chatGptModelName`, `embeddingDeploymentModelName`, `imageDeploymentModelName`,
   `FOUNDRY_LOCATION`.
 - Integration: `APPLICATIONINSIGHTS_CONNECTION_STRING` /
@@ -345,7 +347,7 @@ await _webPubSub.SendToGroupAsync("manufacturing-ops", new { @event = "wo-comple
 ```
 
 Table-backed services also publish `state-changed` after successful persistence.
-Azure SQL Change Event Streaming (CES, preview) streams committed DML on the 24
+Azure SQL Change Event Streaming (CES, preview) streams committed DML on the 29
 realtime tables to the `sql-changes` Event Hub; the single `DatabaseChanges` Event Hubs
 trigger publishes `database-changed`. Extend its entity/group map and the table list in
 `seed-job/sql/change-event-streaming.sql` rather than adding per-table listeners.
@@ -382,7 +384,8 @@ It verifies batching, in-flight follow-ups, reconnect/focus recovery and cleanup
 and rejects recurring network polling across all three frontend source trees.
 
 **Groups**: `manufacturing-agent`, `manufacturing-ops`, `warehouse`, `supply-chain`,
-`orders`, `shopping-simulator`, `reviews`, `finance`, `finance-agent`, `promotions`, `utilities`.
+`orders`, `shopping-simulator`, `reviews`, `finance`, `finance-agent`, `people`, `people-agent`,
+`promotions`, `utilities`.
 `WebPubSubService` derives group grants from signed `realtime.connect` and domain
 scopes; all groups except `orders` also require an internal category. Each app
 filters incoming events to its own subset. The `orders` payload is only a generic
@@ -508,7 +511,8 @@ the entire azd `.env`.
   to demonstrate the narrower admin roles.
   Use `--identity finance` (seeded Wendy, `finance-admin`) for Finance routes and the AI
   Finance Manager, and `--identity it-admin` (seeded Jean, `it-admin`) to demonstrate a
-  regular admin without finance access. No account bypasses ownership, self-only checks or
+  regular admin without finance access. Use `--identity hr` (seeded Paula, `hr-admin`) for
+  People/HR routes and the AI HR Assistant; Ken can read People and pay but not write. No account bypasses ownership, self-only checks or
   business rules. Ken lacks `manufacturing.write`, so manufacturing writes need Peter. Do not silently retry a
   forbidden operation as the more privileged identity. The helper never prompts for a
   password; it uses the seeded demo password unless `AZURE_AUTH_PASSWORD` is set.
@@ -607,7 +611,7 @@ and [monitoring](../docs/operations/monitoring.md).
 13. **Order notification emails disabled by default**: `ORDER_NOTIFICATIONS_EMAIL_ENABLED` must be explicitly set to `"true"` to send Shipped/Delivered emails via Azure Communication Services. When unset or `"false"`, the intended email content is logged at Info level instead (look for `[EmailNotifications disabled]` in Application Insights). This prevents the Shopping Simulator from generating email spam. The Flex Consumption template does not enable the flag; enabling it requires an explicit Function App setting via Azure Portal or CLI. See [order notifications](../docs/features/email/email-notifications.md).
 14. **Web PubSub Free tier limits**: 20 concurrent connections, 20K messages/day across all three apps. High-rate simulations can exhaust this; do not assume the Free tier is sufficient for sustained workloads. Failed negotiation reports live updates unavailable; it does not automatically install polling. Preserve the no-polling policy above.
 15. **No runtime infra creation**: Application code must not call `CreateIfNotExistsAsync` or `CreateIfNotExists` on storage resources (queues, tables, containers). All storage infrastructure is provisioned by `infra/modules/storage.bicep` via `azd up`. If you need a new queue or table, add it to the Bicep file. A startup health check in `Program.cs` logs App Insights warnings for any missing resources.
-16. **MCP tool count**: api-mcp exposes 69 MCP tools over Streamable HTTP at `/mcp`.
+16. **MCP tool count**: api-mcp exposes 82 MCP tools over Streamable HTTP at `/mcp`.
 17. **Idle cost**: Functions has no always-ready Flex instances, so it scales to zero and serverless SQL can auto-pause when idle. The Event Hubs Standard namespace for CES has a fixed hourly cost.
 18. **Functions routes**: every HTTP function must be classified in `api-functions/Auth/FunctionAuthorizationRegistry.cs` and `tests/auth/contracts.json`. HTTP `GET`s are pure reads (listed in `safeFunctionReadRoutes`); state changes use POST/PUT/DELETE or the `SimulationMaintenance_Timer`. Full list: [Functions routes](../docs/reference/functions-routes.md).
 19. **Server-side commerce**: storefront orders go through `POST /api/orders/checkout` (server prices, `Sales.DiscountCode` codes, tax and freight in one transaction; `/checkout/quote` previews). Never price or validate discount codes in the browser. Review helpful votes use `POST`/`DELETE /api/reviews/{id}/vote`, not DAB.
@@ -641,3 +645,4 @@ Details: [shopping simulator](../docs/features/simulators/shopping-simulator.md)
 - [Functions OAuth](../docs/features/functions-oauth/README.md) - Route scope/category/ownership enforcement
 - [Authenticated local scripts](../docs/testing/AZURE_AUTHENTICATED_SCRIPTS.md) - azd-based testing helper
 - [Health diagnostics](../docs/features/monitoring/HEALTH_DIAGNOSTICS.md) - Readiness checks and frontend diagnostics
+- [People (HR)](../docs/features/people/README.md) - HR pages, persona, AI HR Assistant and privacy controls

@@ -61,7 +61,8 @@ public class FinanceAgentRunService
     // ── Run lifecycle ─────────────────────────────────────────────────────────
 
     /// <summary>Creates a run record in <c>pending</c> state. Returns the new RunId.</summary>
-    public virtual async Task<string> CreateRunAsync(string trigger, decimal cashUsd, decimal cashFloorUsd, FinanceAgentMode mode)
+    public virtual async Task<string> CreateRunAsync(string trigger, decimal cashUsd, decimal cashFloorUsd, FinanceAgentMode mode,
+        string? sourceHandoffId = null)
     {
         var runId = Guid.NewGuid().ToString();
         var entity = new FinanceAgentRunEntity
@@ -75,6 +76,7 @@ public class FinanceAgentRunService
             Mode         = (int)mode,
             Status       = "pending",
             EnqueuedAt   = DateTimeOffset.UtcNow,
+            SourceHandoffId = sourceHandoffId,
         };
         await GetTableClient().AddEntityAsync(entity);
         _logger.LogInformation("[FinanceAgentRun] Created run {RunId} ({Trigger})", runId, trigger);

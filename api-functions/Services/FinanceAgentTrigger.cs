@@ -13,6 +13,10 @@ public interface IFinanceAgentTrigger
 
     /// <summary>Reads the current cash position and queues a manual review; returns the run ID.</summary>
     Task<string> QueueManualReviewAsync(FinanceAgentConfig current, CancellationToken cancellationToken = default);
+
+    /// <summary>Queues an hr-handoff review carrying the AI HR Assistant's hand-off; returns the run ID.</summary>
+    Task<string> QueueHandoffReviewAsync(FinanceAgentConfig current, string handoffId, string? summary,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -70,11 +74,20 @@ public sealed class FinanceAgentTrigger(
         return await QueueAsync("manual", position.CashUsd, current);
     }
 
-    private async Task<string> QueueAsync(string trigger, decimal cashUsd, FinanceAgentConfig current)
+    public async Task<string> QueueHandoffReviewAsync(FinanceAgentConfig current, string handoffId, string? summary,
+        CancellationToken cancellationToken = default)
+    {
+        var position = await ReadCashPositionAsync(cancellationToken);
+        return await QueueAsync("hr-handoff", position.CashUsd, current, handoffId, summary);
+    }
+
+    private async Task<string> QueueAsync(string trigger, decimal cashUsd, FinanceAgentConfig current,
+        string? handoffId = null, string? handoffSummary = null)
     {
         var cash = Math.Round(cashUsd, 2);
-        var runId = await runs.CreateRunAsync(trigger, cash, current.CashFloorUsd, current.Mode);
-        await runs.EnqueueAsync(new FinanceAgentQueueMessage(runId, trigger, cash, current.CashFloorUsd));
+        var runId = await runs.CreateRunAsync(trigger, cash, current.CashFloorUsd, current.Mode, handoffId);
+        await runs.EnqueueAsync(new FinanceAgentQueueMessage(runId, trigger, cash, current.CashFloorUsd,
+            HandoffId: handoffId, HandoffSummary: handoffSummary));
         logger.LogInformation("[FinanceAgentTrigger] Queued {Trigger} review {RunId}.", trigger, runId);
         return runId;
     }

@@ -68,6 +68,14 @@ public class ManufacturingMcpAuthenticationTests
             Assert.DoesNotContain("manufacturing.write", McpServiceAuthentication.GetScopesForMode(mode));
         }
 
+        // Staffing coverage is read-only labour awareness; HR writes stay with the AI HR Assistant.
+        foreach (var mode in new[] { "ReadOnly", "ProposePending", "FullyAutonomous" })
+        {
+            var scopes = McpServiceAuthentication.GetScopesForMode(mode);
+            Assert.Contains("people.read", scopes);
+            Assert.DoesNotContain(scopes, scope => scope.StartsWith("people.", StringComparison.Ordinal) && scope != "people.read");
+        }
+
         Assert.Throws<ArgumentOutOfRangeException>(() => McpServiceAuthentication.GetScopesForMode("unexpected"));
     }
 
@@ -79,6 +87,7 @@ public class ManufacturingMcpAuthenticationTests
         var tools = McpServiceAuthentication.GetToolsForMode(mode);
         Assert.Contains("get_order_details", tools);
         Assert.Contains("get_production_feasibility", tools);
+        Assert.Contains("get_staffing_coverage", tools);
         Assert.DoesNotContain("begin_manufacturing_run", tools);
         Assert.DoesNotContain("place_supply_order", tools);
         Assert.Equal(tools.Length, tools.Distinct(StringComparer.Ordinal).Count());

@@ -1,4 +1,5 @@
 import React from "react";
+import { Link } from "react-router-dom";
 import {
   AlertTriangle,
   Bot,
@@ -11,6 +12,7 @@ import {
   Loader2,
   Play,
   Search,
+  Send,
   ThumbsDown,
   ThumbsUp,
   Trash2,
@@ -38,6 +40,7 @@ import {
   useFinanceAgentHistorySummary,
   useFinanceAgentQueue,
   useFinanceAgentRuns,
+  useFinanceProposalHandoff,
   useFinanceProposals,
   useProposalDecision,
   useSaveFinanceAgentConfig,
@@ -55,6 +58,7 @@ import {
   handoffLabel,
   isAdvisory,
   isCapacityPaused,
+  isFromHr,
   isRunActive,
   modeLabelFor,
   parseFinding,
@@ -348,16 +352,54 @@ const formatParam = (value: unknown) => {
   return typeof value === "string" ? value : JSON.stringify(value);
 };
 
+/** "Sent to AI HR Assistant → run …" once handed off, otherwise a "Send to AI HR Assistant" button. */
+const HrHandoff = ({
+  proposal,
+  busy,
+  onHandoff,
+}: {
+  proposal: FinanceProposal;
+  busy?: boolean;
+  onHandoff?: () => void;
+}) => {
+  if (proposal.handoffTargetRunId) {
+    return (
+      <Link
+        to={`/people/assistant?run=${encodeURIComponent(proposal.handoffTargetRunId)}`}
+        className="inline-flex items-center gap-1 font-doodle text-xs text-doodle-blue underline mt-2"
+        data-testid="proposal-handoff-sent"
+      >
+        <Send className="w-3 h-3" /> Sent to AI HR Assistant → run {proposal.handoffTargetRunId.slice(0, 8)}
+      </Link>
+    );
+  }
+  if (proposal.handoffId) {
+    return (
+      <p className="inline-flex items-center gap-1 font-doodle text-xs text-doodle-blue mt-2" data-testid="proposal-handoff-sent">
+        <Send className="w-3 h-3" /> Sent to AI HR Assistant{proposal.handoffStatus ? ` (${proposal.handoffStatus})` : ""}
+      </p>
+    );
+  }
+  if (!onHandoff) return null;
+  return (
+    <FinanceWriteButton className={`${smallButton} mt-2`} disabled={busy} onClick={onHandoff} data-testid="proposal-handoff-send">
+      <Send className="w-3 h-3" /> Send to AI HR Assistant
+    </FinanceWriteButton>
+  );
+};
+
 export const ProposalCard = ({
   proposal,
   now,
   busy,
   onDecide,
+  onHandoff,
 }: {
   proposal: FinanceProposal;
   now: number;
   busy?: boolean;
   onDecide?: (decision: "approve" | "reject") => void;
+  onHandoff?: () => void;
 }) => {
   const advisory = isAdvisory(proposal);
   const handoff = handoffLabel(proposal.handoff);
@@ -427,6 +469,7 @@ export const ProposalCard = ({
           Advisory items are acknowledged, not executed{handoff ? ` — the ${handoff} owns this decision` : ""}.
         </p>
       )}
+      {proposal.handoff === "hr-agent" && <HrHandoff proposal={proposal} busy={busy} onHandoff={onHandoff} />}
     </div>
   );
 };
@@ -435,8 +478,19 @@ const ProposalsPanel = ({ now }: { now: number }) => {
   const proposals = useFinanceProposals("pending");
   const decide = useProposalDecision();
   const bulk = useBulkProposalDecision();
+  const handoff = useFinanceProposalHandoff();
   const { toast } = useToast();
   const items = proposals.data ?? [];
+
+  const onHandoff = (id: string) =>
+    handoff.mutate(id, {
+      onSuccess: (r) =>
+        toast({
+          title: "Sent to the AI HR Assistant",
+          description: r?.targetRunId ? `HR run ${r.targetRunId.slice(0, 8)} queued.` : undefined,
+        }),
+      onError: (e) => toast({ title: "Hand-off failed", description: errorText(e), variant: "destructive" }),
+    });
 
   const onDecide = (id: string, decision: "approve" | "reject") =>
     decide.mutate(
@@ -489,8 +543,9 @@ const ProposalsPanel = ({ now }: { now: number }) => {
               key={p.proposalId}
               proposal={p}
               now={now}
-              busy={decide.isPending || bulk.isPending}
+              busy={decide.isPending || bulk.isPending || handoff.isPending}
               onDecide={(d) => onDecide(p.proposalId, d)}
+              onHandoff={() => onHandoff(p.proposalId)}
             />
           ))}
         </div>
@@ -644,7 +699,7 @@ const RunDetail = ({ run, now }: { run: FinanceAgentRun; now: number }) => {
   );
 };
 
-const RunEntry = ({ run, now, defaultOpen = false }: { run: FinanceAgentRun; now: number; defaultOpen?: boolean }) => {
+export const RunEntry = ({ run, now, defaultOpen = false }: { run: FinanceAgentRun; now: number; defaultOpen?: boolean }) => {
   const [open, setOpen] = React.useState(defaultOpen);
   const duration = formatDuration(run);
   return (
@@ -655,7 +710,13 @@ const RunEntry = ({ run, now, defaultOpen = false }: { run: FinanceAgentRun; now
           {isRunActive(run) && <Loader2 className="w-3 h-3 animate-spin" />}
           {isCapacityPaused(run) ? "paused" : run.status}
         </Badge>
-        <span className="font-doodle font-bold">{TRIGGER_LABELS[run.trigger] ?? run.trigger}</span>
+        {isFromHr(run) ? (
+          <Badge className="border-teal-600 text-teal-700 bg-teal-50" data-testid="run-from-hr">
+            <Handshake className="w-3 h-3" /> {TRIGGER_LABELS[run.trigger]}
+          </Badge>
+        ) : (
+          <span className="font-doodle font-bold">{TRIGGER_LABELS[run.trigger] ?? run.trigger}</span>
+        )}
         <span className="font-doodle text-xs text-doodle-text/60">{modeLabelFor(run.modeLabel ?? run.mode)}</span>
         <span className="font-doodle text-xs text-doodle-text/60 ml-auto">
           {formatRelative(run.startedAt ?? run.enqueuedAt, now)}

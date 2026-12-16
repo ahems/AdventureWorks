@@ -48,7 +48,7 @@ const AdminHeader: React.FC = () => {
                   <AdminLogo className="w-8 h-8 md:w-9 md:h-9" />
                 </div>
                 {/* Hidden only where the full section bar needs the room (xl up to 1400px). */}
-                <div className="flex flex-col min-w-0 xl:hidden min-[1400px]:flex">
+                <div className="flex flex-col min-w-0 xl:hidden">
                   <span className="font-doodle text-lg md:text-xl font-bold text-doodle-text leading-tight">
                     Adventure<span className="text-doodle-accent">Works</span>
                   </span>

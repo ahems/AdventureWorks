@@ -289,7 +289,7 @@ flowchart TD
   loopback.
 - Delegated requests retain user authority; failure never promotes a user to a
   service identity. Agent definitions do not store bearer tokens.
-- All 69 MCP tools are driven through the real in-process HTTP/OpenIddict/MCP SDK
+- All 82 MCP tools are driven through the real in-process HTTP/OpenIddict/MCP SDK
   pipeline (`required:mcp-tool-http-dispatch`): anonymous, wrong-audience and
   missing-scope denials, service-token allows, and two consumers for every
   owner-bound tool. An innermost sentinel records allowed dispatch without
@@ -879,7 +879,7 @@ passes only when all of the following pass in one run:
 Any failure makes it `FAIL`. Missing evidence leaves it `BLOCKED`.
 
 **Offline contract.** The contract resolves every entity × role × create/update/delete
-cell in `api/dab-config.json` (69 entities × 11 roles × 3 = **2,277** cells), using
+cell in `api/dab-config.json` (70 entities × 12 roles × 3 = **2,520** cells), using
 DAB REST role inheritance: named role → `authenticated` → `anonymous`. Wildcard
 actions and unclassified roles fail the contract. It asserts:
 

@@ -25,7 +25,7 @@ flowchart LR
   subgraph producers["Producers (Azure Functions)"]
     explicit["Explicit sends<br/>SendToGroupAsync"]
     notify["NotifyingTableClient<br/>state-changed (11 tables)"]
-    ces["DatabaseChanges Event Hubs trigger<br/>database-changed (24 tables)<br/>+ new-order processing"]
+    ces["DatabaseChanges Event Hubs trigger<br/>database-changed (29 tables)<br/>+ new-order processing"]
     util["Utility lifecycle observer<br/>utility-status-changed"]
   end
 
@@ -140,7 +140,7 @@ every successful write:
 
 DAB writes straight to SQL, so Functions code never sees those changes. To catch them,
 the seed job enables **Azure SQL Change Event Streaming** (CES, public preview) and adds
-24 tables to the `RealtimeNotifications` stream group
+29 tables to the `RealtimeNotifications` stream group
 ([`change-event-streaming.sql`](../../seed-job/sql/change-event-streaming.sql)). CES reads
 committed DML from the transaction log and sends one CloudEvent per row change to the
 `sql-changes` Event Hub, authenticating as the SQL server's managed identity (the runtime

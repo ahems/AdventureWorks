@@ -57,7 +57,7 @@ On an empty database, the job:
 5. Creates the demo sign-ins used by [authenticated scripts](../testing/AZURE_AUTHENTICATED_SCRIPTS.md) (Ken, `executive-admin`; Jean, `it-admin`; Wendy, `finance-admin`; and Peter, `manufacturing-engineer`).
 6. Shifts order and history dates forward so the data looks current.
 7. Creates the `Finance` cash-ledger schema ([`AdventureWorks-Finance-AI.sql`](../../seed-job/sql/AdventureWorks-Finance-AI.sql)) and runs `Finance.usp_SeedOpeningBalance` to set the opening balance. See [cash ledger](../features/finance/cash-ledger.md).
-8. Enables Azure SQL Change Event Streaming ([`change-event-streaming.sql`](../../seed-job/sql/change-event-streaming.sql)) so changes on 24 tables, including new `Sales.SalesOrderHeader` rows for order processing, stream to the `sql-changes` Event Hub. It runs after the data load, so seeded rows are never streamed.
+8. Enables Azure SQL Change Event Streaming ([`change-event-streaming.sql`](../../seed-job/sql/change-event-streaming.sql)) so changes on 29 tables, including new `Sales.SalesOrderHeader` rows for order processing, stream to the `sql-changes` Event Hub. It runs after the data load, so seeded rows are never streamed.
 9. Creates the guest-cart schema and applies the runtime identity grants.
 
 Change Event Streaming setup is idempotent: it creates a database master key and the `SqlChangesEventHubCredential` managed-identity credential if missing, then fails closed unless every table is enrolled in the `RealtimeNotifications` stream group. It reads `SQL_CHANGES_EVENT_HUB_NAMESPACE` and `SQL_CHANGES_EVENT_HUB`. See [Web PubSub events](../reference/webpubsub-events.md) for the streamed tables and [data stores](../architecture/data-stores.md) for the schema.

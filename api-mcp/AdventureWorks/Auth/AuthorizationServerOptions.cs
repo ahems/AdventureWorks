@@ -133,6 +133,9 @@ public sealed class AuthorizationServerOptions
     /// <summary>Principal ID of the deployed hosted finance agent instance.</summary>
     public string? HostedFinanceServicePrincipalId { get; set; }
 
+    /// <summary>Principal ID of the deployed hosted people (AI HR Assistant) agent instance.</summary>
+    public string? HostedPeopleServicePrincipalId { get; set; }
+
     /// <summary>Whether the managed-identity assertion grant is configured.</summary>
     public bool ServiceGrantEnabled =>
         !string.IsNullOrWhiteSpace(EntraTenantId) && TrustedServicePrincipalIds.Count > 0;

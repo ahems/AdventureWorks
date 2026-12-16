@@ -93,11 +93,11 @@ erDiagram
 | `Sales` | Customers, stores, orders, carts, offers, discount codes, currencies | `Customer`, `SalesOrderHeader`, `SalesOrderDetail`, `ShoppingCartItem`, `SpecialOffer`, `GuestCartSession`, `DiscountCode` |
 | `Production` | Catalog, inventory, bills of materials, work orders, reviews | `Product`, `ProductInventory`, `BillOfMaterials`, `WorkOrder`, `ProductReview`, `ProductReviewReply`, `ProductReviewVote` |
 | `Purchasing` | Vendors and purchase orders | `Vendor`, `ProductVendor`, `PurchaseOrderHeader` |
-| `HumanResources` | Employees and departments (used for staff roles) | `Employee`, `EmployeeDepartmentHistory`, `vEmployee` |
+| `HumanResources` | Employees and departments (used for staff roles) | `Employee`, `EmployeeDepartmentHistory`, `vEmployee`, `vEmployeeDirectory` |
 | `Finance` | Demo cash ledger posted by the simulators, B2B credit holds and reporting views | `Account`, `CashLedger`, `StoreAccountStatus`, `vCashLedgerDetail`, `usp_PostCashEntry` |
 | `dbo` | Utility procedures | `uspFindDateHighWatermark`, `uspShiftDatesForward` |
 
-Most tables are exposed through DAB as 69 entities (66 tables + 3 views); see the
+Most tables are exposed through DAB as 70 entities (66 tables + 4 views); see the
 [DAB entity reference](../reference/dab-entities.md). `Person.Address` is not, because its
 `geography` column is unsupported by DAB; address data goes through Functions.
 
@@ -119,7 +119,7 @@ See [AI architecture](ai-architecture.md#embeddings-and-vector-search).
 
 | Object | Used by |
 | ------ | ------- |
-| Change Event Streaming group `RealtimeNotifications` (24 tables, including `Sales.SalesOrderHeader`) and scoped credential `SqlChangesEventHubCredential` | Streams committed DML to the `sql-changes` Event Hub for the `DatabaseChanges` Event Hubs trigger, which also starts post-checkout processing for new orders |
+| Change Event Streaming group `RealtimeNotifications` (29 tables, including `Sales.SalesOrderHeader`) and scoped credential `SqlChangesEventHubCredential` | Streams committed DML to the `sql-changes` Event Hub for the `DatabaseChanges` Event Hubs trigger, which also starts post-checkout processing for new orders |
 
 How these produce live updates is in [real-time eventing](realtime-eventing.md).
 

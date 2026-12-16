@@ -91,11 +91,12 @@ public class DependencyHealthService(
         "sales-order-status", "production-wo-queue", "supply-chain-orders-queue",
         "simulation-order-queue", "warehouse-ops-queue", "review-moderation-queue",
         "manufacturing-agent-queue", "auto-promotion-queue", "utility-status-queue",
-        "verified-reviews-queue", "finance-agent-queue"
+        "verified-reviews-queue", "finance-agent-queue", "people-agent-queue"
     ];
     public static readonly string[] ApplicationTables = [
         "shoppingSimulator", "awOrderPipelineConfig", "awSupplyChain", "awManufacturing",
-        "awFinanceAgentConfig", "awFinanceAgentRuns", "awFinanceProposals", "awWarehouse", "awManufacturingAgentConfig",
+        "awFinanceAgentConfig", "awFinanceAgentRuns", "awFinanceProposals", "awPeopleAgentConfig", "awPeopleAgentRuns",
+        "awPeopleProposals", "awAgentHandoffs", "awWarehouse", "awManufacturingAgentConfig",
         "awManufacturingAgentRuns", "awManufacturingProposals", "verifiedReviewsJob",
         "reviewModerationJob", "awAutoPromotionConfig", "awOrderPlacements", "aiRateLimits", "awMonitoringCapture"
     ];

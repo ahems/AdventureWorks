@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 INCLUDE = re.compile(r'<(?:Compile|Content|None|ProjectReference)\s[^>]*Include="([^"]+)"')
 AGENT = ROOT / "manufacturing-agent/mcp-tools/src/mcp-tools"
 FINANCE_AGENT = ROOT / "finance-agent/src/finance-agent"
+PEOPLE_AGENT = ROOT / "people-agent/src/people-agent"
 SHARED_TELEMETRY = ("TelemetryPrivacyProcessor.cs", "ExporterDiagnostics.cs", "SafeConsoleFormatter.cs")
 
 
@@ -30,6 +31,7 @@ class RemoteBuildContextTests(unittest.TestCase):
         self.assertIn((ROOT / "api-mcp").resolve(), projects)
         self.assertIn(AGENT.resolve(), projects)
         self.assertIn(FINANCE_AGENT.resolve(), projects)
+        self.assertIn(PEOPLE_AGENT.resolve(), projects)
         escapes = []
         for project in projects:
             for csproj in project.rglob("*.csproj"):
@@ -43,7 +45,7 @@ class RemoteBuildContextTests(unittest.TestCase):
 
     def test_hosted_agent_telemetry_copies_match_api_mcp(self):
         # Both projects are built in isolation, so the agent keeps copies that must not drift.
-        for agent in (AGENT, FINANCE_AGENT):
+        for agent in (AGENT, FINANCE_AGENT, PEOPLE_AGENT):
             for name in SHARED_TELEMETRY:
                 with self.subTest(agent=agent.name, name=name):
                     self.assertEqual(

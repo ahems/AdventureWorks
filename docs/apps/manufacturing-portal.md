@@ -137,7 +137,7 @@ The `App.tsx` route table has **40 routes**: `/login`, `/oauth/callback`, 37 aut
 | `/execute/work-order/:id` | Work-order execution view: operations, timings and scrap. | DAB REST `WorkOrder`, `WorkOrderRouting` | `manufacturing-ops` |
 | `/execute/work-order/:id/instructions` | Read-only workstation instructions, filtered to the selected operation's work center (defaults to the first unfinished operation). | DAB REST `WorkOrderRouting`, `ProductModel` | `manufacturing-ops` |
 | `/execute/tracker` | **Product Tracker**: finished-good runs from the last 30 days with their sub-assembly work orders; a toast appears when a run completes. | DAB REST `WorkOrder`, `WorkOrderRouting`, `Product` | `manufacturing-ops` |
-| `/execute/workforce` | **Workforce**: shop-floor workers by shift and status, with tenure and scrap multiplier (pay rates are not shown; they are HR data). | Functions `manufacturing/workforce`, `manufacturing/workforce/detail`; DAB REST active operations | `manufacturing-ops` |
+| `/execute/workforce` | **Workforce**: shop-floor workers by shift and status, with tenure and scrap multiplier (pay rates are not shown; they are HR data). Each worker also shows today's published roster status from People: **Rostered · _location_** or **On leave**. A coverage banner lists each station/shift gap, for example "Shortfall: 2 operators, Frame Welding, Day shift — AI HR Assistant notified" (text only; People pages live in the admin portal). With no published roster for today, no badges or banner appear and the default department/shift availability applies. | Functions `manufacturing/workforce`, `manufacturing/workforce/detail`, `manufacturing/workforce/roster?date=`; DAB REST active operations | `manufacturing-ops` (`roster-published`) |
 
 ### 5 Supply
 
@@ -163,7 +163,7 @@ The `App.tsx` route table has **40 routes**: `/login`, `/oauth/callback`, 37 aut
 |---|---|---|---|
 | `/warehouse` | Finished-goods storage dashboard: throughput, queue depth, items stored and retrieved today, damage events and active operations. | Functions `warehouse/status`, `warehouse/active`, `warehouse/metrics`, `warehouse/damage-events` | `warehouse` |
 | `/warehouse/floor` | **Warehouse Floor**: live store, retrieve and receive-from-supplier operations. | Functions `warehouse/active` | `warehouse` |
-| `/warehouse/workforce` | **Warehouse Workers**: the three-shift warehouse team (no pay rates). | Functions `warehouse/workforce`, `warehouse/workforce/detail` | `warehouse` |
+| `/warehouse/workforce` | **Warehouse Workers**: the three-shift warehouse team (no pay rates), with the same Rostered / On leave badges in the full table and a coverage banner for gaps without a station or at Finished Goods Storage. | Functions `warehouse/workforce`, `warehouse/workforce/detail`, `manufacturing/workforce/roster?date=` | `warehouse`, `manufacturing-ops` (`roster-published`) |
 | `/warehouse/config` | Warehouse settings tabs: handling times per subcategory, supplier receive times, damage rates for store, retrieve and receive, and the latest 20 damage events. | Functions GET/PUT `warehouse/subcategory-config/{id}`, `warehouse/supplier-receive-config/{id}`, `warehouse/damage-config/{type}` | `warehouse` |
 
 ### Admin menu and sign-in pages
@@ -201,7 +201,7 @@ flowchart LR
 
 | Group | Query-key families it refreshes |
 |---|---|
-| `manufacturing-ops` | Work orders, routings, active operations, workforce, scrap and vendor quality; products, models, BOMs, instructions and locations; inventory and planning lists; cost history; scrap and location settings |
+| `manufacturing-ops` | Work orders, routings, active operations, workforce, the published roster (`roster-published`, no IDs), scrap and vendor quality; products, models, BOMs, instructions and locations; inventory and planning lists; cost history; scrap and location settings |
 | `manufacturing-agent` | Agent runs, proposals, queue status and agent mode |
 | `supply-chain` | Purchase orders, vendors and supply catalog; inventory and planning lists; cost; work-order status; supply-chain speed setting |
 | `warehouse` | Warehouse status, operations, workforce and settings; inventory, cost, work-order status, purchase orders and vendor quality |

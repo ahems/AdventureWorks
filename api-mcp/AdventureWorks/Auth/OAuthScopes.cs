@@ -71,6 +71,18 @@ public static class OAuthScopes
     /// <summary>Finance adjustments, AI Finance Manager configuration and proposal decisions.</summary>
     public const string FinanceWrite = "finance.write";
 
+    /// <summary>Employee directory, time and attendance, rosters and AI HR Assistant runs (read).</summary>
+    public const string PeopleRead = "people.read";
+
+    /// <summary>Timecard and time-off decisions, roster changes, transfers and AI HR Assistant decisions.</summary>
+    public const string PeopleWrite = "people.write";
+
+    /// <summary>Individual pay history, compensation bands and pay-equity analysis.</summary>
+    public const string PeoplePayRead = "people.pay.read";
+
+    /// <summary>Approved pay changes and payroll runs.</summary>
+    public const string PeoplePayWrite = "people.pay.write";
+
     /// <summary>Human-readable descriptions surfaced in metadata and the inspection UI.</summary>
     public static readonly IReadOnlyDictionary<string, string> Descriptions = new Dictionary<string, string>
     {
@@ -92,6 +104,10 @@ public static class OAuthScopes
         [MonitoringWrite] = "Start and stop bounded session/job diagnostic capture",
         [FinanceRead] = "Read the company cash ledger and finance drill-downs",
         [FinanceWrite] = "Post finance adjustments and decide AI Finance Manager proposals",
+        [PeopleRead] = "Read the employee directory, time and attendance, rosters and AI HR Assistant runs",
+        [PeopleWrite] = "Decide timecards and time off, edit and publish rosters, transfer staff and decide AI HR Assistant proposals",
+        [PeoplePayRead] = "Read individual pay history, compensation bands and pay-equity analysis",
+        [PeoplePayWrite] = "Record approved pay changes and approve payroll runs",
     };
 
     /// <summary>All scopes in advertisement order.</summary>
@@ -115,6 +131,10 @@ public static class OAuthScopes
         MonitoringWrite,
         FinanceRead,
         FinanceWrite,
+        PeopleRead,
+        PeopleWrite,
+        PeoplePayRead,
+        PeoplePayWrite,
     };
 
     public static bool IsKnown(string scope) => Descriptions.ContainsKey(scope);

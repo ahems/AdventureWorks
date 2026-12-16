@@ -123,6 +123,10 @@ export const DAB_ADMIN_REQUESTED_SCOPES = [
   "monitoring.write",
   "finance.read",
   "finance.write",
+  "people.read",
+  "people.write",
+  "people.pay.read",
+  "people.pay.write",
 ];
 
 export interface DabTokenClaims {

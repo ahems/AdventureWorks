@@ -1,5 +1,5 @@
 #!/bin/bash
-# Root post-deploy hook. The hosted Manufacturing and Finance agents publish their
+# Root post-deploy hook. The hosted Manufacturing, Finance and People agents publish their
 # endpoints into azd state only after their service deployments complete.
 
 set -euo pipefail
@@ -58,6 +58,21 @@ else
   echo "Published FINANCE_AGENT_ENDPOINT from the hosted agent deployment."
 fi
 
+people_endpoint=$(get_azd_value "AGENT_PEOPLE_AGENT_RESPONSES_ENDPOINT")
+
+if [[ -z "$people_endpoint" ]]; then
+  # Same fallback as the Manufacturing agent for service-scoped deploys and recovered envs.
+  people_endpoint=$(get_azd_value "PEOPLE_AGENT_ENDPOINT")
+  if [[ -n "$people_endpoint" ]]; then
+    echo "Using the previously published hosted People agent endpoint."
+  else
+    echo "Hosted People agent endpoint missing from azd state; verifying it in the selected Foundry project."
+  fi
+else
+  azd env set "PEOPLE_AGENT_ENDPOINT" "$people_endpoint" "${environment_args[@]}" --no-prompt >/dev/null
+  echo "Published PEOPLE_AGENT_ENDPOINT from the hosted agent deployment."
+fi
+
 # --- Wire MCP OAuth redirect URIs onto the api-mcp container app -------------
 # api-mcp (the self-contained OAuth authorization server) is provisioned BEFORE
 # the frontend apps, so it cannot reference their URLs at provision time without
@@ -114,6 +129,23 @@ finance_principal=$(printf '%s' "$finance_profiles" | jq -r '.hosted')
 finance_endpoint=$(printf '%s' "$finance_profiles" | jq -er '.endpoint')
 azd env set "FINANCE_AGENT_ENDPOINT" "$finance_endpoint" "${environment_args[@]}" --no-prompt >/dev/null
 
+# Chain the People agent onto the Finance result; it must not share either hosted principal.
+people_profiles=$(python3 scripts/utilities/hosted-agent-mcp-trust.py \
+  --agent-name "people-agent" \
+  --endpoint "$people_endpoint" \
+  --project-endpoint "$project_endpoint" \
+  --resource-group "$resource_group" \
+  --app-name "$mcp_app_name" \
+  --identity-name "$runtime_identity" \
+  --subscription "$subscription" \
+  --trusted "$hosted_trust" \
+  --distinct-from "$hosted_principal" \
+  --distinct-from "$finance_principal")
+hosted_trust=$(printf '%s' "$people_profiles" | jq -er '.trusted')
+people_principal=$(printf '%s' "$people_profiles" | jq -r '.hosted')
+people_endpoint=$(printf '%s' "$people_profiles" | jq -er '.endpoint')
+azd env set "PEOPLE_AGENT_ENDPOINT" "$people_endpoint" "${environment_args[@]}" --no-prompt >/dev/null
+
 if [[ -z "$mcp_app_name" || -z "$resource_group" ]]; then
   echo "Warning: api-mcp app name or resource group unavailable; skipping OAuth redirect URI wiring."
 else
@@ -136,6 +168,7 @@ else
   redirect_env_pairs+=("MCP_FUNCTIONS_PRINCIPAL_ID=$functions_principal")
   redirect_env_pairs+=("MCP_HOSTED_MANUFACTURING_PRINCIPAL_ID=$hosted_principal")
   redirect_env_pairs+=("MCP_HOSTED_FINANCE_PRINCIPAL_ID=$finance_principal")
+  redirect_env_pairs+=("MCP_HOSTED_PEOPLE_PRINCIPAL_ID=$people_principal")
 
   if [[ ${#redirect_env_pairs[@]} -gt 0 ]]; then
     echo "Configuring OAuth redirects and hosted agent MCP trust..."

@@ -499,6 +499,40 @@ function Initialize-FinanceLedger {
     }
 }
 
+# Demo/HR extension: the People schema (timecards, time off, rostering, qualifications) lives in its
+# own script. It must run after the employee load (seed data derives from current assignments) and
+# before Change Event Streaming (People tables are streamed). Every batch is idempotent and the
+# deterministic seed procedure does nothing when timecards already exist.
+function Initialize-PeopleData {
+    param([Parameter(Mandatory)] $Connection)
+    $sql = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'sql/AdventureWorks-People.sql'))
+    $migration = $Connection.CreateCommand()
+    try {
+        $migration.CommandTimeout = 300
+        foreach ($batch in ($sql -split '(?mi)^\s*GO\s*$')) {
+            if ($batch.Trim().Length -eq 0) { continue }
+            $migration.CommandText = $batch
+            $null = $migration.ExecuteNonQuery()
+        }
+        $migration.CommandText = 'DECLARE @SeedTime datetime2 = SYSUTCDATETIME(); EXEC People.usp_SeedPeopleData @SeedTime = @SeedTime;'
+        $null = $migration.ExecuteNonQuery()
+        $migration.CommandText = @"
+SELECT CONCAT(
+    (SELECT COUNT(*) FROM People.PayPeriod), ' pay periods, ',
+    (SELECT COUNT(*) FROM People.Timecard), ' timecards, ',
+    (SELECT COUNT(*) FROM People.TimeOffRequest), ' time-off requests (',
+    (SELECT COUNT(*) FROM People.TimeOffRequest WHERE Status = 'Pending'), ' pending), ',
+    (SELECT COUNT(*) FROM People.RosterAssignment), ' roster assignments, ',
+    (SELECT COUNT(*) FROM People.EmployeeQualification), ' qualifications, ',
+    (SELECT COUNT(*) FROM People.StaffingRule), ' staffing rules')
+"@
+        $counts = $migration.ExecuteScalar()
+        Write-Log "People schema verified; $counts."
+    } finally {
+        $migration.Dispose()
+    }
+}
+
 # ---------------------------------------------------------------------------
 # Acquire Azure AD access token for SQL (scope: https://database.windows.net/.default)
 # Using Managed Identity
@@ -570,6 +604,7 @@ try {
         }
         Import-Module (Join-Path $PSScriptRoot 'RuntimeDatabaseAccess.psm1') -Force -ErrorAction Stop
         Initialize-FinanceLedger -Connection $conn
+        Initialize-PeopleData -Connection $conn
         Initialize-ChangeEventStreaming -Connection $conn -EventHubNamespace $env:SQL_CHANGES_EVENT_HUB_NAMESPACE -EventHubName $env:SQL_CHANGES_EVENT_HUB
         Write-Log 'Realtime and order-processing Change Event Streaming verified.'
         $script:seedSuccess = $true
@@ -621,6 +656,7 @@ IF NOT EXISTS (SELECT 1 FROM Production.Product)
             Initialize-ProductReviewVoteSchema -Connection $conn
             Initialize-EmailAddressUniqueness -Connection $conn
             Initialize-FinanceLedger -Connection $conn
+            Initialize-PeopleData -Connection $conn
             $result = Import-ManufacturingOverlays -Connection $conn -SqlFolder (Join-Path $PSScriptRoot 'sql')
             Write-Log "Manufacturing overlays verified and committed: $($result | ConvertTo-Json -Compress -Depth 5)"
             if ($env:RUNTIME_MANAGED_IDENTITY_CLIENT_ID) {
@@ -2500,6 +2536,8 @@ INNER JOIN RankedPhotos rp ON pp.ProductID = rp.ProductID AND pp.ProductPhotoID 
     #     Jean Trenary, Information Services Manager (dept 11)      -> it-admin
     #   Business Management   wendy0@adventure-works.com   / Finance1234!
     #     Wendy Kahn, Finance Manager (dept 10)                      -> finance-admin
+    #   Business Management   paula0@adventure-works.com   / People1234!
+    #     Paula Barreto de Mattos, Human Resources Manager (dept 9)  -> hr-admin
     #   Business Management   brian3@adventure-works.com   / Sales1234!
     #     Brian Welcker, Vice President of Sales (dept 3)            -> sales-admin
     #   Business Management   david0@adventure-works.com   / Marketing1234!
@@ -2521,6 +2559,7 @@ INNER JOIN RankedPhotos rp ON pp.ProductID = rp.ProductID AND pp.ProductPhotoID 
         @{ Email = 'ken0@adventure-works.com';   Password = 'Admin1234!';   Label = 'admin portal (executive-admin)' },
         @{ Email = 'jean0@adventure-works.com';  Password = 'ItAdmin1234!'; Label = 'admin portal (it-admin, no Finance)' },
         @{ Email = 'wendy0@adventure-works.com'; Password = 'Finance1234!'; Label = 'admin portal (finance-admin)' },
+        @{ Email = 'paula0@adventure-works.com'; Password = 'People1234!';  Label = 'admin portal (hr-admin)' },
         @{ Email = 'brian3@adventure-works.com';  Password = 'Sales1234!';      Label = 'admin portal (sales-admin)' },
         @{ Email = 'david0@adventure-works.com';  Password = 'Marketing1234!';  Label = 'admin portal (marketing-admin)' },
         @{ Email = 'sheela0@adventure-works.com'; Password = 'Purchasing1234!'; Label = 'admin portal (inventory-admin)' },
@@ -2746,6 +2785,8 @@ WHERE e.EmailAddress = 'demo.admin@adventureworks.com';
 
     # Finance ledger after the sales load/date shift (opening balance) and before CES (streamed tables).
     Initialize-FinanceLedger -Connection $conn
+    # People (HR) after the employee load/date shift (seed dates derive from it) and before CES (streamed tables).
+    Initialize-PeopleData -Connection $conn
 
     # ==========================================
     # Enable Change Event Streaming after the data load: CES streams only changes made after a table is

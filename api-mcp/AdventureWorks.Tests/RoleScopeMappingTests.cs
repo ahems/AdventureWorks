@@ -122,6 +122,34 @@ public class RoleScopeMappingTests
             scope => scope.EndsWith(".write", StringComparison.Ordinal) && scope != OAuthScopes.FinanceWrite);
     }
 
+    [Fact]
+    public void People_grants_are_hr_end_to_end_and_executive_read_only()
+    {
+        var people = new[] { OAuthScopes.PeopleRead, OAuthScopes.PeopleWrite, OAuthScopes.PeoplePayRead, OAuthScopes.PeoplePayWrite };
+        foreach (var (role, scopes) in ApplicationRoles.DefaultRoleScopes)
+        {
+            var expected = role switch
+            {
+                ApplicationRoles.HrAdmin => people,
+                ApplicationRoles.ExecutiveAdmin => new[] { OAuthScopes.PeopleRead, OAuthScopes.PeoplePayRead },
+                _ => Array.Empty<string>(),
+            };
+            Assert.Equal(expected.OrderBy(s => s), scopes.Where(people.Contains).OrderBy(s => s));
+        }
+    }
+
+    [Fact]
+    public void Hr_admin_is_least_privilege_outside_people()
+    {
+        Assert.Equal(
+            new[]
+            {
+                OAuthScopes.McpAccess, OAuthScopes.RealtimeConnect, OAuthScopes.ProductsRead, OAuthScopes.AdminRead,
+                OAuthScopes.PeopleRead, OAuthScopes.PeopleWrite, OAuthScopes.PeoplePayRead, OAuthScopes.PeoplePayWrite,
+            }.OrderBy(s => s),
+            ApplicationRoles.DefaultRoleScopes[ApplicationRoles.HrAdmin].OrderBy(s => s));
+    }
+
     [Theory]
     [InlineData(ApplicationRoles.Consumer, UserCategories.Consumer)]
     [InlineData(ApplicationRoles.ManufacturingEngineer, UserCategories.Manufacturing)]
@@ -132,6 +160,7 @@ public class RoleScopeMappingTests
     [InlineData(ApplicationRoles.ExecutiveAdmin, UserCategories.Employee)]
     [InlineData(ApplicationRoles.FinanceAdmin, UserCategories.Employee)]
     [InlineData(ApplicationRoles.ItAdmin, UserCategories.Employee)]
+    [InlineData(ApplicationRoles.HrAdmin, UserCategories.Employee)]
     public void Role_maps_to_expected_category(string role, string expectedCategory)
     {
         Assert.Equal(expectedCategory, ApplicationRoles.CategoryFor(role));
@@ -153,6 +182,7 @@ public class RoleScopeMappingTests
     [InlineData(15, ApplicationRoles.InventoryAdmin)]
     [InlineData(7, ApplicationRoles.ManufacturingEngineer)]
     [InlineData(8, ApplicationRoles.ManufacturingEngineer)]
+    [InlineData(9, ApplicationRoles.HrAdmin)]
     [InlineData(10, ApplicationRoles.FinanceAdmin)]
     [InlineData(11, ApplicationRoles.ItAdmin)]
     [InlineData(16, ApplicationRoles.ExecutiveAdmin)]

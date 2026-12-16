@@ -35,6 +35,7 @@ var applicationQueueDescriptions = {
   'verified-reviews-queue': 'Verified-review generation: one message per product of an admin-started job (job id, product, customer IDs); processed idempotently by the Functions queue trigger.'
   'manufacturing-agent-queue': 'Queue for manufacturing AI agent invocations triggered by new sales orders'
   'finance-agent-queue': 'Queue for AI Finance Manager reviews triggered by a cash threshold breach or a manual review request'
+  'people-agent-queue': 'Queue for AI HR Assistant runs triggered manually, by timecard exceptions, staffing coverage gaps or agent hand-offs'
   'auto-promotion-queue': 'Queue for automatic AI promotion generation triggered by order volume thresholds'
   'utility-status-queue': 'Bounded Durable utility status observers; messages stop when the registered instance is terminal'
 }
@@ -170,6 +171,19 @@ module storageAccount 'br/public:avm/res/storage/storage-account:0.33.0' = {
         }
         {
           name: 'awFinanceProposals'
+        }
+        {
+          name: 'awPeopleAgentConfig'
+        }
+        {
+          name: 'awPeopleAgentRuns'
+        }
+        {
+          name: 'awPeopleProposals'
+        }
+        {
+          // Shared cross-agent hand-off ledger (deduplication and loop guard).
+          name: 'awAgentHandoffs'
         }
         {
           name: 'awWarehouse'

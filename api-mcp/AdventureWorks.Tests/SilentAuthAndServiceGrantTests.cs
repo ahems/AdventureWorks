@@ -314,6 +314,15 @@ public class SilentAuthAndServiceGrantTests : IClassFixture<OAuthTestFactory>
     [InlineData("hosted", "mcp.access finance.read", false)]
     [InlineData("functions", "mcp.access finance.write", false)]
     [InlineData("unprofiled", "mcp.access products.read", false)]
+    [InlineData("hosted", "mcp.access manufacturing.read people.read", true)]
+    [InlineData("hosted", "mcp.access people.pay.read", false)]
+    [InlineData("people", "mcp.access people.read people.pay.read finance.read manufacturing.read", true)]
+    [InlineData("people", "mcp.access people.read people.write people.pay.read", true)]
+    [InlineData("people", "mcp.access people.pay.write", false)]
+    [InlineData("people", "mcp.access finance.write", false)]
+    [InlineData("people", "mcp.access manufacturing.write", false)]
+    [InlineData("finance", "mcp.access people.read", false)]
+    [InlineData("functions", "mcp.access people.read", false)]
     public async Task Service_grant_enforces_the_validated_principals_scope_profile(
         string profile, string scopes, bool allowed)
     {
@@ -322,6 +331,7 @@ public class SilentAuthAndServiceGrantTests : IClassFixture<OAuthTestFactory>
             "functions" => OAuthTestFactory.ValidServiceAssertion,
             "hosted" => OAuthTestFactory.ValidHostedAssertion,
             "finance" => OAuthTestFactory.ValidHostedFinanceAssertion,
+            "people" => OAuthTestFactory.ValidHostedPeopleAssertion,
             _ => OAuthTestFactory.ValidUnprofiledAssertion,
         };
         using var factory = new OAuthTestFactory();

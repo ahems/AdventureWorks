@@ -106,3 +106,12 @@ export const useClearFinanceQueue = () => {
     onSuccess: () => qc.invalidateQueries({ queryKey: financeAgentKeys.queue }),
   });
 };
+
+/** Sends a Finance proposal to the AI HR Assistant (finance.write). */
+export const useFinanceProposalHandoff = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => financeApi.handoffProposal(id),
+    onSuccess: () => invalidateRunsAndProposals(qc),
+  });
+};

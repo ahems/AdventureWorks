@@ -8,6 +8,8 @@ import { Scopes } from "@/lib/permissions";
 export interface DemoPersona {
   role: string;
   roleLabel: string;
+  /** Shorter role text for the login tile when `roleLabel` is long, e.g. "HR". */
+  tileLabel?: string;
   name: string;
   firstName: string;
   jobTitle: string;
@@ -37,6 +39,7 @@ export const DEMO_PERSONAS: readonly DemoPersona[] = [
       ...COMMON, Scopes.SalesRead, Scopes.CustomersRead, Scopes.CustomersWrite, Scopes.InventoryRead,
       Scopes.ManufacturingRead, Scopes.OrdersRead, Scopes.OrdersWrite, Scopes.AdminWrite, Scopes.McpAdmin,
       Scopes.MonitoringRead, Scopes.MonitoringWrite, Scopes.FinanceRead, Scopes.FinanceWrite,
+      Scopes.PeopleRead, Scopes.PeoplePayRead,
     ],
   },
   {
@@ -105,6 +108,21 @@ export const DEMO_PERSONAS: readonly DemoPersona[] = [
     startHere: ["inventory-transactions", "warehouse", "products"],
     scopes: [...COMMON, Scopes.InventoryRead, Scopes.ManufacturingRead],
   },
+  {
+    role: "hr-admin",
+    roleLabel: "Human Resources",
+    tileLabel: "HR",
+    name: "Paula Barreto de Mattos",
+    firstName: "Paula",
+    jobTitle: "Human Resources Manager",
+    email: "paula0@adventure-works.com",
+    password: "People1234!",
+    summary: "Staff, timecards, rosters, pay and the AI HR Assistant; no sales or Finance.",
+    startHere: ["people-time", "people-staffing", "people-assistant"],
+    scopes: [
+      ...COMMON, Scopes.PeopleRead, Scopes.PeopleWrite, Scopes.PeoplePayRead, Scopes.PeoplePayWrite,
+    ],
+  },
 ];
 
 const ROLE_LABELS: Record<string, string> = {
@@ -123,6 +141,7 @@ const AVATAR_COLOURS = [
   "bg-orange-500",
   "bg-doodle-accent",
   "bg-amber-600",
+  "bg-teal-600",
 ];
 
 /** Stable avatar colour per persona, shared by the login picker and the user menu. */
@@ -137,7 +156,7 @@ export function roleLabel(role: string | undefined | null): string {
 }
 
 // A denied page suggests the specialist who owns that area (Brian for orders, Sheela for
-// stock, Wendy for Finance); otherwise the broad shop persona first and the CEO last.
+// stock, Wendy for Finance, Paula for People); otherwise the broad shop persona first and the CEO last.
 const SCOPE_SPECIALISTS: Record<string, string> = {
   [Scopes.OrdersRead]: "sales-admin",
   [Scopes.SalesRead]: "sales-admin",
@@ -145,8 +164,12 @@ const SCOPE_SPECIALISTS: Record<string, string> = {
   [Scopes.InventoryRead]: "inventory-admin",
   [Scopes.ManufacturingRead]: "inventory-admin",
   [Scopes.FinanceRead]: "finance-admin",
+  [Scopes.PeopleRead]: "hr-admin",
+  [Scopes.PeopleWrite]: "hr-admin",
+  [Scopes.PeoplePayRead]: "hr-admin",
+  [Scopes.PeoplePayWrite]: "hr-admin",
 };
-const SUGGESTION_ORDER = ["it-admin", "finance-admin", "sales-admin", "marketing-admin", "inventory-admin", "executive-admin"];
+const SUGGESTION_ORDER = ["it-admin", "finance-admin", "sales-admin", "marketing-admin", "inventory-admin", "hr-admin", "executive-admin"];
 
 /** The demo persona to suggest when the current user lacks `scope`. */
 export function personaWithScope(scope: string, excludeRole?: string): DemoPersona | undefined {

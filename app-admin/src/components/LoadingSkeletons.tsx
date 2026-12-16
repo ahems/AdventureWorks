@@ -89,3 +89,37 @@ export const ListSkeleton = ({ count = 5 }: { count?: number }) => (
     ))}
   </div>
 );
+
+export const DetailPageSkeleton = () => (
+  <div className="space-y-6 animate-pulse" data-testid="detail-skeleton">
+    <div className="doodle-card p-6 space-y-4">
+      <Skeleton className="h-7 w-1/2" />
+      <Skeleton className="h-4 w-1/3" />
+      <div className="flex gap-6 mt-4">
+        <Skeleton className="h-12 w-24" />
+        <Skeleton className="h-12 w-24" />
+        <Skeleton className="h-12 w-24" />
+      </div>
+    </div>
+    <TableSkeleton rows={5} cols={4} />
+  </div>
+);
+
+export const ScheduleSkeleton = ({ rows = 6, days = 14 }: { rows?: number; days?: number }) => (
+  <div className="doodle-card p-4 space-y-2 animate-pulse" data-testid="schedule-skeleton">
+    <div className="flex gap-1">
+      <Skeleton className="h-5 w-40 shrink-0" />
+      {Array.from({ length: days }).map((_, d) => (
+        <Skeleton key={d} className="h-5 flex-1" />
+      ))}
+    </div>
+    {Array.from({ length: rows }).map((_, r) => (
+      <div key={r} className="flex gap-1">
+        <Skeleton className="h-10 w-40 shrink-0" />
+        {Array.from({ length: days }).map((_, d) => (
+          <Skeleton key={d} className="h-10 flex-1" />
+        ))}
+      </div>
+    ))}
+  </div>
+);

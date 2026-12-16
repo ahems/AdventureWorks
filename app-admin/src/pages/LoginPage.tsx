@@ -82,7 +82,7 @@ const LoginPage: React.FC = () => {
 
       {/* Main Content */}
       <main className="flex-1 flex items-center justify-center p-4">
-        <div className="w-full max-w-md sm:max-w-lg">
+        <div className="w-full max-w-md sm:max-w-lg md:max-w-xl">
           {/* Auth Card */}
           <div className="doodle-card p-6 md:p-8">
             <div className="text-center mb-6">
@@ -191,7 +191,7 @@ const LoginPage: React.FC = () => {
               <div
                 role="radiogroup"
                 aria-label="Demo employees"
-                className="grid grid-cols-2 sm:grid-cols-3 gap-2"
+                className="grid grid-cols-2 md:grid-cols-4 gap-2"
               >
                 {DEMO_PERSONAS.map((persona) => {
                   const isSelected = selected?.email === persona.email;
@@ -226,7 +226,7 @@ const LoginPage: React.FC = () => {
                       </span>
                       <span className="flex flex-col min-w-0 leading-tight">
                         <span className="text-sm font-semibold truncate">{persona.firstName}</span>
-                        <span className="text-[11px] text-doodle-text/60 truncate">{persona.roleLabel}</span>
+                        <span className="text-[11px] text-doodle-text/60 truncate">{persona.tileLabel ?? persona.roleLabel}</span>
                       </span>
                       {isSelected && (
                         <Check className="absolute top-1 right-1 w-3.5 h-3.5 text-doodle-green" aria-hidden="true" />

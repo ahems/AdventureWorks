@@ -80,7 +80,7 @@ They are ordinary **Internal-only** routes:
   in-process by [`FunctionsServiceTokenHandler`](../../../api-mcp/AdventureWorks/Auth/FunctionsServiceTokenHandler.cs),
   signed with the authorization server's own key: `iss` = the shared issuer,
   `aud` = `{issuer}/functions`, `category=service`, `sub=service:api-mcp`. It carries only the
-  scopes the proxied routes need (`manufacturing.*`, `inventory.read`, `sales.read`, `admin.*`, `finance.*`)
+  scopes the proxied routes need (`manufacturing.*`, `inventory.read`, `sales.read`, `admin.*`, `finance.*`, `people.read`, `people.pay.read`, `people.write`)
   and an audit-only `obo_sub` with the MCP caller's subject.
 - The MCP tool itself still enforces the **end user's** scope first (e.g. `begin_manufacturing`
   requires `manufacturing.write`), so the service token never widens what a user can do.
@@ -552,3 +552,18 @@ Only `finance-admin` and `executive-admin` carry `finance.read` / `finance.write
 | `POST /api/finance/proposals/{id}/reject` | I | `finance.write` | Internal-only | — |
 | `POST /api/finance/proposals/approve-all` | I | `finance.write` | Internal-only | — |
 | `POST /api/finance/proposals/reject-all` | I | `finance.write` | Internal-only | — |
+| `POST /api/finance/proposals/{id}/handoff` | I | `finance.write` | Internal-only | — |
+| `GET /api/people/agent-config` | I | `people.read` | Internal-only | — |
+| `PUT /api/people/agent-config` | I | `people.write` | Internal-only | — |
+| `GET /api/people/agent-runs` | I | `people.read` | Internal-only | — |
+| `POST /api/people/agent-runs` | I | `people.write` | Internal-only | — |
+| `GET /api/people/agent-runs/{id}` | I | `people.read` | Internal-only | — |
+| `POST /api/people/agent-runs/{id}/step` | I | `people.write` | Internal-only | — |
+| `GET /api/people/agent-queue-status` | I | `people.read` | Internal-only | — |
+| `DELETE /api/people/agent-queue` | I | `people.write` | Internal-only | — |
+| `DELETE /api/people/agent-queue/poison` | I | `people.write` | Internal-only | — |
+| `GET /api/people/proposals` | I | `people.read` | Internal-only | — |
+| `POST /api/people/proposals/{id}/approve` | I | `people.write` | Internal-only | `pay_adjustment` also needs `people.pay.write` |
+| `POST /api/people/proposals/{id}/reject` | I | `people.write` | Internal-only | — |
+| `POST /api/people/proposals/{id}/handoff` | I | `people.write` | Internal-only | — |
+| `GET /api/people/handoffs` | I | `people.read` | Internal-only | — |

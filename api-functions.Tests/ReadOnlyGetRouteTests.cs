@@ -126,6 +126,45 @@ public class ReadOnlyGetRouteTests
         Assert.All(visible.Concat(stale), p => Assert.Equal("pending", p.Status));
     }
 
+    [Fact]
+    public void PeopleGetHandlersOnlyCallReadMethods()
+    {
+        var write = new Regex(
+            @"\.(ApplyAsync|CreateAssignmentsAsync|PublishAsync|DecideAsync|ApproveCleanAsync|CreateAsync|ApproveAsync|TransferAsync|RecordPayChangeAsync|RunDailyAsync|PruneAsync|EnqueueAsync|DetectAndEnqueueAsync|SendToGroupAsync)\s*\(");
+        var getTrigger = new Regex(@"\[HttpTrigger\([^\]]*""get""", RegexOptions.IgnoreCase);
+        var files = new[]
+        {
+            "PeopleFunctions.cs", "PeopleTimeFunctions.cs", "PeopleStaffingFunctions.cs", "PeopleCompensationFunctions.cs",
+            "PeopleRecruitingFunctions.cs", "ManufacturingRosterFunctions.cs",
+        }.Select(name => Path.Combine(RepoRoot(), "api-functions", "Functions", name));
+        var offenders = new List<string>();
+        var reads = 0;
+
+        foreach (var file in files)
+        {
+            foreach (var body in File.ReadAllText(file).Split("[Function(").Skip(1))
+            {
+                var handler = body.Split("[Function(")[0];
+                if (!getTrigger.IsMatch(handler)) continue;
+                reads++;
+                if (write.Match(handler) is { Success: true } call)
+                    offenders.Add($"{Path.GetFileName(file)}: {handler[..handler.IndexOf(')')]} calls {call.Groups[1].Value}");
+            }
+        }
+
+        Assert.True(reads >= 17, $"Expected the People/roster GET handlers to be scanned; found {reads}.");
+        Assert.Empty(offenders);
+    }
+
+    [Fact]
+    public void PeopleTimekeepingTimerRunsDailyAtTwo()
+    {
+        var method = typeof(PeopleTimekeepingTimerFunction).GetMethods()
+            .Single(m => m.GetCustomAttribute<FunctionAttribute>()?.Name == "PeopleTimekeeping_Timer");
+        var timer = method.GetParameters().Select(p => p.GetCustomAttribute<TimerTriggerAttribute>()).Single(a => a is not null)!;
+        Assert.Equal("0 0 2 * * *", timer.Schedule);
+    }
+
     private static string RepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

@@ -148,6 +148,12 @@
           "actions": [
             "read"
           ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ]
     },
@@ -246,6 +252,12 @@
           "actions": [
             "read"
           ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ]
     },
@@ -341,6 +353,12 @@
         },
         {
           "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
           "actions": [
             "read"
           ]
@@ -446,6 +464,12 @@
           "actions": [
             "read"
           ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ]
     },
@@ -544,6 +568,12 @@
           "actions": [
             "read"
           ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ]
     },
@@ -639,6 +669,12 @@
         },
         {
           "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
           "actions": [
             "read"
           ]
@@ -741,6 +777,12 @@
         },
         {
           "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
           "actions": [
             "read"
           ]
@@ -950,6 +992,12 @@
           "actions": [
             "read"
           ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
@@ -1067,6 +1115,12 @@
         },
         {
           "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
           "actions": [
             "read"
           ]
@@ -1196,6 +1250,12 @@
           "actions": [
             "read"
           ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ]
     },
@@ -1303,6 +1363,12 @@
         },
         {
           "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
           "actions": [
             "read"
           ]
@@ -1421,6 +1487,12 @@
         },
         {
           "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
           "actions": [
             "read"
           ]
@@ -2889,6 +2961,12 @@
           "actions": [
             "read"
           ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ]
     },
@@ -3076,6 +3154,12 @@
           "actions": [
             "read"
           ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
@@ -3191,6 +3275,12 @@
         },
         {
           "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
           "actions": [
             "read"
           ]
@@ -3329,6 +3419,12 @@
             "update",
             "delete"
           ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
@@ -3447,6 +3543,12 @@
           "actions": [
             "read"
           ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ]
     },
@@ -3546,6 +3648,12 @@
         },
         {
           "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
           "actions": [
             "read"
           ]
@@ -3694,6 +3802,12 @@
           "actions": [
             "read"
           ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ]
     },
@@ -3789,6 +3903,12 @@
         },
         {
           "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
           "actions": [
             "read"
           ]
@@ -4033,6 +4153,12 @@
             "update",
             "delete"
           ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
@@ -4178,6 +4304,12 @@
         },
         {
           "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
           "actions": [
             "read"
           ]
@@ -4387,6 +4519,12 @@
           "actions": [
             "read"
           ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
@@ -4540,6 +4678,12 @@
             "update",
             "delete"
           ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
@@ -4692,6 +4836,12 @@
           "actions": [
             "read"
           ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
@@ -4803,6 +4953,12 @@
         },
         {
           "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
           "actions": [
             "read"
           ]
@@ -5543,6 +5699,12 @@
           "actions": [
             "read"
           ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
@@ -5679,6 +5841,12 @@
           "actions": [
             "read"
           ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
@@ -5793,10 +5961,7 @@
         {
           "role": "marketing-admin",
           "actions": [
-            "create",
-            "read",
-            "update",
-            "delete"
+            "read"
           ]
         },
         {
@@ -5814,19 +5979,13 @@
         {
           "role": "executive-admin",
           "actions": [
-            "create",
-            "read",
-            "update",
-            "delete"
+            "read"
           ]
         },
         {
           "role": "it-admin",
           "actions": [
-            "create",
-            "read",
-            "update",
-            "delete"
+            "read"
           ]
         },
         {
@@ -5839,6 +5998,15 @@
           "role": "manufacturing-engineer",
           "actions": [
             "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
           ]
         }
       ]
@@ -5881,10 +6049,7 @@
         {
           "role": "marketing-admin",
           "actions": [
-            "create",
-            "read",
-            "update",
-            "delete"
+            "read"
           ]
         },
         {
@@ -5902,19 +6067,13 @@
         {
           "role": "executive-admin",
           "actions": [
-            "create",
-            "read",
-            "update",
-            "delete"
+            "read"
           ]
         },
         {
           "role": "it-admin",
           "actions": [
-            "create",
-            "read",
-            "update",
-            "delete"
+            "read"
           ]
         },
         {
@@ -5927,6 +6086,15 @@
           "role": "manufacturing-engineer",
           "actions": [
             "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
           ]
         }
       ]
@@ -5973,10 +6141,7 @@
         {
           "role": "marketing-admin",
           "actions": [
-            "create",
-            "read",
-            "update",
-            "delete"
+            "read"
           ]
         },
         {
@@ -5994,25 +6159,28 @@
         {
           "role": "executive-admin",
           "actions": [
-            "create",
-            "read",
-            "update",
-            "delete"
+            "read"
           ]
         },
         {
           "role": "it-admin",
           "actions": [
-            "create",
-            "read",
-            "update",
-            "delete"
+            "read"
           ]
         },
         {
           "role": "finance-admin",
           "actions": [
             "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
           ]
         }
       ],
@@ -6075,8 +6243,9 @@
           ]
         },
         {
-          "role": "finance-admin",
+          "role": "hr-admin",
           "actions": [
+            "create",
             "read"
           ]
         }
@@ -6813,6 +6982,12 @@
           "actions": [
             "read"
           ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ]
     },
@@ -6912,6 +7087,12 @@
         },
         {
           "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
           "actions": [
             "read"
           ]
@@ -7602,6 +7783,12 @@
           "actions": [
             "read"
           ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ]
     },
@@ -7810,6 +7997,12 @@
           "actions": [
             "read"
           ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
@@ -7933,6 +8126,12 @@
         },
         {
           "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
           "actions": [
             "read"
           ]
@@ -8064,85 +8263,147 @@
     },
     "Employee": {
       "source": {
+        "object": "HumanResources.vEmployeeDirectory",
+        "type": "view",
+        "key-fields": [
+          "BusinessEntityID"
+        ]
+      },
+      "description": "Read-only employee directory (HumanResources.vEmployeeDirectory) with no personal or pay data: name, job title, current department and shift, hire date, salaried/current flags, organization level, manager and work email. Sensitive employee fields are exposed only through EmployeeSensitive for Human Resources.",
+      "fields": [
+        {
+          "name": "BusinessEntityID",
+          "description": "Primary key. Foreign key to HumanResources.Employee.BusinessEntityID."
+        },
+        {
+          "name": "FirstName",
+          "description": "Employee's given (first) name."
+        },
+        {
+          "name": "LastName",
+          "description": "Employee's family (last) name."
+        },
+        {
+          "name": "FullName",
+          "description": "Display name composed of first and last name."
+        },
+        {
+          "name": "JobTitle",
+          "description": "Employee's official job title."
+        },
+        {
+          "name": "DepartmentID",
+          "description": "Current department (EmployeeDepartmentHistory row with EndDate IS NULL). Foreign key to Department.DepartmentID."
+        },
+        {
+          "name": "Department",
+          "description": "Current department name."
+        },
+        {
+          "name": "GroupName",
+          "description": "Current department group name."
+        },
+        {
+          "name": "ShiftID",
+          "description": "Current shift. Foreign key to Shift.ShiftID."
+        },
+        {
+          "name": "Shift",
+          "description": "Current shift name."
+        },
+        {
+          "name": "HireDate",
+          "description": "Date on which the employee was first hired by Adventure Works Cycles."
+        },
+        {
+          "name": "SalariedFlag",
+          "description": "0 = Hourly worker, subject to overtime rules. 1 = Salaried employee, exempt from overtime."
+        },
+        {
+          "name": "CurrentFlag",
+          "description": "0 = Employee is no longer active. 1 = Employee is currently active."
+        },
+        {
+          "name": "OrganizationLevel",
+          "description": "Depth of the employee in the organization hierarchy (0 = CEO)."
+        },
+        {
+          "name": "ManagerID",
+          "description": "BusinessEntityID of the employee's manager (OrganizationNode.GetAncestor(1)); NULL for the CEO."
+        },
+        {
+          "name": "EmailAddress",
+          "description": "Employee's work email address."
+        }
+      ],
+      "permissions": [
+        {
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
+        }
+      ]
+    },
+    "EmployeeSensitive": {
+      "source": {
         "object": "HumanResources.vEmployee",
         "type": "view",
         "key-fields": [
           "BusinessEntityID"
         ]
       },
-      "description": "Read-only view of Adventure Works Cycles employees for API access. Based on HumanResources.Employee but excludes the hierarchyid columns (OrganizationNode, OrganizationLevel) which are not supported by Data API Builder. Includes identity, job title, employment dates, leave balances, and current status.",
+      "description": "Human Resources-only view of sensitive employee fields (HumanResources.vEmployee): national ID, login, birth date, marital status, gender, leave balances. Read-only for hr-admin.",
       "fields": [
         {
           "name": "BusinessEntityID",
           "description": "Primary key. Foreign key to BusinessEntity.BusinessEntityID. Unique identifier shared across all person, vendor, and store records."
         },
         {
-          "name": "Title",
-          "description": "Optional courtesy title prefix (e.g., Mr., Ms., Dr.). Maximum 8 characters."
-        },
-        {
-          "name": "FirstName",
-          "description": "Employee's given (first) name. Maximum 50 characters."
-        },
-        {
-          "name": "MiddleName",
-          "description": "Employee's middle name or initial. Optional. Maximum 50 characters."
-        },
-        {
-          "name": "LastName",
-          "description": "Employee's family (last) name. Maximum 50 characters."
-        },
-        {
-          "name": "Suffix",
-          "description": "Optional generational or professional name suffix (e.g., Jr., Sr., III). Maximum 10 characters."
-        },
-        {
           "name": "JobTitle",
           "description": "Employee's official job title (e.g., Production Supervisor, Purchasing Manager, Design Engineer). Maximum 50 characters."
-        },
-        {
-          "name": "PhoneNumber",
-          "description": "Employee's primary contact telephone number from PersonPhone. Maximum 25 characters."
-        },
-        {
-          "name": "PhoneNumberType",
-          "description": "Type of the primary phone number (Cell, Home, Work). Sourced from PhoneNumberType.Name."
-        },
-        {
-          "name": "EmailAddress",
-          "description": "Employee's primary email address from Person.EmailAddress. Maximum 50 characters."
-        },
-        {
-          "name": "EmailPromotion",
-          "description": "Marketing opt-in level inherited from Person.EmailPromotion. 0 = No promotional emails, 1 = Adventure Works only, 2 = Third-party opt-in."
-        },
-        {
-          "name": "AddressLine1",
-          "description": "First line of the employee's home address (street number and name). Maximum 60 characters."
-        },
-        {
-          "name": "AddressLine2",
-          "description": "Second address line (suite, apartment, floor). Optional. Maximum 60 characters."
-        },
-        {
-          "name": "City",
-          "description": "City portion of the employee's home address. Maximum 30 characters."
-        },
-        {
-          "name": "StateProvinceName",
-          "description": "Full state or province name from StateProvince.Name (e.g., Washington, Ontario)."
-        },
-        {
-          "name": "PostalCode",
-          "description": "Postal or ZIP code for the employee's home address. Maximum 15 characters."
-        },
-        {
-          "name": "CountryRegionName",
-          "description": "Full country or region name from CountryRegion.Name (e.g., United States, Canada)."
-        },
-        {
-          "name": "AdditionalContactInfo",
-          "description": "Supplementary contact information stored as XML (e.g., emergency contacts, alternative phone numbers)."
         },
         {
           "name": "NationalIDNumber",
@@ -8187,47 +8448,15 @@
         {
           "name": "rowguid",
           "description": "ROWGUIDCOL uniquely identifying the record. Used for merge replication."
+        },
+        {
+          "name": "ModifiedDate",
+          "description": "Date and time the record was last updated."
         }
       ],
       "permissions": [
         {
-          "role": "sales-admin",
-          "actions": [
-            "read"
-          ]
-        },
-        {
-          "role": "marketing-admin",
-          "actions": [
-            "read"
-          ]
-        },
-        {
-          "role": "inventory-admin",
-          "actions": [
-            "read"
-          ]
-        },
-        {
-          "role": "operations-admin",
-          "actions": [
-            "read"
-          ]
-        },
-        {
-          "role": "executive-admin",
-          "actions": [
-            "read"
-          ]
-        },
-        {
-          "role": "it-admin",
-          "actions": [
-            "read"
-          ]
-        },
-        {
-          "role": "finance-admin",
+          "role": "hr-admin",
           "actions": [
             "read"
           ]
@@ -8365,6 +8594,12 @@
         },
         {
           "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
           "actions": [
             "read"
           ]

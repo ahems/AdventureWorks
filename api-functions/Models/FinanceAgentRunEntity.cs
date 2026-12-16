@@ -16,8 +16,11 @@ public class FinanceAgentRunEntity : ITableEntity
 
     public string RunId { get; set; } = string.Empty;
 
-    /// <summary>manual | cash-floor | runway</summary>
+    /// <summary>manual | cash-floor | runway | hr-handoff</summary>
     public string Trigger { get; set; } = "manual";
+
+    /// <summary>The awAgentHandoffs hand-off that created this run (trigger hr-handoff).</summary>
+    public string? SourceHandoffId { get; set; }
 
     /// <summary>Total cash and floor (USD) when the review was queued; doubles because tables have no decimal.</summary>
     public double CashUsd { get; set; }
@@ -84,7 +87,9 @@ public record FinanceAgentQueueMessage(
     decimal CashFloorUsd,
     int RetryCount = 0,
     api_functions.Services.QueueTelemetryContext? Telemetry = null,
-    int ThrottleCount = 0);
+    int ThrottleCount = 0,
+    string? HandoffId = null,
+    string? HandoffSummary = null);
 
 /// <summary>A root cause reported by the hosted finance agent.</summary>
 public sealed record FinanceRootCause(string Title, string? Detail, string? Evidence, decimal? ImpactUsd);

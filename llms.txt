@@ -1,6 +1,6 @@
 # AdventureWorks
 
-> End-to-end Azure demo built on the AdventureWorks sample database: a React storefront, admin portal and manufacturing portal backed by Data API builder (GraphQL/REST/MCP), .NET Azure Functions on Flex Consumption, a self-contained OAuth 2.1 + MCP server (api-mcp, 69 tools), Microsoft Foundry agents plus hosted Manufacturing and Finance agents, Azure SQL over private networking and Web PubSub real-time push, deployed with `azd up`. Demo/POC only; environments are disposable.
+> End-to-end Azure demo built on the AdventureWorks sample database: a React storefront, admin portal and manufacturing portal backed by Data API builder (GraphQL/REST/MCP), .NET Azure Functions on Flex Consumption, a self-contained OAuth 2.1 + MCP server (api-mcp, 82 tools), Microsoft Foundry agents plus hosted Manufacturing and Finance agents, Azure SQL over private networking and Web PubSub real-time push, deployed with `azd up`. Demo/POC only; environments are disposable.
 
 Start with README.md and QUICKSTART.md. Use docs/glossary.md for terminology. Agents editing the repository must follow .github/copilot-instructions.md.
 
@@ -83,6 +83,14 @@ Start with README.md and QUICKSTART.md. Use docs/glossary.md for terminology. Ag
 - [AI Finance Manager](docs/features/finance/ai-finance-manager.md): Hosted agent that explains falling cash and proposes fixes.
 - [Reporting](docs/features/finance/reporting.md): Sales, profitability, inventory and customer reports.
 
+## Features: people (HR)
+
+- [People (HR)](docs/features/people/README.md): Directory, departments and shifts, time and attendance, staffing plan, compensation, recruiting and the HR persona.
+- [Time and attendance](docs/features/people/time-and-attendance.md): Timecards, exceptions, pay periods, time off and payroll runs.
+- [Staffing plan](docs/features/people/staffing-plan.md): Coverage grid, roster rules and publishing to the Manufacturing workforce.
+- [AI HR Assistant](docs/features/people/ai-hr-assistant.md): Hosted agent modes, triggers, proposals and hand-offs with Finance and Manufacturing.
+- [People privacy and access](docs/features/people/privacy.md): Scopes, DAB restrictions, masking, suppression and protected-attribute guards.
+
 ## Security and identity
 
 - [MCP OAuth](docs/features/mcp-oauth/README.md): api-mcp authorization server, clients, grants and resource-bound tokens.
@@ -95,9 +103,10 @@ Start with README.md and QUICKSTART.md. Use docs/glossary.md for terminology. Ag
 
 - [Data API builder](docs/services/dab-api.md): DAB GraphQL, REST and MCP over Azure SQL with role permissions.
 - [Azure Functions](docs/services/functions.md): Flex Consumption app — triggers, scaling, configuration and structure.
-- [api-mcp](docs/services/api-mcp.md): OAuth authorization server and MCP server with 69 tools.
+- [api-mcp](docs/services/api-mcp.md): OAuth authorization server and MCP server with 82 tools.
 - [Hosted Manufacturing agent](docs/services/manufacturing-agent.md): Foundry hosted agent, identity and MCP tool access.
 - [Hosted AI Finance Manager](docs/services/finance-agent.md): Cash root-cause agent, modes, finance MCP tools and response contract.
+- [Hosted AI HR Assistant](docs/services/people-agent.md): Staffing agent, modes, People MCP tools and response contract.
 - [Seed job](docs/services/seed-job.md): Container Apps job that loads data, images and demo extensions.
 
 ## Operations
@@ -144,6 +153,7 @@ Start with README.md and QUICKSTART.md. Use docs/glossary.md for terminology. Ag
 - [api-mcp](api-mcp/README.md): OAuth server and MCP tools project.
 - [manufacturing-agent](manufacturing-agent/mcp-tools/README.md): Hosted Manufacturing agent project.
 - [finance-agent](finance-agent/README.md): Hosted AI Finance Manager project.
+- [people-agent](people-agent/README.md): Hosted AI HR Assistant project.
 - [seed-job](seed-job/README.md): Seed job container, data loading and monitoring.
 - [seed-job SQL](seed-job/sql/README.md): Seed SQL scripts and CSV data.
 - [infra](infra/README.md): Bicep modules and deployer role.

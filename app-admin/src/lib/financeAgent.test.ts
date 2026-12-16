@@ -20,7 +20,7 @@ describe("finance agent proposals", () => {
   });
 
   it("labels hand-off targets", () => {
-    expect(handoffLabel("hr-agent")).toBe("HR agent");
+    expect(handoffLabel("hr-agent")).toBe("AI HR Assistant");
     expect(handoffLabel("legal_team")).toBe("Legal team");
     expect(handoffLabel(null)).toBeNull();
   });

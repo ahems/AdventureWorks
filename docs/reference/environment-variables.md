@@ -150,7 +150,7 @@ environment switch or runtime table creation. See [monitoring](../operations/mon
 |---|---|
 | `OAUTH_ESHOP_REDIRECT_URIS`, `OAUTH_ADMIN_REDIRECT_URIS`, `OAUTH_MANUFACTURING_REDIRECT_URIS`, `OAUTH_INSPECTOR_REDIRECT_URIS` | `<app URL>/oauth/callback` for each first-party client |
 | `MCP_TRUSTED_SERVICE_PRINCIPAL_IDS` | Service principals allowed to use the managed-identity grant (Functions and the hosted agents) |
-| `MCP_FUNCTIONS_PRINCIPAL_ID`, `MCP_HOSTED_MANUFACTURING_PRINCIPAL_ID`, `MCP_HOSTED_FINANCE_PRINCIPAL_ID` | Principal IDs that `ServicePrincipalPolicy` maps to the Functions, hosted Manufacturing and hosted Finance callers |
+| `MCP_FUNCTIONS_PRINCIPAL_ID`, `MCP_HOSTED_MANUFACTURING_PRINCIPAL_ID`, `MCP_HOSTED_FINANCE_PRINCIPAL_ID`, `MCP_HOSTED_PEOPLE_PRINCIPAL_ID` | Principal IDs that `ServicePrincipalPolicy` maps to the Functions, hosted Manufacturing, hosted Finance and hosted People callers |
 
 ## Runtime settings by service
 
@@ -212,7 +212,7 @@ Set in [`infra/modules/aca-api-mcp.bicep`](../../infra/modules/aca-api-mcp.bicep
 | `MCP_PUBLIC_BASE_URL` | Public base URL; the OAuth issuer |
 | `MCP_SIGNING_KEY_VAULT_URI`, `MCP_SIGNING_CERTIFICATE_NAME`, `MCP_KEYVAULT_MANAGED_IDENTITY_CLIENT_ID` | Signing certificate in Key Vault and the identity that reads it |
 | `MCP_ENTRA_TENANT_ID` | Tenant for validating managed-identity assertions |
-| `MCP_TRUSTED_SERVICE_PRINCIPAL_IDS`, `MCP_FUNCTIONS_PRINCIPAL_ID`, `MCP_HOSTED_MANUFACTURING_PRINCIPAL_ID`, `MCP_HOSTED_FINANCE_PRINCIPAL_ID` | Trusted service callers |
+| `MCP_TRUSTED_SERVICE_PRINCIPAL_IDS`, `MCP_FUNCTIONS_PRINCIPAL_ID`, `MCP_HOSTED_MANUFACTURING_PRINCIPAL_ID`, `MCP_HOSTED_FINANCE_PRINCIPAL_ID`, `MCP_HOSTED_PEOPLE_PRINCIPAL_ID` | Trusted service callers |
 | `OAUTH_*_REDIRECT_URIS` | Redirect URIs for first-party clients |
 | `API_FUNCTIONS_URL` | Functions base URL for proxied tool calls |
 | `AZURE_OPENAI_ENDPOINT` | Model endpoint used by AI-backed tools |

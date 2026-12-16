@@ -1,6 +1,6 @@
 ---
 title: MCP OAuth authorization server and protected MCP tools
-summary: How api-mcp acts as a self-contained OpenIddict OAuth 2.0 authorization server for AdventureWorks database users and protects its 69 MCP tools with audience-bound JWTs, business-domain scopes, ownership and service-principal policies.
+summary: How api-mcp acts as a self-contained OpenIddict OAuth 2.0 authorization server for AdventureWorks database users and protects its 82 MCP tools with audience-bound JWTs, business-domain scopes, ownership and service-principal policies.
 audience: [developer, security-reviewer, demo-presenter, ai-agent]
 components: [api-mcp, api-functions, app, app-admin, app-manufacturing, mcp-inspector, manufacturing-agent, infra]
 related: [../authentication/END_TO_END_AUTHENTICATION.md, ../../architecture/identity-and-auth.md, TOOL_SCOPE_MATRIX.md, ../functions-oauth/README.md, ../../testing/AZURE_AUTHENTICATED_SCRIPTS.md]
@@ -104,7 +104,7 @@ flowchart LR
     disc["Discovery + JWKS\n/.well-known/*"]
     val["JWT validation + scope/ownership policies"]
     mcp["/mcp (protected MCP resource)"]
-    tools["69 MCP tools"]
+    tools["82 MCP tools"]
   end
 
   func["api-functions\n(agent host / MCP client)"]
@@ -270,7 +270,7 @@ PKCE clients exclusively, so none exist.
 
 ## Scopes and roles
 
-**OAuth scopes** (18), advertised in metadata and bound to the canonical MCP
+**OAuth scopes** (22), advertised in metadata and bound to the canonical MCP
 resource so issued tokens carry the correct `aud`:
 
 | Scope | Intent |
@@ -293,6 +293,10 @@ resource so issued tokens carry the correct `aud`:
 | `monitoring.write` | Start and stop monitoring captures (executive-admin only). |
 | `finance.read` | Company cash ledger, finance analytics and the AI Finance Manager. |
 | `finance.write` | Ledger adjustments, finance actions (list price, discontinue, promotion, store credit hold) and AI Finance Manager control. |
+| `people.read` | Employee directory, time and attendance, rosters and AI HR Assistant runs (hr-admin; executive-admin read-only). |
+| `people.write` | Decide timecards and time off, edit and publish rosters, transfer staff and decide AI HR Assistant proposals (hr-admin only). |
+| `people.pay.read` | Individual pay history, compensation bands and pay-equity analysis (hr-admin and executive-admin). |
+| `people.pay.write` | Record approved pay changes and approve payroll runs (hr-admin only; never granted to an agent). |
 
 **Roles, department mappings and scope grants** are source-controlled in
 [`ApplicationRoles`](../../../api-mcp/AdventureWorks/Auth/ApplicationRoles.cs), and
@@ -308,8 +312,9 @@ Azure deployment.
 | `marketing-admin` | employee | `products.read`, `sales.read`, `customers.read`, `customers.write`, `admin.read`, `admin.write` |
 | `inventory-admin` | employee | `products.read`, `inventory.read`, `manufacturing.read`, `admin.read` |
 | `operations-admin` | employee | `products.read`, `sales.read`, `customers.read`, `customers.write`, `orders.read`, `inventory.read`, `admin.read` |
-| `executive-admin` | employee | `products.read`, `sales.read`, `customers.read`, `customers.write`, `inventory.read`, `manufacturing.read`, `orders.read`, `orders.write`, `admin.read`, `admin.write`, `mcp.admin`, `monitoring.read`, `monitoring.write`, `finance.read`, `finance.write` (everything except `manufacturing.write`) |
+| `executive-admin` | employee | `products.read`, `sales.read`, `customers.read`, `customers.write`, `inventory.read`, `manufacturing.read`, `orders.read`, `orders.write`, `admin.read`, `admin.write`, `mcp.admin`, `monitoring.read`, `monitoring.write`, `finance.read`, `finance.write`, `people.read`, `people.pay.read` (everything except `manufacturing.write`, `people.write` and `people.pay.write`) |
 | `finance-admin` | employee | `products.read`, `sales.read`, `customers.read`, `orders.read`, `inventory.read`, `manufacturing.read`, `admin.read`, `finance.read`, `finance.write` |
+| `hr-admin` | employee | `products.read`, `admin.read`, `people.read`, `people.write`, `people.pay.read`, `people.pay.write` (no sales, customer, order, inventory, manufacturing or finance scopes) |
 | `it-admin` | employee | `products.read`, `sales.read`, `customers.read`, `customers.write`, `inventory.read`, `manufacturing.read`, `orders.read`, `orders.write`, `admin.read`, `admin.write` (no `finance.*`, `monitoring.*` or `mcp.admin`) |
 | `manufacturing-engineer` | manufacturing | `products.read`, `inventory.read`, `manufacturing.read`, `manufacturing.write` |
 
@@ -325,6 +330,7 @@ business scope, and internal groups additionally require an internal category.
 | Marketing (4) | `marketing-admin` |
 | Purchasing (5), Shipping and Receiving (15) | `inventory-admin` |
 | Production (7), Production Control (8) | `manufacturing-engineer` |
+| Human Resources (9) | `hr-admin` |
 | Finance (10) | `finance-admin` |
 | Information Services (11) | `it-admin` |
 | Executive (16) | `executive-admin` |
@@ -340,7 +346,7 @@ only.
 
 ## Tool-to-scope matrix
 
-Every one of the **69** MCP tools is classified. The complete matrix — tool wire name,
+Every one of the **82** MCP tools is classified. The complete matrix — tool wire name,
 required scope, access mode, and ownership argument — is in
 **[TOOL_SCOPE_MATRIX.md](TOOL_SCOPE_MATRIX.md)**, generated from the single source of
 truth [`ToolAuthorizationPolicy.cs`](../../../api-mcp/AdventureWorks/Auth/ToolAuthorizationPolicy.cs).
@@ -589,13 +595,17 @@ restricted to the e-shop client and consumer accounts.
   the assertion against `MCP_ENTRA_TENANT_ID` and only accepts principal IDs listed in
   `MCP_TRUSTED_SERVICE_PRINCIPAL_IDS`. Bicep (`infra/modules/aca-api-mcp.bicep`) sets
   `MCP_ENTRA_TENANT_ID` and seeds the trusted list with the Functions identity; the
-  `postdeploy` hook then rewrites the list to add the hosted manufacturing and finance
-  agents' principals, which it also stores as `MCP_HOSTED_MANUFACTURING_PRINCIPAL_ID`
-  and `MCP_HOSTED_FINANCE_PRINCIPAL_ID`. Overlapping profile IDs fail closed.
+  `postdeploy` hook then rewrites the list to add the hosted
+  manufacturing, finance and people agents' principals, which it also stores as
+  `MCP_HOSTED_MANUFACTURING_PRINCIPAL_ID`, `MCP_HOSTED_FINANCE_PRINCIPAL_ID` and
+  `MCP_HOSTED_PEOPLE_PRINCIPAL_ID`. Overlapping profile IDs fail closed.
 - **Service-principal tool limits.** `ServicePrincipalPolicy` restricts each trusted
   workload further: the Functions identity may call 12 tools across 6 scopes, and the
-  hosted manufacturing agent 20 tools and the hosted finance agent 14 finance tools
-  (never `record_cash_adjustment`). `ManufacturingAutonomyGuard` allows the agent's
+  hosted manufacturing agent 21 tools (including `get_staffing_coverage` under
+  `people.read`), the hosted finance agent 14 finance tools (never `record_cash_adjustment`)
+  and the hosted people agent (AI HR Assistant) 16 tools under `mcp.access`, `people.read`,
+  `people.pay.read`, `people.write`, `finance.read` and `manufacturing.read` — never
+  `people.pay.write`, so it cannot record pay changes or approve payroll. `ManufacturingAutonomyGuard` allows the agent's
   `begin_manufacturing_run` and `place_supply_order` only while the manufacturing agent
   configuration is in FullyAutonomous mode (3) with an unexpired `autoShutoffAt`.
   `FinanceAutonomyGuard` applies the same rule to the finance agent's
@@ -670,6 +680,10 @@ restricted to the e-shop client and consumer accounts.
    `get_finance_overview` → now **allowed**. This is the
    required "denied operation succeeding after switching to an appropriately authorized
    seeded user" demonstration. Switching **clears** the previous authorization context.
+5. People (HR) works the same way: Jean, Wendy and the other admin personas see **People**
+   locked; Paula Barreto de Mattos (`paula0@adventure-works.com` / `People1234!`, Human
+   Resources department 9 → `hr-admin`) holds all four `people.*` scopes, while Ken can read
+   people and pay data (`people.read`, `people.pay.read`) but cannot change them.
 
 ### 5. Manufacturing isolation
 1. In the **manufacturing app**, sign in as Peter Krebs (`manufacturing-engineer`).

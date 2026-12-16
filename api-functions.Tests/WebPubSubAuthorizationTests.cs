@@ -59,6 +59,8 @@ public sealed class WebPubSubAuthorizationTests
         Assert.Contains("orders", groups);
         Assert.DoesNotContain("finance", groups);
         Assert.DoesNotContain("finance-agent", groups);
+        Assert.DoesNotContain("people", groups);
+        Assert.DoesNotContain("people-agent", groups);
         Assert.Contains("reviews", groups);
         Assert.Contains("promotions", groups);
         Assert.Contains("utilities", groups);
@@ -82,6 +84,8 @@ public sealed class WebPubSubAuthorizationTests
         Assert.Contains("supply-chain", groups);
         Assert.Contains("shopping-simulator", groups);
         Assert.DoesNotContain("finance", groups);
+        Assert.DoesNotContain("people", groups);
+        Assert.DoesNotContain("people-agent", groups);
         Assert.Contains("orders", groups);
         Assert.DoesNotContain("reviews", groups);
     }
@@ -93,6 +97,29 @@ public sealed class WebPubSubAuthorizationTests
             User(UserCategories.Employee, FunctionScopes.RealtimeConnect, FunctionScopes.FinanceRead)));
         Assert.Empty(WebPubSubService.GetAuthorizedGroups(
             User(UserCategories.Consumer, FunctionScopes.RealtimeConnect, FunctionScopes.FinanceRead)));
+    }
+
+    [Fact]
+    public void People_groups_require_the_people_scope_and_internal_category()
+    {
+        Assert.Equal(["people", "people-agent"], WebPubSubService.GetAuthorizedGroups(
+            User(UserCategories.Employee, FunctionScopes.RealtimeConnect, FunctionScopes.PeopleRead)));
+        Assert.Equal(["people", "people-agent"], WebPubSubService.GetAuthorizedGroups(
+            User(UserCategories.Employee, FunctionScopes.RealtimeConnect, FunctionScopes.PeopleRead,
+                FunctionScopes.PeopleWrite, FunctionScopes.PeoplePayRead, FunctionScopes.PeoplePayWrite)));
+        Assert.Empty(WebPubSubService.GetAuthorizedGroups(
+            User(UserCategories.Employee, FunctionScopes.RealtimeConnect, FunctionScopes.PeoplePayRead)));
+        Assert.Empty(WebPubSubService.GetAuthorizedGroups(
+            User(UserCategories.Consumer, FunctionScopes.RealtimeConnect, FunctionScopes.PeopleRead)));
+    }
+
+    [Fact]
+    public void Roster_published_reaches_manufacturing_ops_unchanged()
+    {
+        var payload = WebPubSubService.SanitizePayloadForGroup("manufacturing-ops", new { @event = "roster-published" });
+
+        using var json = JsonDocument.Parse(JsonSerializer.Serialize(payload));
+        Assert.Equal("roster-published", Assert.Single(json.RootElement.EnumerateObject()).Value.GetString());
     }
 
     [Theory]
@@ -111,6 +138,8 @@ public sealed class WebPubSubAuthorizationTests
     [Theory]
     [InlineData("orders", "orders-changed")]
     [InlineData("finance", "finance-changed")]
+    [InlineData("people", "people-changed")]
+    [InlineData("people-agent", "people-agent-changed")]
     public void Shared_group_payloads_are_reduced_to_nonidentifying_invalidations(string group, string expectedEvent)
     {
         var payload = WebPubSubService.SanitizePayloadForGroup(

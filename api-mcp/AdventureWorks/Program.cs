@@ -89,6 +89,7 @@ builder.Services.AddTransient<AdventureWorks.Auth.FunctionsServiceTokenHandler>(
 AddFunctionsClient<ManufacturingService>(90);
 AddFunctionsClient<SupplyChainService>(90);
 AddFunctionsClient<FinanceService>(90);
+AddFunctionsClient<PeopleService>(90);
 AddFunctionsClient<ManufacturingAutonomyGuard>(10);
 AddFunctionsClient<FinanceAutonomyGuard>(10);
 // Reset runs manufacturing, supply and shopping resets sequentially; stay below the ~230s Functions HTTP limit.

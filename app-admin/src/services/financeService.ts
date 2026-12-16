@@ -506,6 +506,16 @@ export interface FinanceProposal {
   decisionRecommendation?: ProposalRecommendation | null;
   decisionConfidence?: number | null;
   decisionRationale?: string | null;
+  /** Set once the proposal was handed to another agent (e.g. the AI HR Assistant). */
+  handoffId?: string | null;
+  handoffTargetRunId?: string | null;
+  handoffStatus?: string | null;
+}
+
+export interface FinanceHandoffResult {
+  handoffId: string;
+  targetAgent: string;
+  targetRunId: string | null;
 }
 
 export type FinanceRunStatus = "pending" | "running" | "retrying" | "completed" | "failed";
@@ -661,6 +671,7 @@ export const financeApi = {
   approveProposal: (id: string) =>
     postJson<FinanceProposal | FinanceActionResult | Record<string, unknown>>(`proposals/${encodeURIComponent(id)}/approve`),
   rejectProposal: (id: string) => postJson<unknown>(`proposals/${encodeURIComponent(id)}/reject`),
+  handoffProposal: (id: string) => postJson<FinanceHandoffResult>(`proposals/${encodeURIComponent(id)}/handoff`),
   approveAllProposals: () => postJson<BulkDecisionResult>("proposals/approve-all"),
   rejectAllProposals: () => postJson<BulkDecisionResult>("proposals/reject-all"),
 };

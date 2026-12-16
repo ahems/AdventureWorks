@@ -141,6 +141,22 @@ public class FinanceProposalService
         return true;
     }
 
+    /// <summary>Links a proposal to the agent hand-off sent for it, so the UI can follow the link.</summary>
+    public async Task SetHandoffAsync(FinanceProposalEntity entity, string handoffId, string handoffStatus,
+        string? targetRunId = null)
+    {
+        entity.HandoffId = handoffId;
+        entity.HandoffTargetRunId = targetRunId;
+        entity.HandoffStatus = handoffStatus;
+        try
+        {
+            await GetTableClient().UpdateEntityAsync(entity, ETag.All, TableUpdateMode.Merge);
+        }
+        catch (RequestFailedException ex) when (ex.Status == 404)
+        {
+        }
+    }
+
     /// <summary>Marks pending proposals past their 24-hour expiry as expired. Returns how many changed.</summary>
     public async Task<int> ExpirePendingAsync(DateTimeOffset? at = null)
     {
@@ -226,6 +242,9 @@ public class FinanceProposalService
         parametersJson = p.ParametersJson,
         estimatedImpactUsd = p.EstimatedImpactUsd is { } impact ? Math.Round((decimal)impact, 2) : (decimal?)null,
         handoff = p.Handoff,
+        handoffId = p.HandoffId,
+        handoffTargetRunId = p.HandoffTargetRunId,
+        handoffStatus = p.HandoffStatus,
         status = p.Status,
         createdAt = p.CreatedAt,
         expiresAt = p.ExpiresAt,

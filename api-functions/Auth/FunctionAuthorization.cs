@@ -60,6 +60,10 @@ public static class FunctionScopes
     public const string MonitoringWrite = "monitoring.write";
     public const string FinanceRead = "finance.read";
     public const string FinanceWrite = "finance.write";
+    public const string PeopleRead = "people.read";
+    public const string PeopleWrite = "people.write";
+    public const string PeoplePayRead = "people.pay.read";
+    public const string PeoplePayWrite = "people.pay.write";
 }
 
 /// <summary>

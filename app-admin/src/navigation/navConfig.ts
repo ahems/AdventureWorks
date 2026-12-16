@@ -4,13 +4,18 @@ import {
   BarChart3,
   Bot,
   Boxes,
+  BriefcaseBusiness,
+  CalendarClock,
+  CalendarRange,
   Clock,
+  ContactRound,
   Database,
   DollarSign,
   ExternalLink,
   FolderOpen,
   Gauge,
   Globe,
+  HandCoins,
   History,
   Landmark,
   LineChart,
@@ -28,6 +33,7 @@ import {
   TrendingUp,
   Users,
   Wand2,
+  Workflow,
 } from "lucide-react";
 import { Scopes } from "@/lib/permissions";
 import { buildInspectorUrl, getApiMcpUrl, getDabMcpUrl } from "@/lib/utils";
@@ -57,7 +63,7 @@ export interface NavItem {
   keywords?: string[];
 }
 
-export type SectionId = "catalog" | "sales" | "operations" | "insights" | "finance" | "system";
+export type SectionId = "catalog" | "sales" | "operations" | "insights" | "finance" | "people" | "system";
 
 export interface NavSection {
   id: SectionId;
@@ -87,6 +93,9 @@ export const NAV_ACCESS = {
   adminWrite: { scope: Scopes.AdminWrite, hint: "Requires data-generation access", area: "Data generation" },
   finance: { scope: Scopes.FinanceRead, hint: "Requires the Finance role", area: "Finance" },
   monitoring: { scope: Scopes.MonitoringRead, hint: "Requires the Executive role", area: "Executive" },
+  people: { scope: Scopes.PeopleRead, hint: "Requires the HR role", area: "People" },
+  peopleWrite: { scope: Scopes.PeopleWrite, hint: "Requires the HR role", area: "People" },
+  peoplePay: { scope: Scopes.PeoplePayRead, hint: "Requires pay access (HR or Executive)", area: "Compensation" },
 } satisfies Record<string, NavAccess>;
 
 const access = NAV_ACCESS;
@@ -238,6 +247,50 @@ export const NAV_SECTIONS: NavSection[] = [
     ],
   },
   {
+    id: "people",
+    label: "People",
+    icon: ContactRound,
+    description: "Employees, time and attendance, rosters, pay and the AI HR Assistant",
+    landing: "/people",
+    items: [
+      {
+        id: "people-employees", label: "Employees", to: "/people", icon: ContactRound,
+        description: "Employee directory, profiles and the org chart",
+        access: access.people, keywords: ["hr", "staff", "employees", "org chart", "directory", "headcount"],
+      },
+      {
+        id: "people-departments", label: "Departments & Shifts", to: "/people/departments", icon: Workflow,
+        description: "Headcount by department and shift, and staff transfers",
+        access: access.people, keywords: ["hr", "staff", "shifts", "transfer", "teams"],
+      },
+      {
+        id: "people-time", label: "Time & Attendance", to: "/people/time", icon: CalendarClock,
+        description: "Timecards, exceptions and time-off requests",
+        access: access.people, keywords: ["hr", "timesheet", "timecards", "leave", "pto", "vacation", "sick", "overtime"],
+      },
+      {
+        id: "people-staffing", label: "Staffing Plan", to: "/people/staffing", icon: CalendarRange,
+        description: "Two-week shift roster and coverage gaps",
+        access: access.people, keywords: ["hr", "rota", "roster", "schedule", "coverage", "shifts"],
+      },
+      {
+        id: "people-compensation", label: "Compensation", to: "/people/compensation", icon: HandCoins,
+        description: "Pay bands, pay equity and payroll runs",
+        access: access.peoplePay, keywords: ["hr", "payroll", "salary", "pay", "wages", "rates"],
+      },
+      {
+        id: "people-recruiting", label: "Recruiting", to: "/people/recruiting", icon: BriefcaseBusiness,
+        description: "Job candidates and their résumés",
+        access: access.people, keywords: ["hr", "candidates", "resumes", "hiring", "jobs"],
+      },
+      {
+        id: "people-assistant", label: "AI HR Assistant", to: "/people/assistant", icon: Bot, ai: true,
+        description: "AI rostering, timecard review and hand-offs with Finance",
+        access: access.people, keywords: ["hr", "agent", "ai", "roster", "staff"],
+      },
+    ],
+  },
+  {
     id: "system",
     label: "System",
     icon: Database,
@@ -278,7 +331,10 @@ export const NAV_SECTIONS: NavSection[] = [
   },
 ];
 
-/** AI generators reachable from Quick Find and the dashboard; `?wizard=generate` opens the dialog. */
+/**
+ * AI generators reachable from Quick Find and the dashboard; `?wizard=generate` opens the dialog
+ * and `?plan=next-week` prefills the AI HR Assistant's roster request.
+ */
 export const NAV_ACTIONS: NavAction[] = [
   {
     id: "generate-products", label: "Generate products with AI", to: "/products?wizard=generate", icon: Wand2,
@@ -299,6 +355,11 @@ export const NAV_ACTIONS: NavAction[] = [
   {
     id: "generate-reviews", label: "Generate verified reviews with AI", to: "/reviews?wizard=generate", icon: Wand2,
     description: "Bulk verified-purchase reviews", access: access.adminWrite,
+  },
+  {
+    id: "people-plan-roster", label: "Ask the AI HR Assistant to plan next week's roster",
+    to: "/people/assistant?plan=next-week", icon: CalendarRange,
+    description: "Opens the AI HR Assistant with next week's roster request", access: access.peopleWrite,
   },
 ];
 

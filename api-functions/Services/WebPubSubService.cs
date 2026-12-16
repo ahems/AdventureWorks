@@ -32,6 +32,8 @@ public class WebPubSubService
         ["reviews"] = new([FunctionScopes.AdminRead], InternalOnly: true),
         ["finance"] = new([FunctionScopes.FinanceRead], InternalOnly: true),
         ["finance-agent"] = new([FunctionScopes.FinanceRead], InternalOnly: true),
+        ["people"] = new([FunctionScopes.PeopleRead], InternalOnly: true),
+        ["people-agent"] = new([FunctionScopes.PeopleRead], InternalOnly: true),
         ["promotions"] = new([FunctionScopes.AdminRead], InternalOnly: true),
         ["utilities"] = new([FunctionScopes.AdminRead], InternalOnly: true),
     };
@@ -58,7 +60,7 @@ public class WebPubSubService
     }
 
     /// <summary>
-    /// Consumer-visible orders and cross-domain finance messages are invalidation
+    /// Consumer-visible orders and cross-domain finance and people messages are invalidation
     /// signals, not data feeds. Never broadcast record-level data through these groups.
     /// </summary>
     public static object SanitizePayloadForGroup(string group, object payload) =>
@@ -66,6 +68,8 @@ public class WebPubSubService
         {
             "orders" => new { @event = "orders-changed" },
             "finance" => new { @event = "finance-changed" },
+            "people" => new { @event = "people-changed" },
+            "people-agent" => new { @event = "people-agent-changed" },
             _ => payload,
         };
 

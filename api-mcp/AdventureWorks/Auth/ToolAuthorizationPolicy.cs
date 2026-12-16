@@ -125,6 +125,21 @@ public static class ToolAuthorizationRegistry
         new("cancel_supply_order",                OAuthScopes.ManufacturingWrite, ToolAccessMode.InternalOnly),
         new("restock_vendor_inventory",           OAuthScopes.ManufacturingWrite, ToolAccessMode.InternalOnly),
         new("propose_supply_order",               OAuthScopes.ManufacturingWrite, ToolAccessMode.InternalOnly),
+
+        // ---- PeopleMcpTools (13) ----
+        new("get_people_overview",                OAuthScopes.PeopleRead,         ToolAccessMode.InternalOnly),
+        new("search_employees",                   OAuthScopes.PeopleRead,         ToolAccessMode.InternalOnly),
+        new("get_employee_profile",               OAuthScopes.PeopleRead,         ToolAccessMode.InternalOnly),
+        new("get_org_chart",                      OAuthScopes.PeopleRead,         ToolAccessMode.InternalOnly),
+        new("get_timecard_exceptions",            OAuthScopes.PeopleRead,         ToolAccessMode.InternalOnly),
+        new("get_time_off_calendar",              OAuthScopes.PeopleRead,         ToolAccessMode.InternalOnly),
+        new("get_staffing_coverage",              OAuthScopes.PeopleRead,         ToolAccessMode.InternalOnly),
+        new("get_qualified_available_staff",      OAuthScopes.PeopleRead,         ToolAccessMode.InternalOnly),
+        new("get_recruiting_pipeline",            OAuthScopes.PeopleRead,         ToolAccessMode.InternalOnly),
+        new("get_compensation_summary",           OAuthScopes.PeoplePayRead,      ToolAccessMode.InternalOnly),
+        new("draft_roster_assignments",           OAuthScopes.PeopleWrite,        ToolAccessMode.InternalOnly),
+        new("publish_roster_drafts",              OAuthScopes.PeopleWrite,        ToolAccessMode.InternalOnly),
+        new("approve_clean_timecards",            OAuthScopes.PeopleWrite,        ToolAccessMode.InternalOnly),
     };
 
     private static readonly IReadOnlyDictionary<string, ToolPolicy> ByName =

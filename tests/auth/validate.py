@@ -773,24 +773,29 @@ def parse_principal_id_allowlist(value):
     return set(normalized)
 
 
-def mcp_service_profiles_match(configuration, functions_principal, hosted_principal, finance_principal=None):
+def mcp_service_profiles_match(configuration, functions_principal, hosted_principal, finance_principal=None,
+                               people_principal=None):
     """Each deployed workload principal binds to exactly one api-mcp profile. The hosted finance
-    profile is optional: when no finance agent is deployed api-mcp must not configure one."""
+    and people profiles are optional: when an agent is not deployed api-mcp must not configure one."""
     try:
         functions = uuid.UUID(functions_principal)
         hosted = uuid.UUID(hosted_principal)
         finance = uuid.UUID(finance_principal) if finance_principal is not None else None
+        people = uuid.UUID(people_principal) if people_principal is not None else None
         configured_functions = uuid.UUID(configuration.get("MCP_FUNCTIONS_PRINCIPAL_ID"))
         configured_hosted = uuid.UUID(configuration.get("MCP_HOSTED_MANUFACTURING_PRINCIPAL_ID"))
         configured_finance_value = configuration.get("MCP_HOSTED_FINANCE_PRINCIPAL_ID")
         configured_finance = uuid.UUID(configured_finance_value) if configured_finance_value else None
+        configured_people_value = configuration.get("MCP_HOSTED_PEOPLE_PRINCIPAL_ID")
+        configured_people = uuid.UUID(configured_people_value) if configured_people_value else None
     except (ValueError, TypeError, AttributeError):
         return False
-    principals = [functions, hosted] + ([finance] if finance is not None else [])
+    principals = ([functions, hosted] + ([finance] if finance is not None else []) +
+                  ([people] if people is not None else []))
     return (all(principal.int != 0 for principal in principals) and
             len(set(principals)) == len(principals) and
             configured_functions == functions and configured_hosted == hosted and
-            configured_finance == finance)
+            configured_finance == finance and configured_people == people)
 
 
 def hosted_agent_principal(agents, name):
@@ -2221,7 +2226,7 @@ def mcp_dispatch_evidence(report):
                      f'(name: "{name}")')
         expected.update(prefix + "Each_service_profile_enforces_its_tool_boundary" +
                         f'(name: "{name}", profile: "{profile}")'
-                        for profile in ["functions", "hosted", "finance"])
+                        for profile in ["functions", "hosted", "finance", "people"])
         expected.add(prefix + "Denied_task_opt_in_returns_authorization_error_not_a_background_task" +
                      f'(name: "{name}")')
         if tool["Policy"]["Mode"] == "SelfOrInternal":
@@ -2237,7 +2242,7 @@ def mcp_dispatch_evidence(report):
                "Current-run TRX requires all " + str(len(expected)) +
                " registry-derived real HTTP/OpenIddict/SDK dispatch cases exactly once: anonymous, "
                "wrong-resource and missing-scope denials, issued staff-token positives, "
-               "all three principal-specific service tool matrices, trust-revocation and instance-rotation denials, "
+               "all four principal-specific service tool matrices, trust-revocation and instance-rotation denials, "
                "task opt-in authorization before creation, preserved authorized background dispatch and current service trust, "
                "two-owner injection and malformed/foreign owner denials, plus persisted autonomy checks "
                "before service action creation and execution, mode transitions and unchanged human authorization. An innermost sentinel "
@@ -4101,14 +4106,21 @@ def infra(report, deployment):
                 hosted_identity_valid = hosted_identity_valid and finance_identity_valid
                 if finance_identity_valid:
                     required_principals.add(str(uuid.UUID(finance_principal)))
+            people_principal = None
+            if "people-agent" in agents:
+                people_identity_valid, people_principal = hosted_agent_principal(agents, "people-agent")
+                hosted_identity_valid = hosted_identity_valid and people_identity_valid
+                if people_identity_valid:
+                    required_principals.add(str(uuid.UUID(people_principal)))
         except (EvidenceError, ValueError, KeyError, TypeError) as error:
             raise EvidenceError("Cannot resolve exact runtime/hosted-agent api-mcp trust") from error
         report.check("infra:mcp-service-grant-trust", "infra",
                      hosted_identity_valid and required_principals == trusted_principals,
-                     "api-mcp trusts exactly the selected runtime and hosted manufacturing/finance agent principals")
+                     "api-mcp trusts exactly the selected runtime and hosted manufacturing/finance/people agent principals")
         report.check("infra:mcp-service-principal-profiles", "infra",
                      hosted_identity_valid and mcp_service_profiles_match(
-                         mcp_configuration, identity["principalId"], hosted_principal, finance_principal),
+                         mcp_configuration, identity["principalId"], hosted_principal, finance_principal,
+                         people_principal),
                      "Scope/tool profiles bind separately to the selected runtime and hosted instance principals")
         account = d.azure("account", "show")
         report.check("infra:mcp-service-grant-tenant", "infra",
@@ -6074,7 +6086,7 @@ def dab_owner_row_isolation(report, url, entities, selectors, consumers, schema_
 DAB_WRITE_OPERATIONS = ["create", "update", "delete"]
 DAB_ROLES = ["anonymous", "authenticated", "consumer", "manufacturing-engineer", "sales-admin",
              "marketing-admin", "inventory-admin", "operations-admin", "executive-admin", "it-admin",
-             "finance-admin"]
+             "finance-admin", "hr-admin"]
 DAB_OWNER_POLICY = re.compile(r"@item\.([A-Za-z_][A-Za-z0-9_]*) eq @claims\.business_entity_id")
 DAB_REST_ALLOW = {
     ("BadRequest", "A Mutation operation on more than one entity in a single request is not yet supported."),
@@ -6143,11 +6155,15 @@ DAB_WRITE_SCOPE_GROUPS = {
     "orders.write": {"SalesOrderDetail", "SalesOrderHeader", "SalesOrderHeaderSalesReason"},
     "manufacturing.write": {"BillOfMaterials", "Location", "ScrapReason", "TransactionHistory",
                             "TransactionHistoryArchive", "WorkOrder", "WorkOrderRouting"},
+    "people.write": {"Department", "EmployeeDepartmentHistory", "Shift"},
+    "people.pay.write": {"EmployeePayHistory"},
 }
+# Human Resources owns these records: only hr-admin may write them, so executive-admin is not a superset here.
+DAB_HR_ONLY_WRITE_ENTITIES = {"Department", "EmployeeDepartmentHistory", "EmployeePayHistory", "Shift"}
 # Product records are maintained both by the admin catalogue (admin.write) and manufacturing.
 DAB_SHARED_WRITE_ENTITIES = {"Product", "ProductInventory", "ProductModel"}
 DAB_SCOPE_ALIGNED_ROLES = ["sales-admin", "marketing-admin", "inventory-admin", "operations-admin", "it-admin",
-                           "finance-admin"]
+                           "finance-admin", "hr-admin"]
 
 
 def dab_entity_write_scopes(entity):
@@ -6203,10 +6219,15 @@ def dab_write_decision_violations(config, role_scopes=None):
         if (cell["role"] == "manufacturing-engineer" and cell["inheritedFrom"] is None and
                 not cell["source"]["object"].startswith("Production.")):
             violations.append(label + ": manufacturing writes are limited to Production tables")
-        if cell["role"] != "executive-admin" and by_key[(cell["entity"], "executive-admin",
+        if cell["entity"] in DAB_HR_ONLY_WRITE_ENTITIES:
+            if cell["role"] != "hr-admin":
+                violations.append(label + ": Human Resources records are writable only by hr-admin")
+        elif cell["role"] != "executive-admin" and by_key[(cell["entity"], "executive-admin",
                                                          cell["operation"])]["decision"] != "allow":
             violations.append(label + ": executive-admin must hold every write granted to another role")
-        if (cell["role"] in DAB_SCOPE_ALIGNED_ROLES and
+        inherited_owner_bound = (cell["inheritedFrom"] == "authenticated" and
+                                 DAB_OWNER_POLICY.fullmatch(cell["policy"] or ""))
+        if (cell["role"] in DAB_SCOPE_ALIGNED_ROLES and not inherited_owner_bound and
                 not role_scopes.get(cell["role"], set()) & dab_entity_write_scopes(cell["entity"])):
             violations.append(label + ": the role lacks the Functions write scope ("
                               + " or ".join(sorted(dab_entity_write_scopes(cell["entity"]))) + ") for this entity")
@@ -6224,7 +6245,7 @@ def dab_write_decision_contract(report, config=None):
                  f"Every entity x role x create/update/delete cell ({len(cells)} of {expected}) has an explicit "
                  "inheritance-resolved decision: no anonymous or view writes, consumer writes owner-bound, "
                  "internal inheritance only through fail-closed owner policies, manufacturing explicit grants "
-                 "limited to Production, executive-admin a superset, other admin roles writing only entities "
+                 "limited to Production, executive-admin a superset outside hr-admin-only HR records, other admin roles writing only entities "
                  "covered by their api-mcp write scopes" +
                  ("; violations: " + "; ".join(violations[:10]) if violations else ""))
 
@@ -7701,6 +7722,7 @@ def webpubsub_authorization(report, deployment, manufacturing_token, admin_token
         "admin": {
             "manufacturing-agent", "manufacturing-ops", "warehouse", "supply-chain",
             "orders", "shopping-simulator", "reviews", "finance", "finance-agent", "promotions", "utilities",
+            "people", "people-agent",
         },
     }
     manufacturing_capability = None

@@ -25,6 +25,7 @@ internal static class ServicePrincipalPolicy
         {
             OAuthScopes.McpAccess, OAuthScopes.ProductsRead, OAuthScopes.OrdersRead,
             OAuthScopes.InventoryRead, OAuthScopes.ManufacturingRead, OAuthScopes.ManufacturingWrite,
+            OAuthScopes.PeopleRead,
         },
         new HashSet<string>(StringComparer.Ordinal)
         {
@@ -36,6 +37,7 @@ internal static class ServicePrincipalPolicy
             "get_supply_catalog", "get_supply_quote", "get_active_supply_orders",
             "get_supply_order_history", "get_order_details", "check_inventory_availability",
             "get_product_details", "begin_manufacturing_run", "place_supply_order",
+            "get_staffing_coverage",
         });
 
     // record_cash_adjustment is deliberately excluded: manual ledger corrections are human-only.
@@ -50,6 +52,22 @@ internal static class ServicePrincipalPolicy
             "search_cash_ledger", "get_product_margins", "get_promotion_performance",
             "get_ship_method_costs", "get_store_profitability", "get_payroll_summary",
             "change_product_list_price", "discontinue_product", "adjust_promotion", "set_store_credit_hold",
+        });
+
+    // people.pay.write is deliberately excluded: pay changes and payroll approval are human-only.
+    private static readonly Policy HostedPeople = new(
+        new HashSet<string>(StringComparer.Ordinal)
+        {
+            OAuthScopes.McpAccess, OAuthScopes.PeopleRead, OAuthScopes.PeoplePayRead, OAuthScopes.PeopleWrite,
+            OAuthScopes.FinanceRead, OAuthScopes.ManufacturingRead,
+        },
+        new HashSet<string>(StringComparer.Ordinal)
+        {
+            "get_people_overview", "search_employees", "get_employee_profile", "get_org_chart",
+            "get_timecard_exceptions", "get_time_off_calendar", "get_staffing_coverage",
+            "get_qualified_available_staff", "get_recruiting_pipeline", "get_compensation_summary",
+            "get_payroll_summary", "get_finance_overview", "get_manufacturing_workforce",
+            "draft_roster_assignments", "publish_roster_drafts", "approve_clean_timecards",
         });
 
     internal static bool CanGrant(AuthorizationServerOptions options, string principal, IEnumerable<string> scopes) =>
@@ -71,6 +89,7 @@ internal static class ServicePrincipalPolicy
                      (options.FunctionsServicePrincipalId, Functions),
                      (options.HostedManufacturingServicePrincipalId, HostedManufacturing),
                      (options.HostedFinanceServicePrincipalId, HostedFinance),
+                     (options.HostedPeopleServicePrincipalId, HostedPeople),
                  })
         {
             if (Guid.TryParse(configured, out var profileId) && profileId != Guid.Empty)
@@ -85,7 +104,7 @@ internal static class ServicePrincipalPolicy
 
     internal static void Validate()
     {
-        foreach (var profile in new[] { Functions, HostedManufacturing, HostedFinance })
+        foreach (var profile in new[] { Functions, HostedManufacturing, HostedFinance, HostedPeople })
         {
             foreach (var tool in profile.Tools)
             {

@@ -766,6 +766,35 @@ builder.Services.AddScoped<FinanceActionService>(sp =>
         sp.GetRequiredService<ILogger<FinanceActionService>>());
 });
 
+// People (HR) domain services: directory, timekeeping, time off, roster, staffing coverage,
+// compensation, recruiting and payroll runs (People schema, seed-job AdventureWorks-People.sql).
+static string PeopleSqlConnection(IServiceProvider sp) =>
+    sp.GetRequiredService<IConfiguration>()["SQL_CONNECTION_STRING"]
+        ?? throw new InvalidOperationException("SQL_CONNECTION_STRING environment variable is not set");
+// No-op default; the AI HR Assistant registers the real IPeopleAgentEnqueuer below (last registration wins).
+Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions
+    .TryAddScoped<IPeopleAgentEnqueuer, NoOpPeopleAgentEnqueuer>(builder.Services);
+builder.Services.AddScoped<StaffingCoverageService>(sp =>
+    new StaffingCoverageService(PeopleSqlConnection(sp), sp.GetRequiredService<ILogger<StaffingCoverageService>>()));
+builder.Services.AddScoped<PeopleDirectoryService>(sp =>
+    new PeopleDirectoryService(PeopleSqlConnection(sp), sp.GetService<WebPubSubService>(), sp.GetRequiredService<StaffingCoverageService>(),
+        sp.GetRequiredService<ILogger<PeopleDirectoryService>>()));
+builder.Services.AddScoped<TimekeepingService>(sp =>
+    new TimekeepingService(PeopleSqlConnection(sp), sp.GetService<WebPubSubService>(), sp.GetRequiredService<ILogger<TimekeepingService>>()));
+builder.Services.AddScoped<TimeOffService>(sp =>
+    new TimeOffService(PeopleSqlConnection(sp), sp.GetService<WebPubSubService>(), sp.GetRequiredService<StaffingCoverageService>(),
+        sp.GetService<IPeopleAgentEnqueuer>(), sp.GetRequiredService<ILogger<TimeOffService>>()));
+builder.Services.AddScoped<RosterService>(sp =>
+    new RosterService(PeopleSqlConnection(sp), sp.GetService<WebPubSubService>(), sp.GetRequiredService<StaffingCoverageService>(),
+        sp.GetService<IPeopleAgentEnqueuer>(), sp.GetRequiredService<ILogger<RosterService>>()));
+builder.Services.AddScoped<CompensationService>(sp =>
+    new CompensationService(PeopleSqlConnection(sp), sp.GetService<WebPubSubService>(), sp.GetRequiredService<ILogger<CompensationService>>()));
+builder.Services.AddScoped<RecruitingService>(sp =>
+    new RecruitingService(PeopleSqlConnection(sp), sp.GetRequiredService<ILogger<RecruitingService>>()));
+builder.Services.AddScoped<PayrollRunService>(sp =>
+    new PayrollRunService(PeopleSqlConnection(sp), sp.GetService<WebPubSubService>(), sp.GetRequiredService<BankService>(),
+        sp.GetRequiredService<ILogger<PayrollRunService>>()));
+
 // AI Finance Manager (hosted Foundry agent). Reviews are queued on finance-agent-queue by the
 // DatabaseChanges Finance.Account trigger or a manual run; the queue trigger invokes the hosted agent.
 builder.Services.AddScoped<FinanceAgentConfigService>(sp =>
@@ -790,6 +819,54 @@ builder.Services.AddScoped<IFinanceAgentTrigger>(sp =>
     return new FinanceAgentTrigger(connectionString, sp.GetRequiredService<FinanceAgentConfigService>(),
         sp.GetRequiredService<FinanceAgentRunService>(), sp.GetRequiredService<ILogger<FinanceAgentTrigger>>());
 });
+
+// AI HR Assistant (hosted Foundry agent "people-agent"). Runs are queued on people-agent-queue by
+// PeopleAgentTrigger (the real IPeopleAgentEnqueuer), a manual run or a Finance hand-off.
+builder.Services.AddScoped<PeopleAgentConfigService>(sp =>
+    new PeopleAgentConfigService(sp.GetRequiredService<ILogger<PeopleAgentConfigService>>(), sp.GetRequiredService<WebPubSubService>()));
+builder.Services.AddScoped<PeopleProposalService>(sp =>
+    new PeopleProposalService(sp.GetRequiredService<ILogger<PeopleProposalService>>(), sp.GetRequiredService<WebPubSubService>()));
+builder.Services.AddScoped<PeopleAgentRunService>(sp =>
+{
+    var configuration   = sp.GetRequiredService<IConfiguration>();
+    var accountName     = configuration["AzureWebJobsStorage:accountName"] ?? string.Empty;
+    var tableServiceUri = configuration["AzureWebJobsStorage:tableServiceUri"]
+        ?? $"https://{accountName}.table.core.windows.net";
+    var queueServiceUri = configuration["AzureWebJobsStorage:queueServiceUri"]
+        ?? $"https://{accountName}.queue.core.windows.net";
+    return new PeopleAgentRunService(sp.GetRequiredService<ILogger<PeopleAgentRunService>>(),
+        tableServiceUri, queueServiceUri, sp.GetRequiredService<WebPubSubService>());
+});
+builder.Services.AddScoped<PeopleAgentTrigger>();
+// Must stay registered after any NoOpPeopleAgentEnqueuer registration: the last IPeopleAgentEnqueuer wins.
+builder.Services.AddScoped<IPeopleAgentEnqueuer>(sp => sp.GetRequiredService<PeopleAgentTrigger>());
+builder.Services.AddScoped<IPeopleAgentActions>(sp =>
+{
+    var connectionString = sp.GetRequiredService<IConfiguration>()["SQL_CONNECTION_STRING"]
+        ?? throw new InvalidOperationException("SQL_CONNECTION_STRING environment variable is not set");
+    var webPubSub = sp.GetService<WebPubSubService>();
+    var coverage = sp.GetService<StaffingCoverageService>()
+        ?? new StaffingCoverageService(connectionString, sp.GetRequiredService<ILogger<StaffingCoverageService>>());
+    var enqueuer = sp.GetService<IPeopleAgentEnqueuer>();
+    return new PeopleAgentActions(connectionString,
+        sp.GetService<RosterService>()
+            ?? new RosterService(connectionString, webPubSub, coverage, enqueuer, sp.GetRequiredService<ILogger<RosterService>>()),
+        sp.GetService<TimekeepingService>()
+            ?? new TimekeepingService(connectionString, webPubSub, sp.GetRequiredService<ILogger<TimekeepingService>>()),
+        sp.GetService<TimeOffService>()
+            ?? new TimeOffService(connectionString, webPubSub, coverage, enqueuer, sp.GetRequiredService<ILogger<TimeOffService>>()),
+        coverage,
+        sp.GetService<CompensationService>()
+            ?? new CompensationService(connectionString, webPubSub, sp.GetRequiredService<ILogger<CompensationService>>()),
+        sp.GetRequiredService<ILogger<PeopleAgentActions>>());
+});
+
+// Agent-to-agent hand-offs (awAgentHandoffs) between the AI Finance Manager and the AI HR Assistant.
+builder.Services.AddScoped<IAgentHandoffTargets, AgentHandoffTargets>();
+builder.Services.AddScoped<AgentHandoffService>(sp =>
+    new AgentHandoffService(sp.GetRequiredService<ILogger<AgentHandoffService>>(), sp.GetService<WebPubSubService>(),
+        sp.GetRequiredService<IAgentHandoffTargets>()));
+builder.Services.AddScoped<AgentHandoffFlows>();
 
 // Register AIService with Azure OpenAI endpoint
 builder.Services.AddScoped<AIService>(sp =>

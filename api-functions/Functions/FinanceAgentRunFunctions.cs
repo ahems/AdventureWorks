@@ -80,6 +80,7 @@ public class FinanceAgentRunFunctions(
         {
             r.RunId,
             r.Trigger,
+            r.SourceHandoffId,
             r.Status,
             r.Mode,
             ModeLabel       = ((FinanceAgentMode)r.Mode).ToString(),
