@@ -11,11 +11,21 @@ related: [docs/apps/admin-portal.md, docs/architecture/realtime-eventing.md, doc
 The **Business Management Portal** is where AdventureWorks employees run the online shop
 and the non-manufacturing business: catalog, reviews, customers, orders, B2B stores,
 promotions, cart recovery, order fulfilment, reports, finance (cash ledger, drill-downs
-and the AI Finance Manager) and system monitoring. Navigation has six sections (Catalog,
-Sales, Operations, Insights, Finance, System) defined in `src/navigation/navConfig.ts`.
-Only employees can sign in (api-mcp OAuth, authorization code + PKCE), picking one of six
+and the AI Finance Manager) and system monitoring. Navigation has eight sections (Catalog,
+Sales, Operations, Insights, Finance, People, Executive, System) defined in `src/navigation/navConfig.ts`.
+Only employees can sign in (api-mcp OAuth, authorization code + PKCE), picking one of seven
 demo personas. For the navigation, personas and feature tour, see
 **[docs/apps/admin-portal.md](../docs/apps/admin-portal.md)**.
+
+**Executive** opens Business Reviews for Ken, including the AI Executive Advisor,
+recommendations, measured outcomes and curated organizational memory. Agent Collaboration
+opens the decision inbox for Ken, Wendy and Paula, and sanitized diagnostics only for Jean.
+Receiver policies govern new review requests, not existing hand-offs. The portal reads
+`/api/business-reviews` and invalidates the signed-in user's query on generic
+`business-reviews` notifications. The optional 5% cost sensitivity is a local hypothetical
+calculation, not an MCP invocation or a measured result. Endorsements do not execute
+business changes. Curated lessons need a completed executive review with accepted cost
+evidence and cannot reuse a previously approved source.
 
 **Tech and hosting:** React 18.3, TypeScript, Vite, Tailwind CSS, shadcn/ui, TanStack
 Query and Recharts, packaged as a container (remote ACR build) and hosted on

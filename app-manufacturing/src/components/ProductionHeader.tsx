@@ -23,6 +23,7 @@ import {
   Bot,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { canReviewCollaboration } from "@/services/dabAuth";
 import AppBreadcrumb from "@/components/AppBreadcrumb";
 import ManufacturingLogo from "@/components/ManufacturingLogo";
 import {
@@ -83,7 +84,7 @@ const primaryNav = [
   },
 ];
 
-const secondaryNavGroups = [
+const navigationGroups = [
   {
     label: "Operations",
     items: [
@@ -118,6 +119,10 @@ const ProductionHeader: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
+  const secondaryNavGroups = navigationGroups.map(group =>
+    group.label === "Intelligence" && user?.appRole === "manufacturing-engineer" && canReviewCollaboration()
+      ? { ...group, items: [...group.items, { to: "/business-reviews", label: "Business Reviews", icon: ClipboardList }] }
+      : group);
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
   const [userMenuOpen, setUserMenuOpen] = React.useState(false);
   const userMenuRef = React.useRef<HTMLDivElement>(null);

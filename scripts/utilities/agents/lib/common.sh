@@ -94,7 +94,7 @@ get_ai_token() {
 }
 
 # =============================================================================
-# upsert_memory_store <name> <description> <schema_description>
+# upsert_memory_store <name> <description> <schema_description> [options_json]
 #
 # Creates a 'kind: default' memory store.  If a store with the same name
 # already exists the API returns it unchanged (idempotent).
@@ -108,6 +108,7 @@ upsert_memory_store() {
     local name="$1"
     local description="${2:-}"
     local schema_description="${3:-}"
+    local options_json="${4:-}"
 
     # Combine description + schema guidance into the API description field
     local full_description="$description"
@@ -135,8 +136,10 @@ d = {
         'embedding_model': sys.argv[4]
     }
 }
+if sys.argv[5]:
+    d['definition']['options'] = json.loads(sys.argv[5])
 print(json.dumps(d))
-" "$name" "$full_description" "$CHAT_GPT_DEPLOYMENT" "$EMBEDDING_DEPLOYMENT")
+" "$name" "$full_description" "$CHAT_GPT_DEPLOYMENT" "$EMBEDDING_DEPLOYMENT" "$options_json") || return 1
 
     local resp_file="$AGENT_TEMP_DIR/memory-store.json"
     local http_code
@@ -150,7 +153,9 @@ print(json.dumps(d))
     local response
     response=$(cat "$resp_file" 2>/dev/null || echo "{}")
 
-    if [ "$http_code" = "200" ] || [ "$http_code" = "201" ]; then
+    # An existing store may predate TTL support. When options are required, always
+    # read back the effective definition rather than trusting a create/conflict.
+    if [[ -z "$options_json" && ( "$http_code" = 200 || "$http_code" = 201 ) ]]; then
         local store_name
         store_name=$(echo "$response" | python3 -c \
             "import json,sys; d=json.load(sys.stdin); print(d.get('name',''))" 2>/dev/null || echo "")
@@ -166,8 +171,8 @@ print(json.dumps(d))
         "import json,sys; d=json.load(sys.stdin); print(d.get('error',{}).get('code',''))" \
         2>/dev/null || echo "")
 
-    if [ "$err_code" = "already_exists" ] || [ "$err_code" = "conflict" ] || \
-       [ "$err_code" = "ResourceAlreadyExists" ]; then
+    if [[ -z "$options_json" && ( "$err_code" = already_exists || "$err_code" = conflict ||
+                                 "$err_code" = ResourceAlreadyExists ) ]]; then
         echo "$name"
         return 0
     fi
@@ -180,6 +185,16 @@ print(json.dumps(d))
         "${PROJECT_ENDPOINT}/memory_stores/${name}?api-version=${API_VERSION}" 2>/dev/null)
 
     if [ "$get_code" = "200" ]; then
+        if [[ -n "$options_json" ]] && ! python3 -c '
+import json, sys
+store = json.load(sys.stdin)
+options = store.get("definition", {}).get("options", {})
+required = json.loads(sys.argv[2])
+sys.exit(0 if store.get("name") == sys.argv[1] and all(options.get(k) == v for k, v in required.items()) else 1)
+' "$name" "$options_json" < "$resp_file"; then
+            error "Memory store '$name' does not enforce the required memory and retention options."
+            return 1
+        fi
         echo "$name"
         return 0
     fi

@@ -17,6 +17,7 @@ const GROUPS = [
   "finance-agent",
   "people",
   "people-agent",
+  "business-reviews",
 ];
 
 const QUERY_KEYS: Record<string, string[][]> = {
@@ -41,6 +42,7 @@ const QUERY_KEYS: Record<string, string[][]> = {
   // People payloads are generic change signals (no record IDs), so each refreshes its whole domain.
   people: [["people"]],
   "people-agent": [["people-agent"]],
+  "business-reviews": [["business-reviews"]],
 };
 
 /**
@@ -118,9 +120,12 @@ export function useRealTimeUpdates() {
   useEffect(() => {
     const subscriptions = Object.entries(QUERY_KEYS).map(([group, keys]) =>
       subscribeLiveUpdates([group], async () => {
-        await Promise.all(keys.map(queryKey =>
-          queryClient.invalidateQueries({ queryKey }, { cancelRefetch: false }),
-        ));
+        await Promise.all(keys.map(async queryKey => {
+          // An initial snapshot may predate the review signal, even on reconnect.
+          const inFlight = group === "business-reviews" && queryClient.isFetching({ queryKey, type: "active" }) > 0;
+          await queryClient.invalidateQueries({ queryKey }, { cancelRefetch: false });
+          if (inFlight) await queryClient.invalidateQueries({ queryKey }, { cancelRefetch: false });
+        }));
       }, () => true, false),
     );
     const eventSubscriptions = EVENT_RULES.map(rule =>

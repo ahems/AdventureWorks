@@ -44,10 +44,11 @@ EVAL_NAMES = {
     ("eshop", "target"): "AdventureWorks eshop chat (target)",
     ("help-me-choose", "target"): "AdventureWorks Help Me Choose (target)",
     ("manufacturing", "target"): "AdventureWorks manufacturing agent",
+    ("executive", "target"): "AdventureWorks Executive Advisor",
     ("content", "target"): "AdventureWorks content agents",
 }
 QUALITY = ("coherence", "relevance", "fluency")
-TARGET_EXTRA = {"manufacturing": ("intent_resolution", "task_adherence")}
+TARGET_EXTRA = {target: ("intent_resolution", "task_adherence") for target in ("manufacturing", "executive")}
 SAFETY = ("violence", "hate_unfairness")
 POLL_SECONDS, RUN_TIMEOUT_SECONDS = 10, 30 * 60
 

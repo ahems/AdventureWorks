@@ -273,6 +273,7 @@ ALLOWED_ROLE_IDS=(
   2b629674-e913-4c01-ae53-ef4638d8f975 # Azure Event Hubs Data Sender (SQL change events namespace)
   43d0d8ad-25c7-4714-9337-8ba259a9fe05 # Monitoring Reader (resource-scoped queries)
   4633458b-17de-408a-b874-0445c86b69e6 # Key Vault Secrets User
+  53ca6127-db72-4b80-b1b0-d745d6d5456d # Foundry User (Memory Stores project identity)
   5e0bd9bd-7b93-4f28-af87-19fc36ad61bd # Cognitive Services OpenAI User
   64702f94-c441-49e6-a78b-ef80e0188fee # Azure AI Developer
   73c42c96-874c-492b-b04d-ab87d138a893 # Log Analytics Reader (demo workspace only)

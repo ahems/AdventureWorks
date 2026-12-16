@@ -25,6 +25,13 @@ export const Scopes = {
   PeopleWrite: "people.write",
   PeoplePayRead: "people.pay.read",
   PeoplePayWrite: "people.pay.write",
+  ExecutiveRead: "executive.read",
+  ExecutiveWrite: "executive.write",
+  ExecutiveApprove: "executive.approve",
+  MemoryRead: "organization.memory.read",
+  MemoryManage: "organization.memory.manage",
+  CollaborationRead: "collaboration.read",
+  CollaborationDiagnostics: "collaboration.diagnostics",
 } as const;
 
 export type Scope = (typeof Scopes)[keyof typeof Scopes];

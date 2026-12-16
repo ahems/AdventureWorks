@@ -53,6 +53,7 @@ import ReceiveCosting from "@/pages/receive/ReceiveCosting";
 import ReceiveProductCost from "@/pages/receive/ReceiveProductCost";
 import SettingsPage from "@/pages/Settings";
 import ManufacturingAgentPage from "@/pages/ManufacturingAgentPage";
+import BusinessReviewsPage from "@/pages/BusinessReviewsPage";
 import WarehouseDashboard from "@/pages/warehouse/WarehouseDashboard";
 import WarehouseFloor from "@/pages/warehouse/WarehouseFloor";
 import WarehouseWorkforce from "@/pages/warehouse/WarehouseWorkforce";
@@ -180,6 +181,7 @@ const App = () => (
                   />
 
                   <Route path="/settings" element={<SettingsPage />} />
+                  <Route path="/business-reviews" element={<BusinessReviewsPage />} />
                   <Route
                     path="/manufacturing-agent"
                     element={<ManufacturingAgentPage />}

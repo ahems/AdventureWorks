@@ -91,17 +91,19 @@ public class DependencyHealthService(
         "sales-order-status", "production-wo-queue", "supply-chain-orders-queue",
         "simulation-order-queue", "warehouse-ops-queue", "review-moderation-queue",
         "manufacturing-agent-queue", "auto-promotion-queue", "utility-status-queue",
-        "verified-reviews-queue", "finance-agent-queue", "people-agent-queue"
+        "verified-reviews-queue", "finance-agent-queue", "people-agent-queue",
+        "business-review-queue"
     ];
     public static readonly string[] ApplicationTables = [
         "shoppingSimulator", "awOrderPipelineConfig", "awSupplyChain", "awManufacturing",
         "awFinanceAgentConfig", "awFinanceAgentRuns", "awFinanceProposals", "awPeopleAgentConfig", "awPeopleAgentRuns",
         "awPeopleProposals", "awAgentHandoffs", "awWarehouse", "awManufacturingAgentConfig",
+        "awBusinessReviews", "awReviewTasks", "awAgentCollaborationPolicies", "awOrganizationalMemoryIndex",
         "awManufacturingAgentRuns", "awManufacturingProposals", "verifiedReviewsJob",
         "reviewModerationJob", "awAutoPromotionConfig", "awOrderPlacements", "aiRateLimits", "awMonitoringCapture"
     ];
     public static readonly string[] ApplicationContainers = [
-        "adventureworks-receipts", "locales", "function-releases"
+        "adventureworks-receipts", "locales", "function-releases", "business-review-checkpoints"
     ];
 
     public async Task<DependencyHealthReport> GetReportAsync(CancellationToken cancellationToken)
@@ -199,7 +201,7 @@ public class DependencyHealthService(
             var client = new BlobServiceClient(StorageUri(account, "blob"), credential);
             await Task.WhenAll(ApplicationContainers.Select(name =>
                 client.GetBlobContainerClient(name).GetPropertiesAsync(cancellationToken: ct)));
-            return "Receipt, translation, and deployment containers are accessible.";
+            return "Receipt, translation, review checkpoint and deployment containers are accessible.";
         });
         yield return StorageProbe("queues", "Queue storage", async (account, ct) =>
         {

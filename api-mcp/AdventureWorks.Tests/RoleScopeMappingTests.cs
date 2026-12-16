@@ -146,6 +146,7 @@ public class RoleScopeMappingTests
             {
                 OAuthScopes.McpAccess, OAuthScopes.RealtimeConnect, OAuthScopes.ProductsRead, OAuthScopes.AdminRead,
                 OAuthScopes.PeopleRead, OAuthScopes.PeopleWrite, OAuthScopes.PeoplePayRead, OAuthScopes.PeoplePayWrite,
+                OAuthScopes.CollaborationRead,
             }.OrderBy(s => s),
             ApplicationRoles.DefaultRoleScopes[ApplicationRoles.HrAdmin].OrderBy(s => s));
     }

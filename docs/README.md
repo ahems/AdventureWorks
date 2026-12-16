@@ -70,6 +70,8 @@ live in this folder.
 
 ### Content and AI
 
+- [Executive Advisor and governed business reviews](features/executive/business-reviews.md) — phased delivery plan, platform evidence and demo acceptance criteria.
+
 - [Foundry agents](features/ai/foundry-agents.md) — catalog of Foundry agents, their tools and callers.
 - [AI chat](features/ai/ai-chat.md) — storefront shopping assistant and admin business assistant.
 - [Decision model gates](features/ai/decision-model.md) — typed Decisions API gates for chat intent, review moderation and Guided manufacturing proposals.

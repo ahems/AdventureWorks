@@ -127,6 +127,13 @@ export const DAB_ADMIN_REQUESTED_SCOPES = [
   "people.write",
   "people.pay.read",
   "people.pay.write",
+  "executive.read",
+  "executive.write",
+  "executive.approve",
+  "organization.memory.read",
+  "organization.memory.manage",
+  "collaboration.read",
+  "collaboration.diagnostics",
 ];
 
 export interface DabTokenClaims {

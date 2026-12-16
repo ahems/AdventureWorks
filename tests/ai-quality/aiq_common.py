@@ -31,6 +31,7 @@ TARGETS = {
     "eshop": ("eshop-chat.jsonl", {"id", "query", "expect"}),
     "help-me-choose": ("help-me-choose.jsonl", {"id", "query", "answers"}),
     "manufacturing": ("manufacturing-agent.jsonl", {"id", "query"}),
+    "executive": ("executive-agent.jsonl", {"id", "query", "agent"}),
     "content": ("content-agents.jsonl", {"id", "query", "agent"}),
 }
 

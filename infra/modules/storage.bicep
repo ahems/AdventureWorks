@@ -36,6 +36,7 @@ var applicationQueueDescriptions = {
   'manufacturing-agent-queue': 'Queue for manufacturing AI agent invocations triggered by new sales orders'
   'finance-agent-queue': 'Queue for AI Finance Manager reviews triggered by a cash threshold breach or a manual review request'
   'people-agent-queue': 'Queue for AI HR Assistant runs triggered manually, by timecard exceptions, staffing coverage gaps or agent hand-offs'
+  'business-review-queue': 'Executive review workflow starts and resumptions by review ID and revision'
   'auto-promotion-queue': 'Queue for automatic AI promotion generation triggered by order volume thresholds'
   'utility-status-queue': 'Bounded Durable utility status observers; messages stop when the registered instance is terminal'
 }
@@ -83,6 +84,10 @@ module storageAccount 'br/public:avm/res/storage/storage-account:0.33.0' = {
     // Enable services needed for Durable Functions
     blobServices: {
       containers: [
+        {
+          name: 'business-review-checkpoints'
+          publicAccess: 'None'
+        }
         {
           name: 'azure-webjobs-hosts'
           publicAccess: 'None'
@@ -185,6 +190,10 @@ module storageAccount 'br/public:avm/res/storage/storage-account:0.33.0' = {
           // Shared cross-agent hand-off ledger (deduplication and loop guard).
           name: 'awAgentHandoffs'
         }
+        { name: 'awBusinessReviews' }
+        { name: 'awReviewTasks' }
+        { name: 'awAgentCollaborationPolicies' }
+        { name: 'awOrganizationalMemoryIndex' }
         {
           name: 'awWarehouse'
         }

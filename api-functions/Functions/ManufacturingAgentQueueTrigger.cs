@@ -73,6 +73,8 @@ public class ManufacturingAgentQueueTrigger
     // Token scope for Azure AI Foundry hosted agents
     private const string FoundryTokenScope = "https://ai.azure.com/.default";
 
+    private readonly BusinessReviewService? _reviews;
+
     public ManufacturingAgentQueueTrigger(
         ILogger<ManufacturingAgentQueueTrigger> logger,
         ManufacturingAgentConfigService configService,
@@ -84,7 +86,8 @@ public class ManufacturingAgentQueueTrigger
         ManufacturingProposalService proposalService,
         DecisionService decisions,
         MonitoringCaptureService? capture = null,
-        TelemetryClient? telemetry = null)
+        TelemetryClient? telemetry = null,
+        BusinessReviewService? reviews = null)
     {
         _logger            = logger;
         _configService     = configService;
@@ -96,6 +99,7 @@ public class ManufacturingAgentQueueTrigger
         _decisions         = decisions;
         _capture           = capture;
         _telemetry         = telemetry;
+        _reviews           = reviews;
 
         _agentEndpoint  = configuration["MANUFACTURING_AGENT_ENDPOINT"] ?? string.Empty;
         _projectEndpoint = configuration["AI_FOUNDRY_PROJECT_ENDPOINT"] ?? string.Empty;
@@ -243,6 +247,8 @@ public class ManufacturingAgentQueueTrigger
                 status = "completed",
                 needsAttention = result.HumanAttention is { Count: > 0 }
             });
+            if (_reviews != null && result.HumanAttention is { Count: > 0 } attention)
+                await _reviews.ReferManufacturing(msg.RunId, attention);
             if (backoffState is { ConsecutiveThrottles: > 0 })
             {
                 try { await backoff.RecordSuccessAsync(); }

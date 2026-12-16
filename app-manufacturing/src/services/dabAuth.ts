@@ -111,6 +111,7 @@ const REQUESTED_SCOPES = [
   "inventory.read",
   "manufacturing.read",
   "manufacturing.write",
+  "collaboration.read",
 ];
 
 interface DabTokenClaims {
@@ -618,6 +619,14 @@ export async function getFunctionsAccessToken(force = false): Promise<string | n
 export function getCurrentClaims(): DabTokenClaims | null {
   const t = readStoredToken();
   return t ? decodeTokenClaims(t.accessToken) : null;
+}
+
+export function canReviewCollaboration(): boolean {
+  const session = readSession();
+  if (!session || (session.expiresAt <= nowSeconds() && !session.refreshToken)) return false;
+  const claims = decodeTokenClaims(session.accessToken);
+  return [claims?.scope, claims?.scp].flat().some(value =>
+    typeof value === "string" && value.split(/\s+/).includes("collaboration.read"));
 }
 
 /** Returns a DAB access token, silently renewing it first when it is about to expire. */

@@ -55,4 +55,25 @@ describe("people real-time invalidation", () => {
     expect(ids(queryKeysForUpdate({ group: "people", event: "people-changed" }))).toEqual(ids([["people"]]));
     expect(ids(queryKeysForUpdate({ group: "people-agent", event: "people-agent-changed" }))).toEqual(ids([["people-agent"]]));
   });
+
+  it("refreshes role-scoped business reviews on generic signals and reconnect", async () => {
+    vi.useFakeTimers();
+    const client = new QueryClient();
+    const invalidate = vi.spyOn(client, "invalidateQueries").mockResolvedValue();
+    const wrapper = ({ children }: { children: React.ReactNode }) =>
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const { unmount } = renderHook(() => useRealTimeUpdates(), { wrapper });
+    try {
+      window.dispatchEvent(new CustomEvent("webpubsub", { detail: { group: "business-reviews" } }));
+      await vi.advanceTimersByTimeAsync(300);
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ["business-reviews"] }, { cancelRefetch: false });
+      invalidate.mockClear();
+      window.dispatchEvent(new Event("webpubsub-reconnected"));
+      await vi.advanceTimersByTimeAsync(300);
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ["business-reviews"] }, { cancelRefetch: false });
+    } finally {
+      unmount();
+      vi.useRealTimers();
+    }
+  });
 });

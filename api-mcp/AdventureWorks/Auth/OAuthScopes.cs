@@ -82,6 +82,13 @@ public static class OAuthScopes
 
     /// <summary>Approved pay changes and payroll runs.</summary>
     public const string PeoplePayWrite = "people.pay.write";
+    public const string ExecutiveRead = "executive.read";
+    public const string ExecutiveWrite = "executive.write";
+    public const string ExecutiveApprove = "executive.approve";
+    public const string CollaborationRead = "collaboration.read";
+    public const string CollaborationDiagnostics = "collaboration.diagnostics";
+    public const string MemoryRead = "organization.memory.read";
+    public const string MemoryManage = "organization.memory.manage";
 
     /// <summary>Human-readable descriptions surfaced in metadata and the inspection UI.</summary>
     public static readonly IReadOnlyDictionary<string, string> Descriptions = new Dictionary<string, string>
@@ -108,6 +115,13 @@ public static class OAuthScopes
         [PeopleWrite] = "Decide timecards and time off, edit and publish rosters, transfer staff and decide AI HR Assistant proposals",
         [PeoplePayRead] = "Read individual pay history, compensation bands and pay-equity analysis",
         [PeoplePayWrite] = "Record approved pay changes and approve payroll runs",
+        [ExecutiveRead] = "Read executive business reviews",
+        [ExecutiveWrite] = "Start and coordinate business reviews",
+        [ExecutiveApprove] = "Endorse executive recommendations",
+        [CollaborationRead] = "View assigned review activity",
+        [CollaborationDiagnostics] = "Inspect sanitized review diagnostics",
+        [MemoryRead] = "Read approved organizational lessons",
+        [MemoryManage] = "Approve and retire organizational lessons",
     };
 
     /// <summary>All scopes in advertisement order.</summary>
@@ -135,6 +149,7 @@ public static class OAuthScopes
         PeopleWrite,
         PeoplePayRead,
         PeoplePayWrite,
+        ExecutiveRead, ExecutiveWrite, ExecutiveApprove, CollaborationRead, CollaborationDiagnostics, MemoryRead, MemoryManage,
     };
 
     public static bool IsKnown(string scope) => Descriptions.ContainsKey(scope);

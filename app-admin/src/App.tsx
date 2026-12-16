@@ -48,6 +48,7 @@ import CompensationPage from "./pages/people/CompensationPage";
 import RecruitingPage from "./pages/people/RecruitingPage";
 import HrAssistantPage from "./pages/people/HrAssistantPage";
 import NavGuard from "./components/NavGuard";
+import BusinessReviewsPage from "./pages/executive/BusinessReviewsPage";
 
 const queryClient = new QueryClient({
   queryCache: new QueryCache({ onError: error => reportHandledFailure(error, "query") }),
@@ -118,6 +119,11 @@ const App = () => (
                   <Route path="/people/compensation" element={<CompensationPage />} />
                   <Route path="/people/recruiting" element={<RecruitingPage />} />
                   <Route path="/people/assistant" element={<HrAssistantPage />} />
+                  <Route path="/executive/reviews" element={<BusinessReviewsPage view="reviews" />} />
+                  <Route path="/executive/advisor" element={<BusinessReviewsPage view="advisor" />} />
+                  <Route path="/executive/recommendations" element={<BusinessReviewsPage view="recommendations" />} />
+                  <Route path="/executive/memory" element={<BusinessReviewsPage view="memory" />} />
+                  <Route path="/executive/collaboration" element={<BusinessReviewsPage view="collaboration" />} />
                   <Route path="/reports" element={<ReportsPage />} />
                   <Route
                     path="/product-profitability"

@@ -69,8 +69,21 @@ describe("persona lock states", () => {
 
   it("locks only Finance, People and executive pages for Jean", () => {
     expect(lockedItemIds("it-admin").sort()).toEqual(
-      ["ai-quality", "finance", "monitoring", "people-assistant", "people-compensation", "people-departments", "people-employees", "people-recruiting", "people-staffing", "people-time"].sort(),
+      ["ai-quality", "finance", "monitoring", "people-assistant", "people-compensation", "people-departments", "people-employees", "people-recruiting", "people-staffing", "people-time",
+        "business-reviews", "executive-advisor", "recommendations", "organizational-memory"].sort(),
     );
+  });
+
+  it("lands collaboration roles on their inbox and leaves other roles locked", () => {
+    const executive = NAV_SECTIONS.find(section => section.id === "executive")!;
+    for (const role of ["it-admin", "finance-admin", "hr-admin"]) {
+      expect(getLanding(executive, canFor(role))).toEqual({ to: "/executive/collaboration", locked: false });
+    }
+    for (const role of ["sales-admin", "marketing-admin", "inventory-admin"]) {
+      expect(getLanding(executive, canFor(role)).locked).toBe(true);
+    }
+    expect(DEMO_PERSONAS.filter(person => person.scopes.includes(Scopes.CollaborationDiagnostics))
+      .map(person => person.firstName)).toEqual(["Jean"]);
   });
 
   it("opens Finance only to Ken and Wendy", () => {

@@ -103,6 +103,19 @@ az sql server firewall-rule delete \
   echo "WARNING: Public SQL access is disabled, but the AllowClient firewall rule could not be removed."
 color_green "Azure SQL public network access disabled."
 
+if [[ -z "$(get_azd_value EXECUTIVE_AGENT_ENDPOINT)" ]]; then
+  color_cyan "Deploying the Executive Advisor..."
+  AZURE_DEV_USER_AGENT=microsoft_foundry_skill azd deploy executive-agent --no-prompt
+fi
+if [[ -z "$(get_azd_value REVIEW_SPECIALIST_A2A_ENDPOINT)" ]]; then
+  color_cyan "Deploying the business review specialist..."
+  AZURE_DEV_USER_AGENT=microsoft_foundry_skill azd deploy review-specialist --no-prompt
+fi
+if [[ -z "$(get_azd_value EXECUTIVE_AGENT_ENDPOINT)" || -z "$(get_azd_value REVIEW_SPECIALIST_A2A_ENDPOINT)" ]]; then
+  echo "ERROR: Missing Executive Advisor or native A2A review endpoint after deployment." >&2
+  exit 1
+fi
+
 echo ""
 
 # Get URLs from azd environment

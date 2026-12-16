@@ -1,5 +1,5 @@
 #!/bin/bash
-# Root post-deploy hook. The hosted Manufacturing, Finance and People agents publish their
+# Root post-deploy hook. The hosted agents publish their
 # endpoints into azd state only after their service deployments complete.
 
 set -euo pipefail
@@ -98,6 +98,51 @@ if [[ -z "$mcp_app_name" || -z "$resource_group" || -z "$subscription" || -z "$r
   exit 1
 fi
 project_endpoint=$(get_azd_value "AI_FOUNDRY_PROJECT_ENDPOINT")
+
+# No MCP grants for either review host. Service-scoped deploys may only have
+# the last published value. Never publish an endpoint from another project.
+executive_endpoint=$(get_azd_value "AGENT_EXECUTIVE_AGENT_RESPONSES_ENDPOINT")
+specialist_endpoint=$(get_azd_value "AGENT_REVIEW_SPECIALIST_A2A_ENDPOINT")
+if [[ -z "$executive_endpoint" ]]; then
+  executive_endpoint=$(get_azd_value "EXECUTIVE_AGENT_ENDPOINT")
+fi
+if [[ -z "$specialist_endpoint" ]]; then
+  specialist_endpoint=$(get_azd_value "REVIEW_SPECIALIST_A2A_ENDPOINT")
+fi
+if [[ -z "$specialist_endpoint" && -n "$executive_endpoint" ]]; then
+  # Some azd versions only publish Responses URLs. Confirm native discovery
+  # before using the documented project-relative A2A endpoint.
+  candidate="${project_endpoint%/}/agents/review-specialist/endpoint/protocols/a2a"
+  if [[ "$project_endpoint" =~ ^https://[a-zA-Z0-9-]+\.services\.ai\.azure\.com/api/projects/[a-zA-Z0-9_-]+/?$ ]] &&
+     az rest --method get --url "$candidate/agentCard/v1.0" --headers 'A2A-Version=1.0' \
+       --resource https://ai.azure.com --only-show-errors --output json |
+       jq -e '([.skills[].id] | sort) == ["finance","manufacturing","people"]' >/dev/null; then
+    specialist_endpoint="$candidate"
+  else
+    echo "WARNING: The review specialist has not published its A2A skill card." >&2
+  fi
+fi
+if [[ -n "$executive_endpoint" ]]; then
+  if [[ "$executive_endpoint" != "${project_endpoint%/}/agents/executive-agent/endpoint/protocols/openai/responses?api-version=v1" ]]; then
+    echo "ERROR: Unexpected Executive Advisor endpoint for this project." >&2
+    exit 1
+  fi
+  azd env set "EXECUTIVE_AGENT_ENDPOINT" "$executive_endpoint" "${environment_args[@]}" --no-prompt >/dev/null
+fi
+if [[ -n "$specialist_endpoint" ]]; then
+  # azd can append an API version. Discovery appends /agentCard/v1.0 to the
+  # base URI, and the caller selects the A2A wire version with A2A-Version.
+  specialist_endpoint=${specialist_endpoint%\?api-version=v1}
+  if [[ "$specialist_endpoint" != "${project_endpoint%/}/agents/review-specialist/endpoint/protocols/a2a" ]]; then
+    echo "ERROR: Unexpected review specialist endpoint for this project." >&2
+    exit 1
+  fi
+  azd env set "REVIEW_SPECIALIST_A2A_ENDPOINT" "$specialist_endpoint" "${environment_args[@]}" --no-prompt >/dev/null
+  if [[ "$(get_azd_value REVIEW_MANAGED_A2A_ENABLED)" == "true" ]]; then
+    bash scripts/hooks/review-managed-a2a.sh "$project_endpoint" "$(get_azd_value PROJECT_RESOURCE_ID)" "$specialist_endpoint"
+  fi
+fi
+
 principal_profiles=$(python3 scripts/utilities/hosted-agent-mcp-trust.py \
   --agent-name "manufacturing-agent" \
   --endpoint "$manufacturing_endpoint" \

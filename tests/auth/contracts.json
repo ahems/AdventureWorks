@@ -26,6 +26,7 @@
     "NegotiateWebPubSub": "realtime.connect"
   },
   "safeFunctionReadRoutes": {
+    "GetBusinessReviews": "business-reviews",
     "MonitoringSummary": "monitoring/summary",
     "MonitoringTrace": "monitoring/traces/{traceId}",
     "MonitoringCaptureStatus": "monitoring/capture",
@@ -158,6 +159,10 @@
     "WarehouseWorkforceDetail": "warehouse/workforce/detail"
   },
   "functionMutationDenialFixtures": {
+    "StartBusinessReview:POST": {"route": "business-reviews", "body": {}, "regression": 400, "reason": "Empty scope rejected before starting a workflow or charging the review budget."},
+    "DecideBusinessReview:POST": {"route": "business-reviews/{id:guid}/decision", "path": {"id": "00000000-0000-0000-0000-000000000000"}, "body": {}, "regression": 404, "reason": "Nonexistent review lookup before decision, persistence or dispatch."},
+    "SetBusinessReviewPolicy:POST": {"route": "business-reviews/policy", "body": {}, "regression": 403, "reason": "No named receiver; handler rejects before writing the policy."},
+    "ManageBusinessReviewMemory:POST": {"route": "business-reviews/{id:guid}/memory", "path": {"id": "00000000-0000-0000-0000-000000000000"}, "body": {}, "regression": 404, "reason": "Nonexistent review lookup before memory operations."},
     "MonitoringCaptureStart:POST": {"route": "monitoring/capture", "body": {}, "regression": 403, "reason": "Handler requires a signed executive-admin monitoring.write identity before reading or creating a grant; default fixture callers are denied."},
     "MonitoringCaptureStop:DELETE": {"route": "monitoring/capture/{id}", "path": {"id": "00000000000000000000000000000000"}, "regression": 403, "reason": "Handler requires a signed executive-admin monitoring.write identity before any table mutation."},
     "AnalyzeCartRecovery:POST": {"route": "carts/analyze-recovery", "body": {"carts": []}, "regression": 400, "reason": "Empty carts array rejected with 400 at CartRecoveryAnalysisFunction.cs:53 before any AI/SQL call."},
@@ -268,6 +273,7 @@
     "12cf5a90-567b-43ae-8102-96cf46c7d9b4",
     "19c28022-e58e-450d-a464-0b2a53034789",
     "4633458b-17de-408a-b874-0445c86b69e6",
+    "53ca6127-db72-4b80-b1b0-d745d6d5456d",
     "5e0bd9bd-7b93-4f28-af87-19fc36ad61bd",
     "64702f94-c441-49e6-a78b-ef80e0188fee",
     "7f951dda-4ed3-4680-a7ca-43fe172d538d",

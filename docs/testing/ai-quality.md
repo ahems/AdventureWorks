@@ -57,6 +57,7 @@ Do not repair deployed firewalls, connections or role assignments in place.
 python3 tests/ai-quality/run_evals.py --target eshop
 python3 tests/ai-quality/run_evals.py --target help-me-choose --compare-deployment model-router
 python3 tests/ai-quality/run_evals.py --target manufacturing
+python3 tests/ai-quality/run_evals.py --target executive
 python3 tests/ai-quality/run_evals.py --target content --limit 2
 python3 tests/ai-quality/run_evals.py --target eshop --dry-run   # validate the dataset only
 ```
@@ -66,6 +67,7 @@ python3 tests/ai-quality/run_evals.py --target eshop --dry-run   # validate the 
 | `eshop` | `eshop-chat.jsonl` (shopping questions and the guardrail prompts) | The script calls the deployed `POST /api/agent/chat`, so the Decision intent gate, agent instructions, content filters and delegated MCP auth are all exercised. The responses are then uploaded inline. | Coherence, relevance, fluency, violence, hate/unfairness and a deterministic `guardrail` check |
 | `help-me-choose` | `help-me-choose.jsonl` (wizard answers) | The deployed anonymous `POST /api/helpme/recommend`. A 429 waits and retries up to three times. | The same AI graders plus `recommendations_present` |
 | `manufacturing` | `manufacturing-agent.jsonl` | Foundry runs the hosted `manufacturing-agent` as an agent target | Quality graders plus intent resolution and task adherence |
+| `executive` | `executive-agent.jsonl` | Foundry calls the Executive Advisor directly with synthetic planning, evidence gap and overlap cases. This does not exercise Functions approvals or A2A dispatch. | Quality and safety, intent resolution and task adherence |
 | `content` | `content-agents.jsonl` | Foundry runs each content agent named in the row (`admin-product-content-agent`, `admin-email-content-agent`) | Quality and safety graders |
 
 The storefront chat uses a disposable consumer when `CHAT_TEST_EMAIL` and

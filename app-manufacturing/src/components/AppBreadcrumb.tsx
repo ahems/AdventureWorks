@@ -33,6 +33,7 @@ const routeMap: Record<string, string> = {
   scrap: 'Scrap Reasons',
   inventory: 'Inventory',
   costing: 'Cost Analysis',
+  'business-reviews': 'Business Reviews',
 };
 
 const AppBreadcrumb: React.FC = () => {

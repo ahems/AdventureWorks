@@ -1,6 +1,6 @@
 ---
 title: Functions route-to-scope authorization matrix
-summary: Authoritative per-route OAuth tier, required scope, access mode and ownership key for all 231 HTTP-triggered Azure Functions in api-functions.
+summary: Authoritative per-route OAuth tier, required scope, access mode and ownership key for HTTP-triggered Azure Functions in api-functions.
 audience: [developer, security-reviewer, ai-agent]
 components: [api-functions, api-mcp]
 related:
@@ -17,7 +17,7 @@ related:
 > [`TOOL_SCOPE_MATRIX.md`](../mcp-oauth/TOOL_SCOPE_MATRIX.md). It reuses the same
 > business-domain scopes ([`OAuthScopes.cs`](../../../api-mcp/AdventureWorks/Auth/OAuthScopes.cs))
 > and the same authorization server in `api-mcp`. It classifies **every** one of the
-> **231** HTTP-triggered Functions discovered in `api-functions` — no route is left
+> **279** HTTP-triggered Functions discovered in `api-functions` — no route is left
 > unclassified. Non-HTTP triggers (queue / SQL / timer) are internal and not part of
 > this matrix.
 
@@ -42,20 +42,26 @@ implements this matrix, and `FUNCTIONS_OAUTH_MODE=enforced` is provisioned.
 | **P** | Anonymous | 20 |
 | **A** | Authenticated (handler-scoped) | 1 |
 | **C** | Consumer (ownership) | 20 |
-| **I** | Internal-only (46 of them also MCP-proxied) | 190 |
-| | **Total** | **231** |
+| **I** | Internal-only (46 of them also MCP-proxied) | 238 |
+| | **Total** | **279** |
 
 ### Function policies per required scope (all protected tiers)
 
 | Required scope | Route count | In existing catalog? |
 | -------------- | ----------- | -------------------- |
 | `admin.write` | 40 | yes |
-| `manufacturing.read` | 38 | yes |
-| `manufacturing.write` | 28 | yes |
+| `manufacturing.read` | 39 | yes |
+| `manufacturing.write` | 29 | yes |
+| `collaboration.read` | 4 | yes; requires additional handler authorization |
+| `organization.memory.manage` | 1 | yes; executive-admin only |
+| `people.read` | 18 | yes |
+| `people.write` | 15 | yes |
+| `people.pay.read` | 4 | yes |
+| `people.pay.write` | 3 | yes |
 | `admin.read` | 19 | yes |
 | `sales.read` | 19 | yes |
 | `finance.read` | 15 | **new — finance-admin, executive-admin** |
-| `finance.write` | 14 | **new — finance-admin, executive-admin** |
+| `finance.write` | 15 | **new — finance-admin, executive-admin** |
 | `orders.write` | 9 | yes |
 | `customers.write` | 9 | yes |
 | `orders.read` | 7 | yes |
@@ -534,6 +540,16 @@ Only `finance-admin` and `executive-admin` carry `finance.read` / `finance.write
 | `POST /api/finance/actions/discontinue-product` | I | `finance.write` | Internal-only (MCP-proxied) | — |
 | `POST /api/finance/actions/promotion` | I | `finance.write` | Internal-only (MCP-proxied) | — |
 | `POST /api/finance/actions/store-credit-hold` | I | `finance.write` | Internal-only (MCP-proxied) | — |
+
+### Business reviews (5)
+
+| Method / route | Tier | Required scope | Access mode | Ownership key |
+| -------------- | ---- | -------------- | ----------- | ------------- |
+| `GET /api/business-reviews` | I | `collaboration.read` | Executive read, assigned department read or sanitized `collaboration.diagnostics` | signed role |
+| `POST /api/business-reviews` | I | `collaboration.read` | Executive or originating department write | subject |
+| `POST /api/business-reviews/{id:guid}/decision` | I | `collaboration.read` | Owner write, `executive.approve` for endorsement/simulation/measurement, or receiver write | subject or assigned department, revision |
+| `POST /api/business-reviews/policy` | I | `collaboration.read` | Receiving department write | department |
+| `POST /api/business-reviews/{id:guid}/memory` | I | `organization.memory.manage` | Executive with memory read and collaboration access | review owner |
 
 ### Finance agent & proposals (13)
 

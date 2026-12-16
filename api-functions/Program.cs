@@ -119,6 +119,11 @@ builder.Services.AddSingleton<MonitoringCaptureService>();
 // Register HttpClient (retained for services that still need it)
 builder.Services.AddHttpClient();
 builder.Services.AddAgentHttpClients();
+builder.Services.AddScoped<BusinessReviewService>();
+builder.Services.AddScoped<ReviewAgentClient>();
+builder.Services.AddScoped<BusinessReviewEvidence>();
+builder.Services.AddScoped(sp => new BusinessReviewMemory(sp.GetRequiredService<IConfiguration>(),
+    sp.GetRequiredService<IHttpClientFactory>(), sp.GetRequiredService<DefaultAzureCredential>()));
 builder.Services.AddSingleton<DependencyHealthService>();
 
 // Aspire SQL Client with automatic tracing and health checks

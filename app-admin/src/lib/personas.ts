@@ -33,13 +33,15 @@ export const DEMO_PERSONAS: readonly DemoPersona[] = [
     jobTitle: "Chief Executive Officer",
     email: "ken0@adventure-works.com",
     password: "Admin1234!",
-    summary: "Sees everything, including Finance, Monitoring and AI Quality.",
-    startHere: ["reports", "finance", "monitoring"],
+    summary: "Leads business reviews, endorses recommendations and manages organizational memory.",
+    startHere: ["business-reviews", "executive-advisor", "recommendations"],
     scopes: [
       ...COMMON, Scopes.SalesRead, Scopes.CustomersRead, Scopes.CustomersWrite, Scopes.InventoryRead,
       Scopes.ManufacturingRead, Scopes.OrdersRead, Scopes.OrdersWrite, Scopes.AdminWrite, Scopes.McpAdmin,
       Scopes.MonitoringRead, Scopes.MonitoringWrite, Scopes.FinanceRead, Scopes.FinanceWrite,
       Scopes.PeopleRead, Scopes.PeoplePayRead,
+      Scopes.ExecutiveRead, Scopes.ExecutiveWrite, Scopes.ExecutiveApprove,
+      Scopes.MemoryRead, Scopes.MemoryManage, Scopes.CollaborationRead,
     ],
   },
   {
@@ -50,11 +52,12 @@ export const DEMO_PERSONAS: readonly DemoPersona[] = [
     jobTitle: "Information Services Manager",
     email: "jean0@adventure-works.com",
     password: "ItAdmin1234!",
-    summary: "Runs the online shop end to end; no Finance or Monitoring.",
-    startHere: ["orders", "order-pipeline", "shopping-simulator"],
+    summary: "Runs the online shop and inspects sanitized collaboration diagnostics.",
+    startHere: ["orders", "order-pipeline", "agent-collaboration"],
     scopes: [
       ...COMMON, Scopes.SalesRead, Scopes.CustomersRead, Scopes.CustomersWrite, Scopes.InventoryRead,
       Scopes.ManufacturingRead, Scopes.OrdersRead, Scopes.OrdersWrite, Scopes.AdminWrite,
+      Scopes.CollaborationRead, Scopes.CollaborationDiagnostics,
     ],
   },
   {
@@ -65,11 +68,11 @@ export const DEMO_PERSONAS: readonly DemoPersona[] = [
     jobTitle: "Finance Manager",
     email: "wendy0@adventure-works.com",
     password: "Finance1234!",
-    summary: "Cash ledger and the AI Finance Manager; read-only elsewhere.",
-    startHere: ["finance", "product-profitability", "loss-makers"],
+    summary: "Cash ledger, AI Finance Manager and Finance review decisions.",
+    startHere: ["finance", "agent-collaboration", "product-profitability"],
     scopes: [
       ...COMMON, Scopes.SalesRead, Scopes.CustomersRead, Scopes.OrdersRead, Scopes.InventoryRead,
-      Scopes.ManufacturingRead, Scopes.FinanceRead, Scopes.FinanceWrite,
+      Scopes.ManufacturingRead, Scopes.FinanceRead, Scopes.FinanceWrite, Scopes.CollaborationRead,
     ],
   },
   {
@@ -118,9 +121,10 @@ export const DEMO_PERSONAS: readonly DemoPersona[] = [
     email: "paula0@adventure-works.com",
     password: "People1234!",
     summary: "Staff, timecards, rosters, pay and the AI HR Assistant; no sales or Finance.",
-    startHere: ["people-time", "people-staffing", "people-assistant"],
+    startHere: ["people-time", "people-assistant", "agent-collaboration"],
     scopes: [
       ...COMMON, Scopes.PeopleRead, Scopes.PeopleWrite, Scopes.PeoplePayRead, Scopes.PeoplePayWrite,
+      Scopes.CollaborationRead,
     ],
   },
 ];

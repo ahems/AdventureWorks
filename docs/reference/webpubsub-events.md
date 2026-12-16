@@ -111,6 +111,7 @@ All three apps invalidate their caches when the connection opens or reconnects a
 | `people` | `people-changed` | People routes (timecards, time off, roster, pay, transfers, payroll) | none (sanitized) |
 | `people` | `database-changed` | `DatabaseChanges` (`People.*`, pay and department history) | entity, changeTypes (sanitized) |
 | `people-agent` | `people-agent-changed` | AI HR Assistant config, runs, proposals and agent hand-offs | none (sanitized) |
+| `business-reviews` | `business-reviews-changed` | Review service writes; both internal portals invalidate the caller's scoped view (`collaboration.read`) | none (sanitized) |
 | `manufacturing-ops` | `roster-published` | People roster publish (Paula or the AI HR Assistant) | none |
 | `promotions` | `auto-promotion-created` | `AutoPromotion_QueueTrigger` (`auto-promotion-queue`) | specialOfferId, promotionType, offerCategory, description, discountPct, productCount, expiredPromotionIds |
 | `promotions` | `state-changed` | `NotifyingTableClient` on `awAutoPromotionConfig` | entity, changeType |

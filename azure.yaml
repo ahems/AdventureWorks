@@ -174,6 +174,56 @@ services:
         protocols:
             - protocol: responses
               version: 2.0.0
+    executive-agent:
+        project: ./executive-agent/Executive.Host
+        host: azure.ai.agent
+        language: csharp
+        kind: hosted
+        name: executive-agent
+        displayName: Executive Advisor
+        description: Plans and synthesizes governed reviews from supplied evidence only.
+        codeConfiguration:
+            entryPoint: Executive.Host.dll
+            runtime: dotnet_10
+            dependencyResolution: bundled
+        container:
+            resources:
+                cpu: "0.5"
+                memory: 1Gi
+        environmentVariables:
+            - name: AZURE_AI_MODEL_DEPLOYMENT_NAME
+              value: ${chatGptDeploymentName}
+            - name: OTEL_SERVICE_NAME
+              value: executive-agent
+        protocols:
+            - protocol: responses
+              version: 2.0.0
+    review-specialist:
+        project: ./executive-agent/Review.Specialist
+        host: azure.ai.agent
+        language: csharp
+        kind: hosted
+        name: review-specialist
+        displayName: Business Review Specialist
+        description: Read-only Finance, People and Manufacturing analysis of aggregate review metrics.
+        codeConfiguration:
+            entryPoint: Review.Specialist.dll
+            runtime: dotnet_10
+            dependencyResolution: bundled
+        container:
+            resources:
+                cpu: "0.5"
+                memory: 1Gi
+        environmentVariables:
+            - name: AZURE_AI_MODEL_DEPLOYMENT_NAME
+              value: ${chatGptDeploymentName}
+            - name: OTEL_SERVICE_NAME
+              value: review-specialist
+        protocols:
+            - protocol: a2a
+              version: 1.0.0
+        agentEndpoint:
+            protocols: [a2a]
 infra:
     provider: bicep
 hooks:

@@ -140,6 +140,7 @@ public sealed class WebPubSubAuthorizationTests
     [InlineData("finance", "finance-changed")]
     [InlineData("people", "people-changed")]
     [InlineData("people-agent", "people-agent-changed")]
+    [InlineData("business-reviews", "business-reviews-changed")]
     public void Shared_group_payloads_are_reduced_to_nonidentifying_invalidations(string group, string expectedEvent)
     {
         var payload = WebPubSubService.SanitizePayloadForGroup(

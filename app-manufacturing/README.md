@@ -15,6 +15,11 @@ stages. It reads most data from the DAB REST API and calls Azure Functions for
 workflows. For the page-by-page guide, see
 **[docs/apps/manufacturing-portal.md](../docs/apps/manufacturing-portal.md)**.
 
+**Intelligence → Business Reviews** (`/business-reviews`) lets Peter review assigned
+Manufacturing requests, consult Finance or People and set receiver policies for new
+reviews. Decisions do not execute operational changes or replace existing hand-offs.
+Generic `business-reviews` notifications invalidate the signed-in engineer's inbox.
+
 **Tech and hosting:** React 18.3, TypeScript, Vite, Tailwind CSS, shadcn/ui and TanStack
 Query; tested with Vitest. Packaged as a container (remote ACR build) and hosted on
 **Azure Container Apps** (azd service `app-manufacturing`).

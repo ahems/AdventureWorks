@@ -34,6 +34,7 @@ public class WebPubSubService
         ["finance-agent"] = new([FunctionScopes.FinanceRead], InternalOnly: true),
         ["people"] = new([FunctionScopes.PeopleRead], InternalOnly: true),
         ["people-agent"] = new([FunctionScopes.PeopleRead], InternalOnly: true),
+        ["business-reviews"] = new([FunctionScopes.CollaborationRead], InternalOnly: true),
         ["promotions"] = new([FunctionScopes.AdminRead], InternalOnly: true),
         ["utilities"] = new([FunctionScopes.AdminRead], InternalOnly: true),
     };
@@ -70,6 +71,7 @@ public class WebPubSubService
             "finance" => new { @event = "finance-changed" },
             "people" => new { @event = "people-changed" },
             "people-agent" => new { @event = "people-agent-changed" },
+            "business-reviews" => new { @event = "business-reviews-changed" },
             _ => payload,
         };
 

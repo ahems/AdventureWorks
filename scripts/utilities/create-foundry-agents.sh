@@ -25,6 +25,13 @@ source "$SCRIPT_DIR/agents/lib/common.sh"
 
 info "Configuring Azure AI agents..."
 
+# Functions writes approved procedural items directly; never attach this store
+# to a prompt agent or enable automatic extraction from review conversations.
+upsert_memory_store "business_review_lessons" \
+    "Approved business review lessons, retained for 30 days." \
+    "One operational lesson per scope. No case records or private data." \
+    '{"default_ttl_seconds":2592000,"procedural_memory_enabled":true,"chat_summary_enabled":false,"user_profile_enabled":false}' >/dev/null
+
 agent_scripts=(
     eshop-chat-agent
     admin-chat-agent

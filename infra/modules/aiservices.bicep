@@ -261,7 +261,7 @@ resource aiProject 'Microsoft.CognitiveServices/accounts/projects@2025-06-01' = 
   ]
   location: location
   identity: {
-    type: 'UserAssigned'
+    type: 'SystemAssigned, UserAssigned'
     userAssignedIdentities: {
       '${azidentity.id}': {}
     }
@@ -269,6 +269,17 @@ resource aiProject 'Microsoft.CognitiveServices/accounts/projects@2025-06-01' = 
   properties: {
     description: 'AI Foundry Project for AI Foundry Demo'
     displayName: 'AI Foundry Demo Project'
+  }
+}
+
+// Memory Stores use the project's own identity to access chat and embedding models.
+resource memoryProjectUser 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(account.id, aiProject.id, '53ca6127-db72-4b80-b1b0-d745d6d5456d')
+  scope: account
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '53ca6127-db72-4b80-b1b0-d745d6d5456d')
+    principalId: aiProject.identity.principalId
+    principalType: 'ServicePrincipal'
   }
 }
 

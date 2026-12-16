@@ -106,6 +106,11 @@ public static class FunctionAuthorizationRegistry
         new("FinanceOverview", AccessTier.Internal, FunctionScopes.FinanceRead, AccessMode.InternalOnly, null),  // /api/finance/overview
         new("FinanceWorkingCapital", AccessTier.Internal, FunctionScopes.FinanceRead, AccessMode.InternalOnly, null),  // /api/finance/working-capital
         new("GetFinanceAgentConfig", AccessTier.Internal, FunctionScopes.FinanceRead, AccessMode.InternalOnly, null),  // GET /api/finance/agent-config
+        new("GetBusinessReviews", AccessTier.Internal, FunctionScopes.CollaborationRead, AccessMode.InternalOnly, null),
+        new("StartBusinessReview", AccessTier.Internal, FunctionScopes.CollaborationRead, AccessMode.InternalOnly, null),
+        new("DecideBusinessReview", AccessTier.Internal, FunctionScopes.CollaborationRead, AccessMode.InternalOnly, null),
+        new("SetBusinessReviewPolicy", AccessTier.Internal, FunctionScopes.CollaborationRead, AccessMode.InternalOnly, null),
+        new("ManageBusinessReviewMemory", AccessTier.Internal, FunctionScopes.MemoryManage, AccessMode.InternalOnly, null),
         new("PutFinanceAgentConfig", AccessTier.Internal, FunctionScopes.FinanceWrite, AccessMode.InternalOnly, null),  // PUT /api/finance/agent-config
         new("GetFinanceAgentRuns", AccessTier.Internal, FunctionScopes.FinanceRead, AccessMode.InternalOnly, null),  // GET /api/finance/agent-runs
         new("StartFinanceAgentRun", AccessTier.Internal, FunctionScopes.FinanceWrite, AccessMode.InternalOnly, null),  // POST /api/finance/agent-runs

@@ -64,6 +64,13 @@ public static class FunctionScopes
     public const string PeopleWrite = "people.write";
     public const string PeoplePayRead = "people.pay.read";
     public const string PeoplePayWrite = "people.pay.write";
+    public const string ExecutiveRead = "executive.read";
+    public const string ExecutiveWrite = "executive.write";
+    public const string ExecutiveApprove = "executive.approve";
+    public const string CollaborationRead = "collaboration.read";
+    public const string CollaborationDiagnostics = "collaboration.diagnostics";
+    public const string MemoryRead = "organization.memory.read";
+    public const string MemoryManage = "organization.memory.manage";
 }
 
 /// <summary>

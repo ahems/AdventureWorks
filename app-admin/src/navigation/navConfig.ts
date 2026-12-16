@@ -63,7 +63,7 @@ export interface NavItem {
   keywords?: string[];
 }
 
-export type SectionId = "catalog" | "sales" | "operations" | "insights" | "finance" | "people" | "system";
+export type SectionId = "catalog" | "sales" | "operations" | "insights" | "finance" | "people" | "executive" | "system";
 
 export interface NavSection {
   id: SectionId;
@@ -96,6 +96,10 @@ export const NAV_ACCESS = {
   people: { scope: Scopes.PeopleRead, hint: "Requires the HR role", area: "People" },
   peopleWrite: { scope: Scopes.PeopleWrite, hint: "Requires the HR role", area: "People" },
   peoplePay: { scope: Scopes.PeoplePayRead, hint: "Requires pay access (HR or Executive)", area: "Compensation" },
+  executive: { scope: Scopes.ExecutiveRead, hint: "Requires the Executive role", area: "Executive" },
+  advisor: { scope: Scopes.ExecutiveWrite, hint: "Requires review creation access", area: "Executive" },
+  memory: { scope: Scopes.MemoryRead, hint: "Requires organizational memory access", area: "Organizational memory" },
+  collaboration: { scope: Scopes.CollaborationRead, hint: "Requires collaboration access", area: "Collaboration" },
 } satisfies Record<string, NavAccess>;
 
 const access = NAV_ACCESS;
@@ -287,6 +291,35 @@ export const NAV_SECTIONS: NavSection[] = [
         id: "people-assistant", label: "AI HR Assistant", to: "/people/assistant", icon: Bot, ai: true,
         description: "AI rostering, timecard review and hand-offs with Finance",
         access: access.people, keywords: ["hr", "agent", "ai", "roster", "staff"],
+      },
+    ],
+  },
+  {
+    id: "executive",
+    label: "Executive",
+    icon: BriefcaseBusiness,
+    description: "Business reviews, department decisions and lessons",
+    landing: "/executive/reviews",
+    items: [
+      {
+        id: "business-reviews", label: "Business Reviews", to: "/executive/reviews", icon: BarChart3,
+        description: "Follow specialist progress, reports and outcomes", access: access.executive,
+      },
+      {
+        id: "executive-advisor", label: "AI Executive Advisor", to: "/executive/advisor", icon: Bot, ai: true,
+        description: "Start a scoped review or ask a follow-up question", access: access.advisor,
+      },
+      {
+        id: "recommendations", label: "Recommendations", to: "/executive/recommendations", icon: TrendingUp,
+        description: "Endorse proposals and compare estimates with measured results", access: access.executive,
+      },
+      {
+        id: "organizational-memory", label: "Organizational Memory", to: "/executive/memory", icon: Database,
+        description: "Review, approve or forget operational lessons", access: access.memory,
+      },
+      {
+        id: "agent-collaboration", label: "Agent Collaboration", to: "/executive/collaboration", icon: Workflow,
+        description: "Decision inbox, consultation requests, receiver policies and diagnostics", access: access.collaboration,
       },
     ],
   },

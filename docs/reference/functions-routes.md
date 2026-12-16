@@ -1,6 +1,6 @@
 ---
 title: Azure Functions route and trigger reference
-summary: Complete catalog of the 260 Azure Functions in api-functions, with trigger, HTTP method and route, authorization tier, OAuth scope, Web PubSub push events and behaviour notes, grouped by feature area.
+summary: Catalog of Azure Functions in api-functions, with trigger, HTTP method and route, authorization tier, OAuth scope, Web PubSub push events and behaviour notes, grouped by feature area.
 audience: [developer, operator, security-reviewer, ai-agent]
 components: [api-functions]
 related:
@@ -10,7 +10,7 @@ related:
   - docs/reference/storage-resources.md
 ---
 
-# Azure Functions route and trigger reference (all 304 functions)
+# Azure Functions route and trigger reference (all 312 functions)
 
 This page lists every function in the `api-functions` Flex Consumption app: what triggers it, the HTTP route or trigger source, the OAuth tier and scope enforced by the Functions middleware, and the Web PubSub events it pushes.
 
@@ -27,26 +27,28 @@ If you add, rename or re-route a function, update this page and the route matrix
 
 | Trigger type | Count |
 |---|---|
-| HTTP | 273 |
+| HTTP | 279 |
 | Durable activity | 6 |
-| Queue | 18 |
-| Timer | 4 |
+| Queue | 19 |
+| Timer | 5 |
 | Durable orchestrator | 2 |
 | Event Hubs trigger | 1 |
-| **Total** | **304** |
+| **Total** | **312** |
 
 | HTTP authorization tier | Count | Meaning |
 |---|---|---|
 | Public | 20 | No token required: guest cart, sign-up, password reset, semantic search and Help Me Choose, AI chat entry points, health, OpenAPI, sitemap and seed status. Some of these routes apply their own checks when a token is present. |
 | Authenticated | 1 | Any valid Functions-audience token (`/api/webpubsub/negotiate`, which also requires `realtime.connect`). |
 | Consumer | 20 | Signed-in shopper; the registry adds an ownership check on the customer or business-entity identifier. |
-| Internal | 232 | Employee or manufacturing category plus the listed scope. |
+| Internal | 238 | Employee or manufacturing category plus the listed scope. |
 
 | Scope (HTTP functions) | Count |
 |---|---|
 | `manufacturing.read` | 39 |
 | `admin.write` | 40 |
-| `manufacturing.write` | 28 |
+| `manufacturing.write` | 29 |
+| `collaboration.read` | 4 |
+| `organization.memory.manage` | 1 |
 | `admin.read` | 19 |
 | `people.read` | 18 |
 | `people.write` | 15 |
@@ -72,6 +74,21 @@ Non-HTTP triggers have no tier or scope: they run inside the Functions host with
 - **Notes**: ownership checks, default routes and other behaviour worth knowing. Every HTTP `GET` is a pure read; see [GET routes are read-only](../services/functions.md#get-routes-are-read-only).
 
 ## Functions by feature area
+
+### Executive and departmental reviews
+
+See the [authorization matrix](../features/functions-oauth/ROUTE_SCOPE_MATRIX.md#business-reviews-5)
+for handler-level restrictions. All state changes publish `business-reviews:business-reviews-changed`.
+
+| Function | Method and route / source | Purpose |
+|---|---|---|
+| `GetBusinessReviews` | `GET /api/business-reviews` | Role-specific workspace, approved lessons and incoming policies |
+| `StartBusinessReview` | `POST /api/business-reviews` | Validate, budget and checkpoint an investigation |
+| `DecideBusinessReview` | `POST /api/business-reviews/{id:guid}/decision` | Conditional, revision-bound decisions |
+| `SetBusinessReviewPolicy` | `POST /api/business-reviews/policy` | Receiver controls |
+| `ManageBusinessReviewMemory` | `POST /api/business-reviews/{id:guid}/memory` | Approve or forget a catalog lesson |
+| `BusinessReviewQueue` | `business-review-queue` | Resume authorized workflow and dispatch specialists |
+| `BusinessReviewMaintenance` | `0 */2 * * * *` | Expiry, queued work recovery and retired item deletion |
 
 ### Orders and checkout
 

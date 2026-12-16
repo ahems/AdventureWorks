@@ -1,6 +1,6 @@
 #!/bin/bash
 # Applies Foundry agent IDs (from create-foundry-agents.sh), MCP_SERVICE_URL and the
-# hosted Manufacturing agent endpoint to the Function App settings. Called once per
+# hosted agent endpoints to the Function App settings. Called once per
 # azd deploy by the root postdeploy.sh, after every service (including the hosted
 # agent) has deployed and any changed agent definitions have been re-applied.
 
@@ -51,6 +51,8 @@ mcp_service_url=$(get_azd_value "MCP_SERVICE_URL")
 manufacturing_agent_endpoint=$(get_azd_value "MANUFACTURING_AGENT_ENDPOINT")
 finance_agent_endpoint=$(get_azd_value "FINANCE_AGENT_ENDPOINT")
 people_agent_endpoint=$(get_azd_value "PEOPLE_AGENT_ENDPOINT")
+executive_agent_endpoint=$(get_azd_value "EXECUTIVE_AGENT_ENDPOINT" || true)
+review_specialist_a2a_endpoint=$(get_azd_value "REVIEW_SPECIALIST_A2A_ENDPOINT" || true)
 api_functions_url=$(get_azd_value "API_FUNCTIONS_URL")
 # Storefront origin for sitemap.xml URLs and password-reset email links. The Static Web App is provisioned after
 # (and depends on) the Function App, so Bicep cannot pass its random hostname here.
@@ -95,6 +97,8 @@ if az functionapp config appsettings set \
     ${manufacturing_agent_endpoint:+"MANUFACTURING_AGENT_ENDPOINT=$manufacturing_agent_endpoint"} \
     ${finance_agent_endpoint:+"FINANCE_AGENT_ENDPOINT=$finance_agent_endpoint"} \
     ${people_agent_endpoint:+"PEOPLE_AGENT_ENDPOINT=$people_agent_endpoint"} \
+    ${executive_agent_endpoint:+"EXECUTIVE_AGENT_ENDPOINT=$executive_agent_endpoint"} \
+    ${review_specialist_a2a_endpoint:+"REVIEW_SPECIALIST_A2A_ENDPOINT=$review_specialist_a2a_endpoint"} \
     ${api_functions_url:+"API_FUNCTIONS_URL=$api_functions_url"} \
     ${storefront_url:+"APP_URL=$storefront_url"} \
   --output none; then

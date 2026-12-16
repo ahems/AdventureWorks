@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="api-functions.Tests" />
+    <ProjectReference Include="../executive-agent/Executive.Workflow/Executive.Workflow.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../api-mcp/AdventureWorks/Telemetry/TelemetryPrivacyProcessor.cs" Link="Telemetry/TelemetryPrivacyProcessor.cs" />

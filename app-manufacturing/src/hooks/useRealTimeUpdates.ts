@@ -47,6 +47,7 @@ const DEMAND_KEYS = [
 // Group-level coverage also handles generic state-changed/database-changed events.
 // Prefixes deliberately include inactive detail queries so later navigation is fresh.
 export const GROUP_QUERY_KEYS: Record<string, readonly string[]> = {
+  "business-reviews": ["business-reviews"],
   "manufacturing-agent": [
     "agent-runs", "agent-run-history", "agent-run-items", "agent-action-history",
     "agent-approvals-pending", "agent-queue-status", "agent-proposals",

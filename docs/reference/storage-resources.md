@@ -32,7 +32,7 @@ AdventureWorks uses one Azure Storage account for application queues, applicatio
 
 Functions connects with identity-based settings (`AzureWebJobsStorage__accountName`, `__blobServiceUri`, `__queueServiceUri`, `__tableServiceUri`, `__credential`, `__clientId`). See [environment variables](environment-variables.md).
 
-## Application queues (17, each with a poison queue)
+## Application queues (each with a poison queue)
 
 Each queue also has a `<name>-poison` queue. Queue triggers use the `host.json` settings: batch size 16, 5 dequeue attempts before a message moves to the poison queue, 30-minute visibility timeout.
 
@@ -53,6 +53,7 @@ Each queue also has a `<name>-poison` queue. Queue triggers use the `host.json` 
 | `verified-reviews-queue` | Verified-review generation, one message per product | `StartBatchVerifiedReviews` | `VerifiedReviews_QueueTrigger` |
 | `manufacturing-agent-queue` | Manufacturing AI agent runs triggered by new sales orders | `OrderPlacedProcessor` (new orders via `DatabaseChanges`), `ManufacturingAgentRunService`, the consumer itself (retry) | `ManufacturingAgentQueue_QueueTrigger` |
 | `finance-agent-queue` | AI Finance Manager reviews | `DatabaseChanges` (cash-floor/runway breach on `Finance.Account`), manual `POST finance/agent-runs`, the consumer itself (capacity deferral) | `FinanceAgentQueue_QueueTrigger` |
+| `business-review-queue` | Approved review IDs only | `BusinessReviewService`, maintenance | `BusinessReviewQueue` |
 | `auto-promotion-queue` | Automatic AI promotions triggered by order-volume thresholds | `OrderPlacedProcessor` (new orders via `DatabaseChanges`) | `AutoPromotion_QueueTrigger` |
 | `utility-status-queue` | Observe Durable utility jobs until they finish | `RegisterUtilityLifecycle`, the consumer itself (3-second re-queue) | `ObserveUtilityLifecycle` |
 
@@ -67,6 +68,10 @@ Each queue also has a `<name>-poison` queue. Queue triggers use the `host.json` 
 | `awFinanceAgentConfig` | `FinanceAgentConfigService` | AI Finance Manager mode, auto-shutoff, cash-floor/runway trigger and cooldown | `finance-agent` |
 | `awFinanceAgentRuns` | `FinanceAgentRunService` | AI Finance Manager run history, steps and evidence | `finance-agent` |
 | `awFinanceProposals` | `FinanceProposalService` | AI Finance Manager proposals (24h expiry) | `finance-agent` |
+| `awBusinessReviews` | `BusinessReviewService` | Budgets, continuation, audit, findings and reported outcomes | `business-reviews` |
+| `awReviewTasks` | `BusinessReviewService` | Specialist claims and results | `business-reviews` |
+| `awAgentCollaborationPolicies` | `BusinessReviewService` | Per-receiver controls and model backoff | `business-reviews` |
+| `awOrganizationalMemoryIndex` | `BusinessReviewService` | Lesson approval, source and retirement | `business-reviews` |
 | `awWarehouse` | `WarehouseService` | Warehouse simulation state and subcategory configuration | `warehouse` |
 | `awManufacturingAgentConfig` | `ManufacturingAgentConfigService` | Manufacturing agent mode | `manufacturing-agent` |
 | `awManufacturingAgentRuns` | `ManufacturingAgentRunService` | Manufacturing agent run history and steps | `manufacturing-agent` |
@@ -78,13 +83,14 @@ Each queue also has a `<name>-poison` queue. Queue triggers use the `host.json` 
 | `aiRateLimits` | `AiRateLimitService` | Per-client (HMAC-hashed IP) window counters and global daily budgets for the anonymous storefront AI routes | — |
 | `awMcpTasks` | api-mcp `AzureTableMcpTaskStore` | MCP Tasks state for long-running tool calls | — |
 
-The first 15 tables are the Functions application tables checked at startup. `awMcpTasks` belongs to api-mcp and is checked by its `/ready` endpoint instead.
+Functions checks its application tables at startup. `awMcpTasks` belongs to api-mcp and is checked by its `/ready` endpoint instead.
 
 ## Blob containers
 
 | Container | Purpose |
 |---|---|
 | `adventureworks-receipts` | Generated PDF order receipts; also read as email attachments |
+| `business-review-checkpoints` | Private Agent Framework JSON checkpoints by review, version and session |
 | `locales` | Translated UI language files written by `TranslateLanguageFile` and the translation scripts |
 | `function-releases` | Flex Consumption deployment packages published by `azd deploy` |
 | `azure-webjobs-hosts`, `azure-webjobs-secrets` | Azure Functions host |

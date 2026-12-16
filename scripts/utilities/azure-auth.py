@@ -50,20 +50,22 @@ SCOPES = {
     "admin": "mcp.access realtime.connect products.read sales.read customers.read customers.write "
              "inventory.read orders.read orders.write manufacturing.read "
              "manufacturing.write admin.read admin.write mcp.admin monitoring.read monitoring.write "
-             "finance.read finance.write people.read people.pay.read",
+             "finance.read finance.write people.read people.pay.read collaboration.read executive.read "
+             "executive.write executive.approve organization.memory.read organization.memory.manage",
     "finance": "mcp.access realtime.connect products.read sales.read customers.read orders.read "
-               "inventory.read manufacturing.read admin.read finance.read finance.write",
+               "inventory.read manufacturing.read admin.read finance.read finance.write collaboration.read",
     "hr": "mcp.access realtime.connect products.read admin.read "
-          "people.read people.write people.pay.read people.pay.write",
+          "people.read people.write people.pay.read people.pay.write collaboration.read",
     "it-admin": "mcp.access realtime.connect products.read sales.read customers.read customers.write "
-                "inventory.read orders.read orders.write manufacturing.read admin.read admin.write",
+                "inventory.read orders.read orders.write manufacturing.read admin.read admin.write "
+                "collaboration.read collaboration.diagnostics",
     "sales": "mcp.access realtime.connect products.read sales.read customers.read customers.write "
              "orders.read admin.read",
     "marketing": "mcp.access realtime.connect products.read sales.read customers.read customers.write "
                  "admin.read admin.write",
     "purchasing": "mcp.access realtime.connect products.read inventory.read manufacturing.read admin.read",
     "manufacturing": "mcp.access realtime.connect products.read inventory.read "
-                     "manufacturing.read manufacturing.write",
+                     "manufacturing.read manufacturing.write collaboration.read",
 }
 
 

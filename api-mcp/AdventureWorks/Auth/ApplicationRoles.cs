@@ -121,26 +121,32 @@ public static class ApplicationRoles
             OAuthScopes.MonitoringRead, OAuthScopes.MonitoringWrite, OAuthScopes.FinanceRead, OAuthScopes.FinanceWrite,
             // Read-only People access: HR decisions stay with Human Resources (separation of duties).
             OAuthScopes.PeopleRead, OAuthScopes.PeoplePayRead,
+            OAuthScopes.ExecutiveRead, OAuthScopes.ExecutiveWrite, OAuthScopes.ExecutiveApprove,
+            OAuthScopes.CollaborationRead, OAuthScopes.MemoryRead, OAuthScopes.MemoryManage,
         },
         [FinanceAdmin] = new[]
         {
+            OAuthScopes.CollaborationRead,
             OAuthScopes.McpAccess, OAuthScopes.RealtimeConnect, OAuthScopes.ProductsRead, OAuthScopes.SalesRead, OAuthScopes.CustomersRead,
             OAuthScopes.OrdersRead, OAuthScopes.InventoryRead, OAuthScopes.ManufacturingRead, OAuthScopes.AdminRead,
             OAuthScopes.FinanceRead, OAuthScopes.FinanceWrite,
         },
         [HrAdmin] = new[]
         {
+            OAuthScopes.CollaborationRead,
             OAuthScopes.McpAccess, OAuthScopes.RealtimeConnect, OAuthScopes.ProductsRead, OAuthScopes.AdminRead,
             OAuthScopes.PeopleRead, OAuthScopes.PeopleWrite, OAuthScopes.PeoplePayRead, OAuthScopes.PeoplePayWrite,
         },
         [ItAdmin] = new[]
         {
+            OAuthScopes.CollaborationRead, OAuthScopes.CollaborationDiagnostics,
             OAuthScopes.McpAccess, OAuthScopes.RealtimeConnect, OAuthScopes.ProductsRead, OAuthScopes.SalesRead, OAuthScopes.CustomersRead,
             OAuthScopes.CustomersWrite, OAuthScopes.InventoryRead, OAuthScopes.ManufacturingRead, OAuthScopes.OrdersRead,
             OAuthScopes.OrdersWrite, OAuthScopes.AdminRead, OAuthScopes.AdminWrite,
         },
         [ManufacturingEngineer] = new[]
         {
+            OAuthScopes.CollaborationRead,
             OAuthScopes.McpAccess, OAuthScopes.RealtimeConnect, OAuthScopes.ProductsRead, OAuthScopes.InventoryRead,
             OAuthScopes.ManufacturingRead, OAuthScopes.ManufacturingWrite,
         },
