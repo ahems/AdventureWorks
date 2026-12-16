@@ -170,6 +170,13 @@ updates a single existing allowlist-conditioned RBAC Administrator grant to the
 current allowlist. It stops instead of changing anything if several apps share
 that name, or if the RBAC Administrator grant is unconditioned or duplicated.
 
+Before provisioning, the deployment workflow checks the documented RBAC
+Administrator write allowlist against the repository. If it reports a missing
+role (for example, Foundry User for project memory), have the subscription
+administrator rerun the **current** script below with the original subscription,
+tenant and OIDC subject. Updating the repository alone does not update Azure.
+This check detects a stale list, not effective permissions for custom policies.
+
 ```bash
 #!/usr/bin/env bash
 # Self-contained and rerunnable: creates or completes the AdventureWorks
@@ -196,27 +203,29 @@ if [[ "$(az account show --query tenantId --output tsv)" != "$TENANT_ID" ]]; the
   exit 1
 fi
 
-# The application client ID and the service principal object ID are different.
+# APP_ID is the "Application (client) ID" shown on both the app registration and
+# its service principal; the workflow's DEPLOYER_CLIENT_ID variable takes this value.
+# The service principal's object ID (PRINCIPAL_ID) is a different value.
 mapfile -t APP_IDS < <(az ad app list --display-name "$APP_NAME" --query "[].appId" --output tsv)
 if (( ${#APP_IDS[@]} > 1 )); then
   echo "Several app registrations are named $APP_NAME; delete the extras or change APP_NAME." >&2
   exit 1
 elif (( ${#APP_IDS[@]} == 1 )); then
-  CLIENT_ID=${APP_IDS[0]}
-  echo "Reusing app registration $APP_NAME ($CLIENT_ID)."
+  APP_ID=${APP_IDS[0]}
+  echo "Reusing app registration $APP_NAME ($APP_ID)."
 else
-  CLIENT_ID=$(az ad app create --display-name "$APP_NAME" \
+  APP_ID=$(az ad app create --display-name "$APP_NAME" \
     --sign-in-audience AzureADMyOrg --query appId --output tsv)
-  echo "Created app registration $APP_NAME ($CLIENT_ID)."
+  echo "Created app registration $APP_NAME ($APP_ID)."
 fi
-if [[ -z "$CLIENT_ID" ]]; then
-  echo "Could not determine the app's client ID." >&2
+if [[ -z "$APP_ID" ]]; then
+  echo "Could not determine the Application (client) ID." >&2
   exit 1
 fi
 
-PRINCIPAL_ID=$(az ad sp list --filter "appId eq '$CLIENT_ID'" --query "[0].id" --output tsv)
+PRINCIPAL_ID=$(az ad sp list --filter "appId eq '$APP_ID'" --query "[0].id" --output tsv)
 if [[ -z "$PRINCIPAL_ID" ]]; then
-  PRINCIPAL_ID=$(az ad sp create --id "$CLIENT_ID" --query id --output tsv)
+  PRINCIPAL_ID=$(az ad sp create --id "$APP_ID" --query id --output tsv)
   echo "Created service principal $PRINCIPAL_ID."
 else
   echo "Reusing service principal $PRINCIPAL_ID."
@@ -226,7 +235,7 @@ if [[ -z "$PRINCIPAL_ID" ]]; then
   exit 1
 fi
 
-CREDENTIALS=$(az ad app federated-credential list --id "$CLIENT_ID" --output json)
+CREDENTIALS=$(az ad app federated-credential list --id "$APP_ID" --output json)
 FIC_JSON=$(jq -n --arg name "$CREDENTIAL_NAME" --arg issuer "$ISSUER" --arg subject "$OIDC_SUBJECT" \
   '{name: $name, issuer: $issuer, subject: $subject, audiences: ["api://AzureADTokenExchange"]}')
 OLD_SUBJECT=$(jq -r --arg name "$CREDENTIAL_NAME" \
@@ -236,11 +245,11 @@ if jq -e --arg subject "$OIDC_SUBJECT" --arg issuer "$ISSUER" \
   echo "Federated credential for $OIDC_SUBJECT already exists."
 elif [[ -n "$OLD_SUBJECT" ]]; then
   # The script owns this credential name, so a new subject replaces the old one.
-  az ad app federated-credential update --id "$CLIENT_ID" \
+  az ad app federated-credential update --id "$APP_ID" \
     --federated-credential-id "$CREDENTIAL_NAME" --parameters "$FIC_JSON" --output none
   echo "Updated federated credential $CREDENTIAL_NAME: $OLD_SUBJECT -> $OIDC_SUBJECT."
 else
-  az ad app federated-credential create --id "$CLIENT_ID" \
+  az ad app federated-credential create --id "$APP_ID" \
     --parameters "$FIC_JSON" --output none
   echo "Created federated credential for $OIDC_SUBJECT."
 fi
@@ -316,7 +325,7 @@ else
 fi
 
 printf 'DEPLOYER_CLIENT_ID=%s\nDEPLOYER_OBJECT_ID=%s\nDEPLOYER_TENANT_ID=%s\nDEPLOYER_SUBSCRIPTION_ID=%s\n' \
-  "$CLIENT_ID" "$PRINCIPAL_ID" "$TENANT_ID" "$SUBSCRIPTION_ID"
+  "$APP_ID" "$PRINCIPAL_ID" "$TENANT_ID" "$SUBSCRIPTION_ID"
 ```
 
 The second grant is **Role Based Access Control Administrator**, restricted

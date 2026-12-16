@@ -288,9 +288,9 @@ subscription's role assignments, which Owner and Reader provide.
 
 **Before you start.**
 
-- Get the existing app's **application (client) ID**, the target subscription
-  and tenant IDs, and the repository's exact OIDC subject. The subject format
-  depends on the repository; see
+- Get the existing app's **Application (client) ID** (`APP_ID` below), the
+  target subscription and tenant IDs, and the repository's exact OIDC subject.
+  The subject format depends on the repository; see
   [Choose the exact GitHub OIDC subject](../.github/workflows/README.md#one-time-azure-and-github-setup).
 - Choose a federated credential name that is unique within the app, for
   example `github-<owner>-<repo>-adventureworks-demo`. Use letters, numbers
@@ -320,18 +320,24 @@ The subject must match the one GitHub issues exactly. A mismatch makes the
 workflow's Azure sign-in fail with `AADSTS700213` (no matching federated
 identity record).
 
-Run the following from the root of a checkout of this repository, in Bash,
-with the Azure CLI and `jq`, after `az login --tenant <tenant-id>`. The
-checks stop without making changes if the principal is not an application
-service principal, its conditional role does not cover the current
-[role allowlist](../infra/azd-role-assignment-allowlist.json), or the subject
-is already trusted.
+Save the following as a script file (for example in Cloud Shell) and run it
+with Bash, the Azure CLI and `jq`, after `az login --tenant <tenant-id>`. It is
+self-contained: no repository checkout is needed. The checks stop without
+making changes if the principal is not an application service principal, or
+its conditional role does not cover the current role allowlist (embedded in
+the script as a copy of
+[azd-role-assignment-allowlist.json](../infra/azd-role-assignment-allowlist.json)).
+If the subject is already trusted, no credential is added.
 
 ```bash
+#!/usr/bin/env bash
+# Self-contained: authorizes another repository to use an existing deployer.
 set -euo pipefail
+set +H
 SUBSCRIPTION_ID="<target-subscription-id>"
 TENANT_ID="<target-tenant-id>"
-CLIENT_ID="<existing-app-client-id>"
+# Shown as "Application (client) ID" on the app registration and service principal.
+APP_ID="<existing-application-client-id>"
 OIDC_SUBJECT="<exact-subject-for-the-repo-and-adventureworks-demo-environment>"
 CREDENTIAL_NAME="<unique-name-such-as-github-owner-repo-adventureworks-demo>"
 
@@ -348,8 +354,8 @@ if [[ "$(az account show --query tenantId --output tsv)" != "$TENANT_ID" ]]; the
 fi
 
 # 1. Confirm the identity is an app registration's service principal.
-PRINCIPAL_ID=$(az ad sp show --id "$CLIENT_ID" --query id --output tsv)
-SP_TYPE=$(az ad sp show --id "$CLIENT_ID" --query servicePrincipalType --output tsv)
+PRINCIPAL_ID=$(az ad sp show --id "$APP_ID" --query id --output tsv)
+SP_TYPE=$(az ad sp show --id "$APP_ID" --query servicePrincipalType --output tsv)
 if [[ "$SP_TYPE" != "Application" ]]; then
   echo "The workflow supports only an app registration's service principal (found: $SP_TYPE)." >&2
   exit 1
@@ -365,17 +371,42 @@ if ! jq -e --arg scope "/subscriptions/$SUBSCRIPTION_ID" \
   echo "Contributor on the target subscription is missing." >&2
   exit 1
 fi
-if ! jq -e --slurpfile allow infra/azd-role-assignment-allowlist.json \
-  'any(.[]; (.condition // "") as $c | $c != "" and
-       ($c | contains("ServicePrincipal")) and
-       all($allow[0].roleDefinitionIds[]; . as $id | $c | ascii_downcase | contains($id | ascii_downcase)))' \
+# Roles azd provisioning assigns: a copy of infra/azd-role-assignment-allowlist.json.
+ALLOWED_ROLE_IDS=(
+  09976791-48a7-449e-bb21-39d1a415f350 # Communication and Email Service Owner
+  0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3 # Storage Table Data Contributor
+  0c867c2a-1d8c-454a-a3db-ab2ea1bdc8bb # Storage File Data SMB Share Contributor
+  12cf5a90-567b-43ae-8102-96cf46c7d9b4 # Web PubSub Service Owner
+  19c28022-e58e-450d-a464-0b2a53034789 # Cognitive Services Data Contributor (Preview)
+  2b629674-e913-4c01-ae53-ef4638d8f975 # Azure Event Hubs Data Sender (SQL change events namespace)
+  43d0d8ad-25c7-4714-9337-8ba259a9fe05 # Monitoring Reader (resource-scoped queries)
+  4633458b-17de-408a-b874-0445c86b69e6 # Key Vault Secrets User
+  53ca6127-db72-4b80-b1b0-d745d6d5456d # Foundry User (Memory Stores project identity)
+  5e0bd9bd-7b93-4f28-af87-19fc36ad61bd # Cognitive Services OpenAI User
+  64702f94-c441-49e6-a78b-ef80e0188fee # Azure AI Developer
+  73c42c96-874c-492b-b04d-ab87d138a893 # Log Analytics Reader (demo workspace only)
+  7f951dda-4ed3-4680-a7ca-43fe172d538d # AcrPull
+  974c5e8b-45b9-4653-ba55-5f855dd0fb88 # Storage Queue Data Contributor
+  a001fd3d-188f-4b5d-821b-7da978bf7442 # Cognitive Services OpenAI Contributor
+  a235d3ee-5935-4cfb-8cc5-a3303ad5995e # Storage File Data SMB MI Admin
+  a4417e6f-fecd-4de8-b567-7b0420556985 # Key Vault Certificates Officer
+  a638d3c7-ab3a-418d-83e6-5f17a39d4fde # Azure Event Hubs Data Receiver (SQL change events hub)
+  acdd72a7-3385-48ef-bd42-f606fba81ae7 # Reader
+  b7e6dc6d-f1e8-4753-8033-0f276bb0955b # Storage Blob Data Owner
+  b8eda974-7b85-4f76-af95-65846b26df6d # Storage File Data Privileged Reader
+  ba92f5b4-2d11-453d-a403-e96b0029c9fe # Storage Blob Data Contributor
+)
+if ! jq -e --arg roles "${ALLOWED_ROLE_IDS[*]}" \
+  'any(.[]; (.condition // "" | ascii_downcase) as $c | $c != "" and
+       ($c | contains("serviceprincipal")) and
+       all($roles | split(" ")[]; . as $id | $c | contains($id)))' \
   <<< "$ASSIGNMENTS" >/dev/null; then
   echo "No conditional role-assignment grant covers the current allowlist; update it as described above." >&2
   exit 1
 fi
 
 # 3. Trust the repository's adventureworks-demo environment, unless already trusted.
-if [[ -n "$(az ad app federated-credential list --id "$CLIENT_ID" \
+if [[ -n "$(az ad app federated-credential list --id "$APP_ID" \
   --query "[?subject=='$OIDC_SUBJECT'].name" --output tsv)" ]]; then
   echo "This subject is already trusted; no credential was added."
 else
@@ -385,12 +416,12 @@ else
     subject: $subject,
     audiences: ["api://AzureADTokenExchange"]
   }')
-  az ad app federated-credential create --id "$CLIENT_ID" \
+  az ad app federated-credential create --id "$APP_ID" \
     --parameters "$FIC_JSON" --output none
 fi
 
 printf 'DEPLOYER_CLIENT_ID=%s\nDEPLOYER_OBJECT_ID=%s\nDEPLOYER_TENANT_ID=%s\nDEPLOYER_SUBSCRIPTION_ID=%s\n' \
-  "$CLIENT_ID" "$PRINCIPAL_ID" "$TENANT_ID" "$SUBSCRIPTION_ID"
+  "$APP_ID" "$PRINCIPAL_ID" "$TENANT_ID" "$SUBSCRIPTION_ID"
 ```
 
 The role check reports only the subscription-scope assignments it can see; it
@@ -415,7 +446,7 @@ any of them acts as this one deployer. Each repository's `adventureworks-demo` e
 protections therefore matter. To revoke a repository, delete only its credential:
 
 ```bash
-az ad app federated-credential delete --id "$CLIENT_ID" \
+az ad app federated-credential delete --id "$APP_ID" \
   --federated-credential-id "$CREDENTIAL_NAME"
 ```
 

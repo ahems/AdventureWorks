@@ -212,6 +212,37 @@ jobs:
           set -euo pipefail
           test "$(az account show --query id --output tsv)" = "$DEPLOYER_SUBSCRIPTION_ID"
 
+      - name: Check deployment role allowlist
+        env:
+          DEPLOYER_OBJECT_ID: ${{ vars.DEPLOYER_OBJECT_ID }}
+          DEPLOYER_SUBSCRIPTION_ID: ${{ vars.DEPLOYER_SUBSCRIPTION_ID }}
+        run: |
+          set -euo pipefail
+          # Check the documented delegation (built-in RBAC Administrator or the
+          # custom deployer role, each with an allowlist condition), not arbitrary ABAC policies.
+          result=$(az role assignment list --subscription "$DEPLOYER_SUBSCRIPTION_ID" \
+            --assignee-object-id "$DEPLOYER_OBJECT_ID" --include-inherited --fill-principal-name false \
+            --output json | jq -c --slurpfile required infra/azd-role-assignment-allowlist.json '
+              def ids: ascii_downcase |
+                [capture("@request\\[microsoft.authorization/roleassignments:roledefinitionid\\]\\s+foranyofanyvalues:guidequals\\s*\\{(?<ids>[^}]*)\\}").ids][0] // "" |
+                gsub("\\s"; "") | split(",") | map(select(. != ""));
+              [.[] | select((.condition // "") | ascii_downcase |
+                test("@request\\[microsoft.authorization/roleassignments:roledefinitionid\\]"))] as $grants |
+              {grants: ($grants | length),
+               missing: (if ($grants | length) == 1 then ($grants[0].condition | ids) as $ids |
+                 [$required[0].roleDefinitionIds | to_entries[] | select(.value as $id | $ids | index($id) == null) | .key]
+                 else [] end)}')
+          grants=$(jq -r '.grants' <<<"$result")
+          if [[ "$grants" != 1 ]]; then
+            echo "::error::Expected exactly one allowlist-conditioned role-assignment grant for the deployment principal; found $grants. Have the subscription administrator run the identity setup in .github/workflows/README.md."
+            exit 1
+          fi
+          missing=$(jq -r '.missing | join(", ")' <<<"$result")
+          if [[ -n "$missing" ]]; then
+            echo "::error::Deployment role allowlist is missing: $missing. Have the subscription administrator rerun the current identity setup in .github/workflows/README.md."
+            exit 1
+          fi
+
       - name: Configure azd environment
         env:
           ENVIRONMENT_NAME: ${{ needs.prepare.outputs.environment_name }}

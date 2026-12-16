@@ -132,7 +132,7 @@ class DeployerSetupScriptTests(unittest.TestCase):
     def test_stops_on_ambiguous_or_conflicting_existing_state(self):
         cases = {
             "Several app registrations": {"apps": [APP, "55555555-5555-5555-5555-555555555555"]},
-            "different or missing condition": {"apps": [APP], "sp": SP, "assignments": [
+            "unconditioned or duplicate": {"apps": [APP], "sp": SP, "assignments": [
                 assignment(CONTRIBUTOR), assignment(RBAC_ADMIN)]},
         }
         for message, overrides in cases.items():
@@ -145,6 +145,66 @@ class DeployerSetupScriptTests(unittest.TestCase):
                 self.assertIn(message, result.stderr)
                 self.assertNotIn("role assignment create", self.created(state))
 
+
+
+EXISTING_FAKE_AZ = r'''#!/usr/bin/env python3
+import json, os, sys
+state = json.load(open(os.environ["AZ_STATE"]))
+args = sys.argv[1:]
+cmd = " ".join(args[:4])
+if cmd.startswith("account show"):
+    print(state["tenant"])
+elif cmd.startswith("ad sp show"):
+    print(state["sp"] if "id" == args[args.index("--query") + 1] else "Application")
+elif cmd.startswith("role assignment list"):
+    print(json.dumps(state["assignments"]))
+elif cmd.startswith("ad app federated-credential list"):
+    pass
+elif cmd.startswith("ad app federated-credential create"):
+    state["created"] = json.loads(args[args.index("--parameters") + 1])
+elif not cmd.startswith("account set"):
+    sys.exit(2)
+json.dump(state, open(os.environ["AZ_STATE"], "w"))
+'''
+
+
+@unittest.skipUnless(shutil.which("jq"), "jq is required")
+class ExistingPrincipalScriptTests(unittest.TestCase):
+    def run_script(self, condition):
+        text = (ROOT / "docs/AZD_DEPLOYER_PERMISSIONS.md").read_text()
+        script = re.search(r"```bash\n(#!/usr/bin/env bash\n# Self-contained: authorizes.*?)```", text, re.S).group(1)
+        script = (script.replace("<target-subscription-id>", SUB).replace("<target-tenant-id>", TENANT)
+                  .replace("<existing-application-client-id>", APP)
+                  .replace("<exact-subject-for-the-repo-and-adventureworks-demo-environment>", SUBJECT)
+                  .replace("<unique-name-such-as-github-owner-repo-adventureworks-demo>", "github-test"))
+        state = {"tenant": TENANT, "sp": SP, "assignments": [
+            {"roleDefinitionName": "Contributor", "scope": f"/subscriptions/{SUB}", "condition": None},
+            {"roleDefinitionName": "Role Based Access Control Administrator", "scope": f"/subscriptions/{SUB}",
+             "condition": condition}]}
+        with tempfile.TemporaryDirectory() as directory:
+            bin_dir = Path(directory, "bin")
+            bin_dir.mkdir()
+            (bin_dir / "az").write_text(EXISTING_FAKE_AZ)
+            (bin_dir / "az").chmod(0o755)
+            Path(directory, "state.json").write_text(json.dumps(state))
+            Path(directory, "authorize.sh").write_text(script)
+            env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}", AZ_STATE=f"{directory}/state.json")
+            result = subprocess.run(["bash", "authorize.sh"], cwd=directory, env=env, capture_output=True, text=True)
+            return result, json.loads(Path(directory, "state.json").read_text())
+
+    def test_runs_without_repository_files_and_rejects_a_stale_allowlist(self):
+        roles = json.loads((ROOT / "infra/azd-role-assignment-allowlist.json").read_text())["roleDefinitionIds"]
+        current = "ServicePrincipal GuidEquals {" + ", ".join(roles.values()) + "}"
+        result, state = self.run_script(current)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"DEPLOYER_CLIENT_ID={APP}", result.stdout)
+        self.assertEqual(state["created"]["subject"], SUBJECT)
+
+        stale = current.replace(roles["Foundry User"], "")
+        result, state = self.run_script(stale)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("covers the current allowlist", result.stderr)
+        self.assertNotIn("created", state)
 
 if __name__ == "__main__":
     unittest.main()

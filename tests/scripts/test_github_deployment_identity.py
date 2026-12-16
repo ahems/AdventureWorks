@@ -34,6 +34,44 @@ SUBSCRIPTION_ID = "dddddddd-dddd-dddd-dddd-dddddddddddd"
 
 
 class GitHubDeploymentIdentityTests(unittest.TestCase):
+    def test_deployment_detects_stale_write_allowlist_before_provisioning(self):
+        script = step_script("Check deployment role allowlist", "Configure azd environment")
+        roles = json.loads((ROOT / "infra/azd-role-assignment-allowlist.json").read_text())["roleDefinitionIds"]
+
+        def grant(role_ids, role="/roleDefinitions/f58310d9-a9f6-439a-9e8d-f62e7b41a168"):
+            return {
+                "roleDefinitionId": role,
+                "condition": f"@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {{{', '.join(role_ids)}}}"
+                             f" AND @Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {{{roles['Foundry User']}}}",
+            }
+
+        def run(grants):
+            return subprocess.run(
+                ["bash", "-c", 'az() { echo "$GRANTS"; }\n' + script], cwd=ROOT,
+                env={**os.environ, "GRANTS": json.dumps(grants), "DEPLOYER_OBJECT_ID": OBJECT_ID,
+                     "DEPLOYER_SUBSCRIPTION_ID": SUBSCRIPTION_ID}, capture_output=True, text=True, timeout=10)
+
+        current = list(roles.values())
+        stale = [v for k, v in roles.items() if k != "Foundry User"]
+        contributor = {"roleDefinitionId": "/roleDefinitions/b24988ac-6180-42a0-ab88-20f7382dd24c", "condition": None}
+        for grants in ([contributor, grant(current)], [grant(current, "/roleDefinitions/custom-deployer")]):
+            result = run(grants)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+        result = run([grant(stale)])
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("missing: Foundry User.", result.stdout)
+
+        malformed = {**grant(current), "condition": "@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] StringEquals 'x'"}
+        result = run([malformed])
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("missing: ", result.stdout)
+
+        for grants, found in (([contributor], 0), ([], 0), ([grant(current), grant(current)], 2)):
+            result = run(grants)
+            self.assertEqual(result.returncode, 1, result.stdout)
+            self.assertIn(f"found {found}.", result.stdout)
+
     def run_validation(self, response, *, overrides=None, graph_fails=False):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)

@@ -3368,13 +3368,16 @@ class ContractTests(unittest.TestCase):
         self.assertIn("--condition-version 2.0", grant.group(0))
         self.assertIn("--assignee-principal-type ServicePrincipal", grant.group(0))
         self.assertNotIn("roleDefinitionIds[]", readme)
-        inlined = re.search(r"ALLOWED_ROLE_IDS=\(\n(.*?)\n\)", readme, re.S)
-        self.assertIsNotNone(inlined)
-        inlined_ids = [line.split("#")[0].strip().lower() for line in inlined.group(1).splitlines()]
         allow = {item.lower() for item in json.loads(
             (auth.ROOT / "infra/azd-role-assignment-allowlist.json").read_text())["roleDefinitionIds"].values()}
-        self.assertEqual(len(inlined_ids), len(set(inlined_ids)))
-        self.assertEqual(set(inlined_ids), allow)
+        permissions = (auth.ROOT / "docs/AZD_DEPLOYER_PERMISSIONS.md").read_text()
+        self.assertNotIn("azd-role-assignment-allowlist.json \\", permissions)
+        for text in (readme, permissions):
+            inlined = re.search(r"ALLOWED_ROLE_IDS=\(\n(.*?)\n\)", text, re.S)
+            self.assertIsNotNone(inlined)
+            inlined_ids = [line.split("#")[0].strip().lower() for line in inlined.group(1).splitlines()]
+            self.assertEqual(len(inlined_ids), len(set(inlined_ids)))
+            self.assertEqual(set(inlined_ids), allow)
         self.assertIn("ROLE_IDS=$(printf '%s, ' \"${ALLOWED_ROLE_IDS[@]}\")", readme)
         workflow = (auth.ROOT / ".github/workflows/azd-up-service-principal.yml").read_text()
         self.assertIn('azd env set OBJECT_ID "$DEPLOYER_OBJECT_ID"', workflow)
