@@ -104,7 +104,7 @@ grant commands, see [Deployer permissions](../docs/AZD_DEPLOYER_PERMISSIONS.md).
 ## Serverless SQL and idle cost
 
 `database.bicep` provisions a General Purpose serverless database with auto-pause after
-60 minutes. New orders reach Functions through Azure SQL Change Event Streaming and
+15 minutes. New orders reach Functions through Azure SQL Change Event Streaming and
 Event Hubs, so no always-ready Functions instance keeps a SQL session open and the
 database can auto-pause when the apps are idle. The Event Hubs Standard namespace has a
 fixed hourly throughput-unit cost. For an

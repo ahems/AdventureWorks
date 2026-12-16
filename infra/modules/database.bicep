@@ -55,7 +55,7 @@ module sqlServerModule 'br/public:avm/res/sql/server:0.14.0' = {
         zoneRedundant: false
         readScale: 'Disabled'
         highAvailabilityReplicaCount: 0
-        autoPauseDelay: 60
+        autoPauseDelay: 15
         // Serverless databases require a valid minCapacity (in vCores). 0 is invalid; 0.5 is the lowest allowed.
         minCapacity: '0.5'
         licenseType: 'BasePrice'

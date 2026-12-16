@@ -42,7 +42,7 @@ See [networking](../architecture/networking.md).
 
 | Resource | Module | SKU / tier | Purpose | Identity and access |
 |---|---|---|---|---|
-| Azure SQL server `av-sql-*` and database | [`database.bicep`](../../infra/modules/database.bicep) | General Purpose serverless `GP_S_Gen5_4`, 0.5 minimum vCores, auto-pause after 60 minutes, 32 GB | AdventureWorks database | Entra-only authentication; administrator is the seed identity; public network access disabled after deployment; private endpoint; TLS 1.3 minimum, clients use `Encrypt=Strict` |
+| Azure SQL server `av-sql-*` and database | [`database.bicep`](../../infra/modules/database.bicep) | General Purpose serverless `GP_S_Gen5_4`, 0.5 minimum vCores, auto-pause after 15 minutes, 32 GB | AdventureWorks database | Entra-only authentication; administrator is the seed identity; public network access disabled after deployment; private endpoint; TLS 1.3 minimum, clients use `Encrypt=Strict` |
 | Storage account | [`storage.bicep`](../../infra/modules/storage.bicep) | Standard_LRS, StorageV2, Cool access tier | Functions host and Durable Task hub, application queues, tables and blobs, seed-log file share | Shared key access off; public network access off; private endpoints; runtime identity has data roles |
 
 See [storage resources](storage-resources.md) for every queue, table and container, and [data stores](../architecture/data-stores.md).

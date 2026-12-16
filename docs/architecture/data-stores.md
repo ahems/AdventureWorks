@@ -62,7 +62,7 @@ flowchart LR
 ## Azure SQL database
 
 A serverless General Purpose database (`GP_S_Gen5_4`, 0.5 vCore minimum, auto-pause after
-60 minutes, 32 GB) with Microsoft Entra-only authentication. The [seed job](../services/seed-job.md)
+15 minutes, 32 GB) with Microsoft Entra-only authentication. The [seed job](../services/seed-job.md)
 creates every object and loads the data; nothing is created at application runtime.
 
 ### Main schemas

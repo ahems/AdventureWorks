@@ -181,7 +181,7 @@ Next steps:
   is in [.github/copilot-instructions.md](.github/copilot-instructions.md#azure-environment-policy-demopoc-only).
   AI coding agents must not run it.
 - **Idle cost:** resources are not shut down automatically. Functions scales to zero and the
-  serverless database auto-pauses after 60 idle minutes, but other resources, such as the Event
+  serverless database auto-pauses after 15 idle minutes, but other resources, such as the Event
   Hubs Standard namespace, have a fixed hourly cost. Remove everything when finished:
 
   ```bash

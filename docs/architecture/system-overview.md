@@ -211,7 +211,7 @@ Container Apps scale to zero when idle, so the first request after a quiet perio
 slow while a replica starts.
 
 Azure SQL is a serverless General Purpose database (`GP_S_Gen5_4`, minimum 0.5 vCore,
-auto-pause after 60 minutes). See [data stores](data-stores.md).
+auto-pause after 15 minutes). See [data stores](data-stores.md).
 
 ## Managed identities
 
