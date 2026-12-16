@@ -16,6 +16,13 @@ public enum PeopleAgentMode
     FullyAutonomous = 3,
 }
 
+public enum FinanceHandoffPolicy
+{
+    Disabled,
+    ManualOnly,
+    AutomaticAndManual,
+}
+
 /// <summary>
 /// Single configuration row for the AI HR Assistant.
 /// Table awPeopleAgentConfig, PartitionKey = "config", RowKey = "people-agent". The same table also
@@ -41,6 +48,8 @@ public class PeopleAgentConfigEntity : ITableEntity
     public bool TriggerFinanceHandoff { get; set; } = true;
     public bool TriggerWeeklyRoster { get; set; }
     public bool AcceptFinanceHandoffs { get; set; } = true;
+    public int? FinanceCollaboration { get; set; }
+    public bool AcceptManufacturingRequests { get; set; } = true;
     public int ExceptionThreshold { get; set; } = DefaultExceptionThreshold;
 
     /// <summary>Stored as double: Table Storage has no decimal type.</summary>
@@ -68,15 +77,30 @@ public sealed record PeopleAgentConfig(
     int MaxRunsPerDay,
     int CoverageCooldownHours,
     string? UpdatedBy,
-    DateTimeOffset? UpdatedAt)
+    DateTimeOffset? UpdatedAt,
+    FinanceHandoffPolicy? FinanceCollaboration = null,
+    bool AcceptManufacturingRequests = true)
 {
+    public FinanceHandoffPolicy FinancePolicy => FinanceCollaboration ??
+        (Triggers.FinanceHandoff && AcceptFinanceHandoffs
+            ? FinanceHandoffPolicy.AutomaticAndManual : FinanceHandoffPolicy.Disabled);
+
+    public bool AllowsHandoff(string trigger, bool automatic) => trigger switch
+    {
+        PeopleAgentTriggerNames.FinanceHandoff => FinancePolicy == FinanceHandoffPolicy.AutomaticAndManual ||
+            (!automatic && FinancePolicy == FinanceHandoffPolicy.ManualOnly),
+        PeopleAgentTriggerNames.ManufacturingHandoff => !automatic && AcceptManufacturingRequests,
+        _ => false,
+    };
+
     /// <summary>True when the trigger is known and switched on (manual is always on).</summary>
     public bool Allows(string trigger) => trigger switch
     {
         PeopleAgentTriggerNames.Manual => true,
         PeopleAgentTriggerNames.TimecardExceptions => Triggers.TimecardExceptions,
         PeopleAgentTriggerNames.CoverageGap => Triggers.CoverageGap,
-        PeopleAgentTriggerNames.FinanceHandoff => Triggers.FinanceHandoff && AcceptFinanceHandoffs,
+        PeopleAgentTriggerNames.FinanceHandoff or PeopleAgentTriggerNames.ManufacturingHandoff =>
+            AllowsHandoff(trigger, automatic: true),
         PeopleAgentTriggerNames.WeeklyRoster => Triggers.WeeklyRoster,
         _ => false,
     };
@@ -88,10 +112,13 @@ public static class PeopleAgentTriggerNames
     public const string TimecardExceptions = "timecard-exceptions";
     public const string CoverageGap = "coverage-gap";
     public const string FinanceHandoff = "finance-handoff";
+    public const string ManufacturingHandoff = "manufacturing-handoff";
     public const string WeeklyRoster = "weekly-roster";
 
+    public static bool IsHandoff(string trigger) => trigger is FinanceHandoff or ManufacturingHandoff;
+
     public static bool IsKnown(string? trigger) =>
-        trigger is Manual or TimecardExceptions or CoverageGap or FinanceHandoff or WeeklyRoster;
+        trigger is Manual or TimecardExceptions or CoverageGap or FinanceHandoff or ManufacturingHandoff or WeeklyRoster;
 }
 
 /// <summary>
@@ -172,7 +199,8 @@ public record PeopleAgentQueueMessage(
     string? HandoffSummary = null,
     int RetryCount = 0,
     api_functions.Services.QueueTelemetryContext? Telemetry = null,
-    int ThrottleCount = 0);
+    int ThrottleCount = 0,
+    bool AutomaticHandoff = true);
 
 /// <summary>A humanAttention item reported by the HR agent.</summary>
 public sealed record PeopleAttentionItem(string Reason, string? Detail, string? SuggestedAction);
@@ -260,6 +288,8 @@ public class AgentHandoffEntity : ITableEntity
     public string SourceProposalId { get; set; } = string.Empty;
     public string TargetAgent { get; set; } = string.Empty;
     public string? TargetRunId { get; set; }
+    public bool? Automatic { get; set; }
+    public string? WorkDate { get; set; }
 
     /// <summary>sent | completed | failed | duplicate</summary>
     public string Status { get; set; } = "sent";

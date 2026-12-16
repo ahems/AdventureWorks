@@ -74,6 +74,72 @@ public class PeopleAgentTests
     }
 
     [Theory]
+    [InlineData(FinanceHandoffPolicy.Disabled, false, false)]
+    [InlineData(FinanceHandoffPolicy.ManualOnly, true, false)]
+    [InlineData(FinanceHandoffPolicy.AutomaticAndManual, true, true)]
+    public void Finance_policy_distinguishes_human_and_automated_requests(FinanceHandoffPolicy policy, bool manual, bool automatic)
+    {
+        var stored = new PeopleAgentConfigEntity();
+        Assert.True(PeopleAgentConfigService.TryParseUpdate(Json($$"""{"financeCollaboration":"{{policy}}"}"""), out var update, out _));
+        PeopleAgentConfigService.Apply(stored, update!, "employee:hr", DateTimeOffset.UtcNow);
+        var config = PeopleAgentConfigService.Effective(stored);
+        const string trigger = PeopleAgentTriggerNames.FinanceHandoff;
+        Assert.Equal(manual, PeopleAgentTrigger.Gate(config, trigger, true, automaticHandoff: false) is null);
+        Assert.Equal(automatic, PeopleAgentTrigger.Gate(config, trigger, true, automaticHandoff: true) is null);
+        Assert.Equal(PeopleAgentTrigger.Disabled, PeopleAgentTrigger.Gate(config with { Enabled = false }, trigger, false));
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    public void Legacy_disabled_config_never_gains_manual_acceptance(bool accept, bool trigger)
+    {
+        var config = PeopleAgentConfigService.Effective(new PeopleAgentConfigEntity
+        {
+            AcceptFinanceHandoffs = accept, TriggerFinanceHandoff = trigger,
+        });
+        Assert.Equal(FinanceHandoffPolicy.Disabled, config.FinancePolicy);
+    }
+
+    [Fact]
+    public void Manufacturing_is_independently_gated_and_never_automatic()
+    {
+        var config = Config() with { FinanceCollaboration = FinanceHandoffPolicy.Disabled };
+        const string trigger = PeopleAgentTriggerNames.ManufacturingHandoff;
+        Assert.Null(PeopleAgentTrigger.Gate(config, trigger, true, automaticHandoff: false));
+        Assert.Equal(PeopleAgentTrigger.TriggerOff, PeopleAgentTrigger.Gate(config, trigger, false));
+        Assert.Equal(PeopleAgentTrigger.TriggerOff,
+            PeopleAgentTrigger.Gate(config with { AcceptManufacturingRequests = false }, trigger, false, automaticHandoff: false));
+    }
+
+    [Theory]
+    [InlineData(PeopleAgentMode.ReadOnly, PeopleAgentMode.ReadOnly)]
+    [InlineData(PeopleAgentMode.ProposePending, PeopleAgentMode.ProposePending)]
+    [InlineData(PeopleAgentMode.FullyAutonomous, PeopleAgentMode.ProposePending)]
+    public void Incoming_autonomy_is_capped_without_changing_internal_runs(PeopleAgentMode configured, PeopleAgentMode inbound)
+    {
+        Assert.Equal(inbound, PeopleAgentTrigger.EffectiveMode(configured, handoff: true));
+        Assert.Equal(configured, PeopleAgentTrigger.EffectiveMode(configured, handoff: false));
+    }
+
+    [Fact]
+    public void Review_outcome_projects_only_aggregate_decisions()
+    {
+        var outcome = HrReviewOutcome.Completed(false, ["pending", "approved", "executed", "acknowledged", "rejected", "failed"]);
+        Assert.Equal(new HrReviewOutcome("completed", false, 2, 2, 1, 1), outcome);
+        Assert.Equal(6, JsonSerializer.SerializeToElement(outcome).EnumerateObject().Count());
+    }
+
+    [Theory]
+    [InlineData(FinanceAgentMode.Off, FinanceAgentMode.Off)]
+    [InlineData(FinanceAgentMode.ReadOnly, FinanceAgentMode.ReadOnly)]
+    [InlineData(FinanceAgentMode.FullyAutonomous, FinanceAgentMode.ProposePending)]
+    [InlineData(FinanceAgentMode.Guided, FinanceAgentMode.ProposePending)]
+    public void Inbound_finance_reviews_cannot_execute_actions_or_use_guided_triage(FinanceAgentMode configured, FinanceAgentMode inbound)
+        => Assert.Equal(inbound, FinanceAgentQueueTrigger.HandoffMode(configured));
+
+    [Theory]
     [InlineData("2025-01-01", "2025-01-31", true)]
     [InlineData("2025-01-01", "2025-02-02", false)]
     [InlineData("2025-02-01", "2025-01-01", false)]
@@ -361,6 +427,13 @@ public class PeopleAgentTests
         public override Task<Response> UpdateEntityAsync<T>(T entity, ETag ifMatch,
             TableUpdateMode mode = TableUpdateMode.Merge, CancellationToken cancellationToken = default)
         {
+            if (entity is TableEntity patch)
+            {
+                var existing = Copy(Rows[patch.RowKey]);
+                if (patch.GetString("TargetRunId") is { } runId) existing.TargetRunId = runId;
+                if (patch.GetString("Status") is { } status) existing.Status = status;
+                return Store(existing);
+            }
             var row = Assert.IsType<AgentHandoffEntity>(entity);
             if (!Rows.TryGetValue(row.RowKey, out var stored) || (ifMatch != ETag.All && stored.ETag != ifMatch))
                 throw new RequestFailedException(412, "precondition failed");
@@ -385,6 +458,7 @@ public class PeopleAgentTests
             SourceAgent = r.SourceAgent, SourceRunId = r.SourceRunId, SourceProposalId = r.SourceProposalId,
             TargetAgent = r.TargetAgent, TargetRunId = r.TargetRunId, Status = r.Status, Depth = r.Depth,
             Summary = r.Summary, CreatedBy = r.CreatedBy, CreatedAt = r.CreatedAt, Error = r.Error,
+            Automatic = r.Automatic, WorkDate = r.WorkDate,
         };
     }
 

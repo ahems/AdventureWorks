@@ -141,16 +141,18 @@ public class FinanceProposalService
         return true;
     }
 
-    /// <summary>Links a proposal to the agent hand-off sent for it, so the UI can follow the link.</summary>
+    /// <summary>Links a proposal to its review without overwriting concurrent Finance decisions.</summary>
     public async Task SetHandoffAsync(FinanceProposalEntity entity, string handoffId, string handoffStatus,
         string? targetRunId = null)
     {
         entity.HandoffId = handoffId;
         entity.HandoffTargetRunId = targetRunId;
         entity.HandoffStatus = handoffStatus;
+        var patch = new TableEntity(entity.PartitionKey, entity.RowKey) { ["HandoffId"] = handoffId, ["HandoffStatus"] = handoffStatus };
+        if (targetRunId is not null) patch["HandoffTargetRunId"] = targetRunId;
         try
         {
-            await GetTableClient().UpdateEntityAsync(entity, ETag.All, TableUpdateMode.Merge);
+            await GetTableClient().UpdateEntityAsync(patch, ETag.All, TableUpdateMode.Merge);
         }
         catch (RequestFailedException ex) when (ex.Status == 404)
         {
@@ -231,7 +233,9 @@ public class FinanceProposalService
     }
 
     /// <summary>Public proposal projection shared by the proposals route and run history.</summary>
-    public static object ToDto(FinanceProposalEntity p) => new
+    public static object ToDto(FinanceProposalEntity p) => ToDto(p, null, null);
+
+    public static object ToDto(FinanceProposalEntity p, HrReviewOutcome? review, string? reviewUnavailable) => new
     {
         proposalId = p.ProposalId,
         runId = p.RunId,
@@ -245,6 +249,8 @@ public class FinanceProposalService
         handoffId = p.HandoffId,
         handoffTargetRunId = p.HandoffTargetRunId,
         handoffStatus = p.HandoffStatus,
+        hrReview = review,
+        hrReviewUnavailable = reviewUnavailable,
         status = p.Status,
         createdAt = p.CreatedAt,
         expiresAt = p.ExpiresAt,

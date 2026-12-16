@@ -128,8 +128,9 @@ export function useRealTimeUpdates() {
 
   return useWebPubSub(
     GROUPS,
-    (group) => {
-      const keys = GROUP_QUERY_KEYS[group];
+    (group, data) => {
+      const keys = group === "manufacturing-ops" && data?.event === "hr-review-changed"
+        ? ["manufacturing-roster"] : GROUP_QUERY_KEYS[group];
       if (!keys) return;
       keys.forEach((key) => pendingKeys.current.add(key));
       if (flushing.current || timer.current !== null) return;

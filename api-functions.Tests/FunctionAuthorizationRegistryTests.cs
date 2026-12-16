@@ -180,6 +180,7 @@ public class FunctionAuthorizationRegistryTests
     [InlineData("PutFinanceAgentConfig", AccessTier.Internal, FunctionScopes.FinanceWrite, AccessMode.InternalOnly)]
     [InlineData("StartFinanceAgentRun", AccessTier.Internal, FunctionScopes.FinanceWrite, AccessMode.InternalOnly)]
     [InlineData("GetFinanceProposals", AccessTier.Internal, FunctionScopes.FinanceRead, AccessMode.InternalOnly)]
+    [InlineData("RequestManufacturingHrReview", AccessTier.Internal, FunctionScopes.ManufacturingWrite, AccessMode.InternalOnly)]
     [InlineData("ApproveFinanceProposal", AccessTier.Internal, FunctionScopes.FinanceWrite, AccessMode.InternalOnly)]
     [InlineData("ClearFinanceAgentPoisonQueue", AccessTier.Internal, FunctionScopes.FinanceWrite, AccessMode.InternalOnly)]
     [InlineData("ManufacturingStatus", AccessTier.Internal, FunctionScopes.ManufacturingRead, AccessMode.InternalOnly)]

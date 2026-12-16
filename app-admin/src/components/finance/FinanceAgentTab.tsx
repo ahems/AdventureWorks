@@ -1,5 +1,4 @@
 import React from "react";
-import { Link } from "react-router-dom";
 import {
   AlertTriangle,
   Bot,
@@ -352,7 +351,7 @@ const formatParam = (value: unknown) => {
   return typeof value === "string" ? value : JSON.stringify(value);
 };
 
-/** "Sent to AI HR Assistant → run …" once handed off, otherwise a "Send to AI HR Assistant" button. */
+/** Show only the outcome that Finance is allowed to see, not a link into People. */
 const HrHandoff = ({
   proposal,
   busy,
@@ -362,29 +361,31 @@ const HrHandoff = ({
   busy?: boolean;
   onHandoff?: () => void;
 }) => {
-  if (proposal.handoffTargetRunId) {
+  const review = proposal.hrReview;
+  if (review?.status === "completed") {
     return (
-      <Link
-        to={`/people/assistant?run=${encodeURIComponent(proposal.handoffTargetRunId)}`}
-        className="inline-flex items-center gap-1 font-doodle text-xs text-doodle-blue underline mt-2"
-        data-testid="proposal-handoff-sent"
-      >
-        <Send className="w-3 h-3" /> Sent to AI HR Assistant → run {proposal.handoffTargetRunId.slice(0, 8)}
-      </Link>
+      <div className="font-doodle text-xs mt-2" data-testid="proposal-handoff-sent">
+        <strong>HR review completed</strong>
+        <p>{review.pending ?? 0} pending · {review.accepted ?? 0} accepted · {review.rejected ?? 0} rejected · {review.failed ?? 0} failed</p>
+      </div>
     );
   }
-  if (proposal.handoffId) {
+  if (review?.status === "sent" || (!review && proposal.handoffId && proposal.handoffStatus !== "failed")) {
     return (
       <p className="inline-flex items-center gap-1 font-doodle text-xs text-doodle-blue mt-2" data-testid="proposal-handoff-sent">
-        <Send className="w-3 h-3" /> Sent to AI HR Assistant{proposal.handoffStatus ? ` (${proposal.handoffStatus})` : ""}
+        <Send className="w-3 h-3" /> HR review requested{review?.automatic === true ? " automatically" : ""}
       </p>
     );
   }
   if (!onHandoff) return null;
   return (
-    <FinanceWriteButton className={`${smallButton} mt-2`} disabled={busy} onClick={onHandoff} data-testid="proposal-handoff-send">
-      <Send className="w-3 h-3" /> Send to AI HR Assistant
-    </FinanceWriteButton>
+    <div>
+      {review?.status === "failed" && <p className="text-xs mt-2">HR review did not complete.</p>}
+      <FinanceWriteButton className={`${smallButton} mt-2`} disabled={busy || !!proposal.hrReviewUnavailable} onClick={onHandoff} data-testid="proposal-handoff-send">
+        <Send className="w-3 h-3" /> {review?.status === "failed" ? "Retry HR review" : "Request HR review"}
+      </FinanceWriteButton>
+      {proposal.hrReviewUnavailable && <p className="text-xs mt-1">{proposal.hrReviewUnavailable}</p>}
+    </div>
   );
 };
 
@@ -475,20 +476,17 @@ export const ProposalCard = ({
 };
 
 const ProposalsPanel = ({ now }: { now: number }) => {
-  const proposals = useFinanceProposals("pending");
+  const [reviewHistory, setReviewHistory] = React.useState(false);
+  const proposals = useFinanceProposals(reviewHistory ? "all" : "pending");
   const decide = useProposalDecision();
   const bulk = useBulkProposalDecision();
   const handoff = useFinanceProposalHandoff();
   const { toast } = useToast();
-  const items = proposals.data ?? [];
+  const items = (proposals.data ?? []).filter((p) => !reviewHistory || (p.handoff === "hr-agent" && (p.hrReview || p.handoffId)));
 
   const onHandoff = (id: string) =>
     handoff.mutate(id, {
-      onSuccess: (r) =>
-        toast({
-          title: "Sent to the AI HR Assistant",
-          description: r?.targetRunId ? `HR run ${r.targetRunId.slice(0, 8)} queued.` : undefined,
-        }),
+      onSuccess: () => toast({ title: "HR review requested" }),
       onError: (e) => toast({ title: "Hand-off failed", description: errorText(e), variant: "destructive" }),
     });
 
@@ -510,8 +508,12 @@ const ProposalsPanel = ({ now }: { now: number }) => {
   return (
     <div className="doodle-card p-6" data-testid="finance-proposals">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-        <h2 className="font-doodle text-xl font-bold text-doodle-text">Pending proposals</h2>
+        <h2 className="font-doodle text-xl font-bold text-doodle-text">{reviewHistory ? "Recent HR reviews" : "Pending proposals"}</h2>
         <div className="flex gap-2">
+          <button type="button" className={smallButton} onClick={() => setReviewHistory(!reviewHistory)}>
+            {reviewHistory ? "Show pending proposals" : "Show HR review history"}
+          </button>
+          {!reviewHistory && <>
           <FinanceWriteButton
             className={smallButton}
             disabledReason={items.length ? null : "Nothing to approve."}
@@ -528,6 +530,7 @@ const ProposalsPanel = ({ now }: { now: number }) => {
           >
             <ThumbsDown className="w-3 h-3" /> Reject all
           </FinanceWriteButton>
+          </>}
         </div>
       </div>
       {proposals.isLoading ? (
@@ -535,7 +538,7 @@ const ProposalsPanel = ({ now }: { now: number }) => {
       ) : proposals.error ? (
         <p className="font-doodle text-sm text-doodle-accent">{errorText(proposals.error)}</p>
       ) : items.length === 0 ? (
-        <p className="font-doodle text-sm text-doodle-text/60">No proposals are waiting for a decision.</p>
+        <p className="font-doodle text-sm text-doodle-text/60">{reviewHistory ? "No HR reviews yet." : "No proposals are waiting for a decision."}</p>
       ) : (
         <div className="space-y-2">
           {items.map((p) => (
@@ -544,7 +547,7 @@ const ProposalsPanel = ({ now }: { now: number }) => {
               proposal={p}
               now={now}
               busy={decide.isPending || bulk.isPending || handoff.isPending}
-              onDecide={(d) => onDecide(p.proposalId, d)}
+              onDecide={reviewHistory ? undefined : (d) => onDecide(p.proposalId, d)}
               onHandoff={() => onHandoff(p.proposalId)}
             />
           ))}

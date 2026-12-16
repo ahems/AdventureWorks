@@ -70,6 +70,7 @@ export const EVENT_RULES: EventRule[] = [
     ],
   },
   { group: "finance-agent", events: ["config-changed"], keys: [["finance-agent", "config"]] },
+  { group: "finance-agent", events: ["hr-review-changed"], keys: [["finance-agent", "proposals"]] },
   { group: "finance-agent", events: ["run-started", "run-step"], keys: FINANCE_AGENT_RUN_KEYS },
   { group: "finance-agent", events: ["run-completed"], keys: [...FINANCE_AGENT_RUN_KEYS, ["finance-agent", "proposals"], ["finance", "overview"]] },
   {

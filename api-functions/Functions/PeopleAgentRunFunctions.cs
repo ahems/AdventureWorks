@@ -180,7 +180,7 @@ public class PeopleAgentRunFunctions(
     public async Task<HttpResponseData> ClearPeopleAgentQueue(
         [HttpTrigger(AuthorizationLevel.Anonymous, "delete", Route = "people/agent-queue")] HttpRequestData req)
     {
-        await runService.ClearQueueAsync();
+        await runService.ClearQueueAsync(id => handoffs.CompleteAsync(id, false, "Cancelled: the HR queue was cleared."));
         logger.LogInformation("[PeopleAgentRun] People agent queue cleared via API.");
         await runService.PublishChangedAsync();
         return req.CreateResponse(HttpStatusCode.NoContent);

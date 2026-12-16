@@ -97,8 +97,11 @@ public class PeopleAgentQueueTrigger
 
         if (string.IsNullOrEmpty(_agentEndpoint))
         {
-            attempt.SetOutcome("skipped");
-            _logger.LogWarning("[PeopleAgentQueue] PEOPLE_AGENT_ENDPOINT is not configured. Skipping RunId={RunId}.", msg.RunId);
+            attempt.SetOutcome("failed");
+            _logger.LogError("[PeopleAgentQueue] PEOPLE_AGENT_ENDPOINT is not configured. RunId={RunId} cannot start.", msg.RunId);
+            await _runService.FailRunAsync(msg.RunId, "The AI HR Assistant endpoint is not configured.");
+            if (msg.HandoffId is { } unavailable && _handoffs is not null)
+                await _handoffs.CompleteAsync(unavailable, false, "The AI HR Assistant is unavailable.");
             return;
         }
 
@@ -111,15 +114,18 @@ public class PeopleAgentQueueTrigger
         }
 
         var config = await _configService.GetConfigAsync();
-        if (!config.Enabled)
+        var isHandoff = PeopleAgentTriggerNames.IsHandoff(msg.Trigger);
+        if (!config.Enabled || (isHandoff && !config.AllowsHandoff(msg.Trigger, msg.AutomaticHandoff)))
         {
             attempt.SetOutcome("skipped");
-            await _runService.SkipRunAsync(msg.RunId, "The AI HR Assistant was disabled — run skipped without analysis.");
+            var reason = !config.Enabled ? "The AI HR Assistant is disabled." : "HR is not accepting this type of request.";
+            await _runService.SkipRunAsync(msg.RunId, reason);
             if (msg.HandoffId is { } skipped && _handoffs is not null)
-                await _handoffs.CompleteAsync(skipped, false, "The AI HR Assistant is disabled.");
+                await _handoffs.CompleteAsync(skipped, false, reason);
             return;
         }
-        var mode = config.Mode;
+        var mode = PeopleAgentTrigger.EffectiveMode(config.Mode, isHandoff);
+        if (isHandoff && existing?.Mode == (int)PeopleAgentMode.ReadOnly) mode = PeopleAgentMode.ReadOnly;
 
         var backoff = _configService.GetModelBackoff();
         ModelCapacityBackoffState? backoffState = null;
@@ -139,7 +145,7 @@ public class PeopleAgentQueueTrigger
             _logger.LogWarning("[PeopleAgentQueue] Model backoff state unavailable (HTTP {Status}); proceeding.", ex.Status);
         }
 
-        await _runService.StartRunAsync(msg.RunId);
+        await _runService.StartRunAsync(msg.RunId, mode);
 
         var stepCallback = string.IsNullOrEmpty(_functionsBaseUrl)
             ? null
@@ -150,7 +156,8 @@ public class PeopleAgentQueueTrigger
         try
         {
             IReadOnlyList<string> gaps = [];
-            if (msg.Trigger is PeopleAgentTriggerNames.CoverageGap or PeopleAgentTriggerNames.WeeklyRoster)
+            if (msg.Trigger is PeopleAgentTriggerNames.CoverageGap or PeopleAgentTriggerNames.WeeklyRoster or
+                PeopleAgentTriggerNames.ManufacturingHandoff)
                 gaps = await TryDescribeGapsAsync(msg);
 
             var json = JsonSerializer.Serialize(new { input = BuildUserMessage(msg, mode, stepCallback, gaps), stream = false }, JsonOpts);
@@ -160,8 +167,11 @@ public class PeopleAgentQueueTrigger
             var result = await ParseAndValidateAsync(body, mode, msg.RunId);
 
             var proposals = new List<PeopleProposalEntity>();
-            if (mode != PeopleAgentMode.ReadOnly && result.Proposals.Count > 0)
-                proposals = await CreateProposalsAsync(msg.RunId, result.Proposals, config.CostHandoffThresholdUsd);
+            var recommendations = msg.Trigger == PeopleAgentTriggerNames.ManufacturingHandoff
+                ? result.Proposals.Where(p => p.Kind is PeopleProposalEntity.RosterAssignment or PeopleProposalEntity.Advisory).ToList()
+                : result.Proposals;
+            if (mode != PeopleAgentMode.ReadOnly && recommendations.Count > 0)
+                proposals = await CreateProposalsAsync(msg.RunId, recommendations, config.CostHandoffThresholdUsd);
             if (mode == PeopleAgentMode.FullyAutonomous)
                 await AutoExecuteAsync(msg.RunId, mode, proposals);
 

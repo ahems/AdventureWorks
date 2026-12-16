@@ -30,7 +30,8 @@ holds:
 
 - whether the agent is enabled;
 - which triggers are on;
-- whether to accept Finance hand-offs;
+- whether to accept Finance requests automatically, manually only, or not at all;
+- whether to accept Manufacturing roster review requests;
 - the timecard exception threshold (default 10);
 - the cost hand-off threshold (default 5,000 USD);
 - the maximum runs per day (default 12);
@@ -43,7 +44,8 @@ holds:
 | `manual` | A user starts a run, optionally with a prompt and a date range (for example "plan next week") |
 | `timecard-exceptions` | The nightly timekeeping timer finds open exceptions at or above the threshold |
 | `coverage-gap` | Coverage recalculation finds a new gap (per-location daily cool-down) |
-| `finance-handoff` | The AI Finance Manager hands over a proposal tagged for HR |
+| `finance-handoff` | A Finance user or the AI Finance Manager requests review of a proposal tagged for HR |
+| `manufacturing-handoff` | A Manufacturing operator requests review of gaps in a day's published roster |
 | `weekly-roster` | Optional weekly planning (off by default) |
 
 Runs are queued on `people-agent-queue`. `PeopleAgentQueueTrigger` calls the hosted agent at
@@ -71,17 +73,26 @@ The validator rejects these proposals:
 
 ## Hand-offs
 
-The agents work together through `awAgentHandoffs`, which holds one hand-off per source
-proposal and target agent. A run created by a hand-off has depth 1 and cannot automatically
-hand off again.
+The agents work together through `awAgentHandoffs`. The store deduplicates Finance
+reviews by proposal and Manufacturing reviews by roster date. A run created by a
+hand-off cannot automatically hand off again.
 
 - **Finance → HR:** a Finance proposal that the AI Finance Manager tags `handoff: "hr-agent"`
-  (for example, overtime driving payroll cost) is handed to HR automatically when
-  `acceptFinanceHandoffs` is on. A finance user can also hand it over with
-  `POST /api/finance/proposals/{id}/handoff` (also refused when `acceptFinanceHandoffs` is off).
-  The Finance proposal then shows the target run.
+  (for example, overtime driving payroll cost) can be sent automatically in **Automatic and manual**.
+  Finance users with `finance.write` can select **Request HR review** in either that mode or
+  **Manual requests only**. **Disabled** blocks both. Finance sees progress and counts of HR
+  decisions on the proposal, not HR findings or a link into People.
 - **HR → Finance:** an HR proposal with a cost impact can be sent to the AI Finance Manager
   with `POST /api/people/proposals/{id}/handoff`. That queues a Finance run with trigger
-  `hr-handoff`, shown with a "From HR" badge.
-- **Manufacturing:** the Manufacturing agent can read `get_staffing_coverage` (`people.read`)
-  and raises labour gaps as human-attention items, which HR resolves on the Staffing Plan.
+  `hr-handoff`, shown with a "From HR" badge. Finance can decline these by switching Off.
+  An inbound review never executes actions or applies Guided triage.
+- **Manufacturing → HR:** an operator with `manufacturing.write` can select a date on
+  **Execute → Workforce** and request review of a published roster with gaps, if HR accepts
+  Manufacturing requests. The operator sees aggregate status and the published roster,
+  not People proposals or HR findings. The Manufacturing agent can still raise staffing
+  issues as human-attention items; it does not automatically submit these requests.
+
+Incoming People reviews honor the master switch and daily run limit, and the receiving
+policy is checked again before the worker starts analysis. The review runs at most in
+**Propose Pending**, even when HR operates **Fully Autonomous** internally.
+HR must approve publication or other proposed actions. See the [implementation plan](governed-collaboration.md).

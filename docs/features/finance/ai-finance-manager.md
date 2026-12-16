@@ -144,8 +144,9 @@ Functions turns each recommended action into a proposal after validating its kin
 | `change_product_list_price`, `discontinue_product`, `adjust_promotion`, `set_store_credit_hold` | Yes | Executed in-process through `FinanceActionService`, as the approving user; outcome `executed` or `failed` |
 | `advisory` (for example salaries, hiring, ship-method or supplier changes) | No | Marked `acknowledged`; nothing is changed |
 
-Advisory items about people, such as payroll, are tagged `handoff: hr-agent` to show where a future
-HR agent would take over. **Approve all** executes executable proposals and acknowledges advisory
+Advisory items about people, such as overtime, can be tagged `handoff: hr-agent` for a
+[governed HR review](../people/ai-hr-assistant.md#hand-offs). Finance can see shared workflow
+status and decision counts without accessing People. **Approve all** executes executable proposals and acknowledges advisory
 ones. Pending proposals expire after **24 hours** (the existing simulation maintenance timer marks them
 `expired`).
 

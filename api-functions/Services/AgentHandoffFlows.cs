@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using api_functions.Functions;
 using api_functions.Models;
 
 namespace api_functions.Services;
@@ -12,17 +13,26 @@ public sealed class AgentHandoffTargets(
 {
     public async Task<(string? RunId, string? Error)> QueueHrRunAsync(AgentHandoffEntity handoff, CancellationToken ct)
     {
-        var result = await people.QueueAsync(new PeopleRunRequest(PeopleAgentTriggerNames.FinanceHandoff,
-            handoff.CreatedBy, Reason: "Hand-off from the AI Finance Manager", SourceHandoffId: handoff.HandoffId,
-            HandoffSummary: handoff.Summary), ct);
-        return result.Queued ? (result.RunId, null) : (null, $"The AI HR Assistant did not queue a run ({result.Refusal}).");
+        var manufacturing = handoff.SourceAgent == AgentHandoffEntity.ManufacturingAgent;
+        var trigger = manufacturing ? PeopleAgentTriggerNames.ManufacturingHandoff : PeopleAgentTriggerNames.FinanceHandoff;
+        var result = await people.QueueAsync(new PeopleRunRequest(trigger, handoff.CreatedBy,
+            From: handoff.WorkDate, To: handoff.WorkDate, SourceHandoffId: handoff.HandoffId,
+            HandoffSummary: handoff.Summary, AutomaticHandoff: handoff.Automatic != false), ct);
+        return result.Queued ? (result.RunId, null) : (null, result.Refusal switch
+        {
+            PeopleAgentTrigger.Disabled => "The AI HR Assistant is disabled.",
+            PeopleAgentTrigger.TriggerOff => "HR is not accepting this type of request.",
+            PeopleAgentTrigger.Budget => "The AI HR Assistant has reached its daily run limit.",
+            _ => $"The AI HR Assistant did not queue a run ({result.Refusal}).",
+        });
     }
 
     public async Task<(string? RunId, string? Error)> QueueFinanceRunAsync(AgentHandoffEntity handoff, CancellationToken ct)
     {
         var config = await financeConfig.GetConfigAsync();
         if (config.Mode == FinanceAgentMode.Off) return (null, "The AI Finance Manager is Off.");
-        var runId = await finance.QueueHandoffReviewAsync(config, handoff.HandoffId, handoff.Summary, ct);
+        var runId = await finance.QueueHandoffReviewAsync(config with { Mode = FinanceAgentQueueTrigger.HandoffMode(config.Mode) },
+            handoff.HandoffId, handoff.Summary, ct);
         await webPubSub.SendToGroupAsync(FinanceAgentQueueTriggerGroup, new { @event = "run-queued", runId, trigger = "hr-handoff" });
         return (runId, null);
     }
@@ -56,7 +66,7 @@ public class AgentHandoffFlows(
         if (candidates.Count == 0) return;
         try
         {
-            if (!(await peopleConfig.GetConfigAsync()).AcceptFinanceHandoffs) return;
+            if (await HrRequestBlockAsync(PeopleAgentTriggerNames.FinanceHandoff, automatic: true) is not null) return;
             foreach (var proposal in candidates)
             {
                 var result = await handoffs.SendAsync(new AgentHandoffRequest(AgentHandoffEntity.FinanceAgent, runId,
@@ -78,11 +88,54 @@ public class AgentHandoffFlows(
     {
         var proposal = await financeProposals.GetProposalAsync(proposalId);
         if (proposal is null) return new(null, 404, "Proposal not found.");
+        if (proposal.Handoff != AgentHandoffEntity.HrAgent)
+            return new(null, 409, "This Finance proposal is not marked for HR review.");
+        if (await HrRequestBlockAsync(PeopleAgentTriggerNames.FinanceHandoff) is { } blocked)
+            return new(null, 409, blocked);
         var run = proposal.RunId is null ? null : await financeRuns.GetRunAsync(proposal.RunId);
         var result = await handoffs.SendAsync(new AgentHandoffRequest(AgentHandoffEntity.FinanceAgent, proposal.RunId,
             proposal.ProposalId, AgentHandoffEntity.HrAgent, SummaryOf(proposal.Title, proposal.Rationale), actor,
             run?.SourceHandoffId is not null, Automatic: false));
         return await FinishAsync(result, h => financeProposals.SetHandoffAsync(proposal, h.HandoffId, h.Status, h.TargetRunId));
+    }
+
+    public async Task<string?> HrRequestBlockAsync(string trigger, bool automatic = false)
+    {
+        var config = await peopleConfig.GetConfigAsync();
+        return !config.Enabled ? "The AI HR Assistant is disabled." :
+            !config.AllowsHandoff(trigger, automatic) ? "HR is not accepting this type of request." : null;
+    }
+
+    public static string ManufacturingRequestId(string date) => $"manufacturing-roster-{date}";
+
+    public async Task<HandoffSendOutcome> SendManufacturingRequestAsync(string date, string actor, CancellationToken ct)
+    {
+        if (await HrRequestBlockAsync(PeopleAgentTriggerNames.ManufacturingHandoff) is { } blocked)
+            return new(null, 409, blocked);
+        var result = await handoffs.SendAsync(new AgentHandoffRequest(AgentHandoffEntity.ManufacturingAgent, null,
+            ManufacturingRequestId(date), AgentHandoffEntity.HrAgent,
+            "Manufacturing requested a review of published shop-floor staffing gaps for this date.",
+            actor, false, Automatic: false, WorkDate: date), ct);
+        return await FinishAsync(result, _ => Task.CompletedTask);
+    }
+
+    public async Task<HrReviewOutcome?> ReadHrOutcomeAsync(string sourceAgent, string sourceId, CancellationToken ct = default)
+    {
+        var handoff = await handoffs.GetHrRequestAsync(sourceAgent, sourceId, ct);
+        if (handoff is null) return null;
+        if (handoff.Status != "completed" || handoff.TargetRunId is not { } runId)
+            return new(handoff.Status, handoff.Automatic, null, null, null, null);
+        var states = await peopleProposals.GetDecisionStatesAsync(runId, ct);
+        return HrReviewOutcome.Completed(handoff.Automatic, states);
+    }
+
+    public async Task PublishHrDecisionAsync(string? runId)
+    {
+        if (runId is null) return;
+        var run = await peopleRuns.GetRunAsync(runId);
+        if (run?.SourceHandoffId is not { } handoffId) return;
+        var handoff = await handoffs.GetAsync(handoffId);
+        if (handoff is not null) await handoffs.PublishSourceChangedAsync(handoff.SourceAgent);
     }
 
     /// <summary>Flow C: POST people/proposals/{id}/handoff queues an hr-handoff review by the AI Finance Manager.</summary>
@@ -121,4 +174,13 @@ public class AgentHandoffFlows(
     /// <summary>Hand-off summaries carry only the proposal's title and rationale — never PII.</summary>
     internal static string SummaryOf(string title, string? rationale) =>
         string.IsNullOrWhiteSpace(rationale) ? title : $"{title}: {rationale}";
+}
+
+// Only workflow state crosses the departmental boundary; never return target output or proposal details.
+public sealed record HrReviewOutcome(string Status, bool? Automatic, int? Pending, int? Accepted, int? Rejected, int? Failed)
+{
+    internal static HrReviewOutcome Completed(bool? automatic, IReadOnlyList<string> states) => new("completed", automatic,
+        states.Count(s => s is "pending" or "approved"),
+        states.Count(s => s is "executed" or "acknowledged"),
+        states.Count(s => s == "rejected"), states.Count(s => s == "failed"));
 }

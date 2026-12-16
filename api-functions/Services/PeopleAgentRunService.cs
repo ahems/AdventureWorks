@@ -107,10 +107,11 @@ public class PeopleAgentRunService
         return false;
     }
 
-    public Task StartRunAsync(string runId)
+    public Task StartRunAsync(string runId, PeopleAgentMode? mode = null)
         => PatchRunAsync(runId, e =>
         {
             e.Status    = "running";
+            if (mode.HasValue) e.Mode = (int)mode.Value;
             e.StartedAt = DateTimeOffset.UtcNow;
             e.WaitingForModelCapacity = false;
         });
@@ -282,15 +283,19 @@ public class PeopleAgentRunService
     }
 
     /// <summary>Clears the queue and cancels the queued or deferred runs it held, so they stop blocking new runs.</summary>
-    public async Task<int> ClearQueueAsync()
+    public async Task<int> ClearQueueAsync(Func<string, Task>? onHandoffCancelled = null)
     {
         await GetQueueService().GetQueueClient(QueueName).ClearMessagesAsync();
-        var waiting = new List<string>();
+        var waiting = new List<PeopleAgentRunEntity>();
         await foreach (var e in GetTableClient().QueryAsync<PeopleAgentRunEntity>(TableClient.CreateQueryFilter(
-            $"PartitionKey eq {PartitionKey} and (Status eq {"queued"} or Status eq {"deferred"})"), select: ["RunId"]))
-            waiting.Add(e.RunId);
-        foreach (var runId in waiting)
-            await FailRunAsync(runId, "Cancelled: the queue was cleared.");
+            $"PartitionKey eq {PartitionKey} and (Status eq {"queued"} or Status eq {"deferred"})"), select: ["RunId", "SourceHandoffId"]))
+            waiting.Add(e);
+        foreach (var run in waiting)
+        {
+            await FailRunAsync(run.RunId, "Cancelled: the queue was cleared.");
+            if (run.SourceHandoffId is { } handoffId && onHandoffCancelled is not null)
+                await onHandoffCancelled(handoffId);
+        }
         _logger.LogInformation("[PeopleAgentRun] Agent queue cleared; {Count} waiting run(s) cancelled.", waiting.Count);
         return waiting.Count;
     }

@@ -64,7 +64,9 @@ const string instructions = """
 
     ## Your input
     Each invocation is a structured message:
-    - Trigger=manual | timecard-exceptions | coverage-gap | finance-handoff | weekly-roster
+    - Trigger=manual | timecard-exceptions | coverage-gap | finance-handoff | manufacturing-handoff | weekly-roster
+    - For manufacturing-handoff, focus on published shop-floor staffing gaps for the supplied date. Do not review
+      timecards, pay or leave decisions, and propose only roster assignments or staffing advice.
     - Mode=ReadOnly | ProposePending | FullyAutonomous (optionally followed by a number)
     - RunID (for tracking; pass it as agentRunId to every write tool)
     - Optional From / To dates, PayPeriodId, LocationId, Prompt and hand-off text from the
@@ -78,7 +80,8 @@ const string instructions = """
     (parallel tool calls), and aim to finish in about five turns.
     1. Call get_people_overview, get_staffing_coverage(from, to, candidates = true) for the
        date range (default: the next 7 days) and get_timecard_exceptions (exception "any")
-       for the pay period, together in one turn if you can. Coverage already accounts for
+       for the pay period, together in one turn if you can. For manufacturing-handoff call only
+       get_staffing_coverage in this step. Coverage already accounts for
        approved leave, and candidates exclude anyone on leave or already rostered.
        Call get_time_off_calendar only to cite a specific request in a time_off_decision
        proposal, and get_manufacturing_workforce only for a coverage-gap trigger. An empty

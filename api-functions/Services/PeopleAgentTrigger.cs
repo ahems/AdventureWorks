@@ -14,7 +14,8 @@ public sealed record PeopleRunRequest(
     int? LocationId = null,
     string? Reason = null,
     string? SourceHandoffId = null,
-    string? HandoffSummary = null);
+    string? HandoffSummary = null,
+    bool AutomaticHandoff = true);
 
 /// <summary>Outcome of a queue attempt: a run ID, or the reason it was refused.</summary>
 public sealed record PeopleRunQueueResult(string? RunId, string? Refusal)
@@ -66,14 +67,15 @@ public class PeopleAgentTrigger(
     /// Pure gate shared by every trigger: returns the refusal reason or null when the run may be queued
     /// (the daily budget and cool-down are checked afterwards, against storage).
     /// </summary>
-    public static string? Gate(PeopleAgentConfig current, string trigger, bool hasActiveRun)
+    public static string? Gate(PeopleAgentConfig current, string trigger, bool hasActiveRun, bool automaticHandoff = true)
     {
         if (!PeopleAgentTriggerNames.IsKnown(trigger)) return Invalid;
         if (!current.Enabled) return Disabled;
-        if (!current.Allows(trigger)) return TriggerOff;
+        var handoff = PeopleAgentTriggerNames.IsHandoff(trigger);
+        if (!(handoff ? current.AllowsHandoff(trigger, automaticHandoff) : current.Allows(trigger))) return TriggerOff;
         // A run is already working on the same data; event triggers coalesce and manual requests wait.
         // Hand-offs carry their own context, so they queue behind the active run instead.
-        if (hasActiveRun && trigger != PeopleAgentTriggerNames.FinanceHandoff) return Active;
+        if (hasActiveRun && !handoff) return Active;
         return null;
     }
 
@@ -82,7 +84,8 @@ public class PeopleAgentTrigger(
     {
         if (!TryNormalise(request, out var normalised)) return new(null, Invalid);
         var current = await config.GetConfigAsync();
-        var refusal = Gate(current, normalised.Trigger, await runs.HasActiveRunAsync());
+        var handoff = PeopleAgentTriggerNames.IsHandoff(normalised.Trigger);
+        var refusal = Gate(current, normalised.Trigger, !handoff && await runs.HasActiveRunAsync(), normalised.AutomaticHandoff);
         if (refusal is not null) return new(null, refusal);
 
         var now = DateTimeOffset.UtcNow;
@@ -92,14 +95,17 @@ public class PeopleAgentTrigger(
         if (!await config.TryConsumeDailyRunAsync(current.MaxRunsPerDay, now))
             return new(null, Budget);
 
-        var runId = await runs.CreateRunAsync(normalised.Trigger, current.Mode, normalised.RequestedBy,
+        var runId = await runs.CreateRunAsync(normalised.Trigger, EffectiveMode(current.Mode, handoff), normalised.RequestedBy,
             normalised.From, normalised.To, normalised.LocationId, normalised.SourceHandoffId);
         await runs.EnqueueAsync(new PeopleAgentQueueMessage(runId, normalised.Trigger, normalised.Prompt,
             normalised.From, normalised.To, normalised.LocationId, normalised.Reason,
-            normalised.SourceHandoffId, normalised.HandoffSummary));
+            normalised.SourceHandoffId, normalised.HandoffSummary, AutomaticHandoff: normalised.AutomaticHandoff));
         logger.LogInformation("[PeopleAgentTrigger] Queued {Trigger} run {RunId}.", normalised.Trigger, runId);
         return new(runId, null);
     }
+
+    public static PeopleAgentMode EffectiveMode(PeopleAgentMode mode, bool handoff) =>
+        handoff && mode == PeopleAgentMode.FullyAutonomous ? PeopleAgentMode.ProposePending : mode;
 
     /// <summary>Cleans free text and checks the optional date window (ISO dates, from ≤ to, ≤ 31 days).</summary>
     public static bool TryNormalise(PeopleRunRequest request, out PeopleRunRequest normalised)

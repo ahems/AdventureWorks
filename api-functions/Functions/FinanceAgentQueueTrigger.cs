@@ -112,6 +112,11 @@ public class FinanceAgentQueueTrigger
         }
 
         var mode = await _configService.GetModeAsync();
+        if (msg.HandoffId is not null && mode != FinanceAgentMode.Off)
+        {
+            var queuedRun = await _runService.GetRunAsync(msg.RunId);
+            mode = queuedRun?.Mode == (int)FinanceAgentMode.ReadOnly ? FinanceAgentMode.ReadOnly : HandoffMode(mode);
+        }
         if (mode == FinanceAgentMode.Off)
         {
             attempt.SetOutcome("skipped");
@@ -213,6 +218,9 @@ public class FinanceAgentQueueTrigger
     /// <summary>Guided runs the hosted agent as ProposePending; Decision triage happens afterwards here.</summary>
     public static FinanceAgentMode HostedAgentMode(FinanceAgentMode mode) =>
         mode == FinanceAgentMode.Guided ? FinanceAgentMode.ProposePending : mode;
+
+    internal static FinanceAgentMode HandoffMode(FinanceAgentMode mode) =>
+        mode is FinanceAgentMode.FullyAutonomous or FinanceAgentMode.Guided ? FinanceAgentMode.ProposePending : mode;
 
     /// <summary>The user message the hosted finance agent expects (invariant-culture decimals).</summary>
     internal static string BuildUserMessage(FinanceAgentQueueMessage msg, FinanceAgentMode mode, string? stepCallbackUrl)

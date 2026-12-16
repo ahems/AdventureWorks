@@ -112,6 +112,7 @@ public class PeopleProposalFunctions(
         {
             if (!await proposals.DecideAsync(proposal, "rejected", actor, "Rejected by an HR user."))
                 return await ConflictAsync(req);
+            await handoffs.PublishHrDecisionAsync(proposal.RunId);
             return await FinanceAgentHttp.WriteAsync(req, HttpStatusCode.OK, PeopleProposalService.ToDto(proposal, includePay));
         }
 
@@ -122,6 +123,7 @@ public class PeopleProposalFunctions(
         {
             if (!await proposals.DecideAsync(proposal, "acknowledged", actor, "Acknowledged by an HR user."))
                 return await ConflictAsync(req);
+            await handoffs.PublishHrDecisionAsync(proposal.RunId);
             return await FinanceAgentHttp.WriteAsync(req, HttpStatusCode.OK, PeopleProposalService.ToDto(proposal, includePay));
         }
 
@@ -147,6 +149,7 @@ public class PeopleProposalFunctions(
         }
         var latest = await proposals.GetProposalAsync(id) ?? proposal;
         await proposals.DecideAsync(latest, status, actor, outcome);
+        await handoffs.PublishHrDecisionAsync(proposal.RunId);
         if (status == "executed")
             return await FinanceAgentHttp.WriteAsync(req, HttpStatusCode.OK, PeopleProposalService.ToDto(latest, includePay));
         await runs.PublishChangedAsync();

@@ -510,6 +510,15 @@ export interface FinanceProposal {
   handoffId?: string | null;
   handoffTargetRunId?: string | null;
   handoffStatus?: string | null;
+  hrReview?: {
+    status: string;
+    automatic: boolean | null;
+    pending: number | null;
+    accepted: number | null;
+    rejected: number | null;
+    failed: number | null;
+  } | null;
+  hrReviewUnavailable?: string | null;
 }
 
 export interface FinanceHandoffResult {

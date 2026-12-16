@@ -199,6 +199,9 @@ export interface ManufacturingRoster {
   date: string;
   items: RosterWorker[];
   coverage: RosterCoverage[];
+  canRequestHrReview?: boolean;
+  hrReviewUnavailable?: string | null;
+  hrReview?: { status: string; pending: number | null; accepted: number | null; rejected: number | null; failed: number | null } | null;
 }
 
 // ── API functions ─────────────────────────────────────────────────────────────
@@ -297,6 +300,9 @@ export async function fetchManufacturingRoster(date: string): Promise<Manufactur
   const body = await res.json() as Partial<ManufacturingRoster>;
   return {
     date: body.date ?? date,
+    canRequestHrReview: body.canRequestHrReview,
+    hrReviewUnavailable: body.hrReviewUnavailable,
+    hrReview: body.hrReview,
     items: (body.items ?? []).map(({ businessEntityId, fullName, shiftId, shift, locationId, locationName, status }) => ({
       businessEntityId, fullName, shiftId, shift, locationId: locationId ?? null, locationName: locationName ?? null, status,
     })),
@@ -304,4 +310,12 @@ export async function fetchManufacturingRoster(date: string): Promise<Manufactur
       locationId: locationId ?? null, locationName: locationName ?? null, shiftId, required, rostered, status,
     })),
   };
+}
+
+export async function requestManufacturingHrReview(date: string): Promise<void> {
+  const res = await fetch(`${BASE}/manufacturing/workforce/roster/hr-review?date=${encodeURIComponent(date)}`, { method: "POST" });
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(typeof body?.error === "string" ? body.error : `Could not request HR review (${res.status}).`);
+  }
 }

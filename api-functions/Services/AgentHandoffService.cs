@@ -15,7 +15,8 @@ public sealed record AgentHandoffRequest(
     string Summary,
     string CreatedBy,
     bool SourceRunIsHandoff,
-    bool Automatic);
+    bool Automatic,
+    string? WorkDate = null);
 
 /// <summary>Result of a hand-off attempt. <see cref="Refusal"/> is set when nothing was written.</summary>
 public sealed record AgentHandoffResult(AgentHandoffEntity? Handoff, bool Duplicate, string? Refusal)
@@ -45,7 +46,7 @@ public class AgentHandoffService
 
     public static readonly IReadOnlySet<string> Agents = new HashSet<string>(StringComparer.Ordinal)
     {
-        AgentHandoffEntity.FinanceAgent, AgentHandoffEntity.HrAgent,
+        AgentHandoffEntity.FinanceAgent, AgentHandoffEntity.HrAgent, AgentHandoffEntity.ManufacturingAgent,
     };
 
     private readonly ILogger<AgentHandoffService> _logger;
@@ -84,7 +85,10 @@ public class AgentHandoffService
     {
         if (!Agents.Contains(request.TargetAgent) || !Agents.Contains(request.SourceAgent) ||
             request.TargetAgent == request.SourceAgent || string.IsNullOrWhiteSpace(request.SourceProposalId) ||
-            request.SourceProposalId.Length > 64)
+            request.SourceProposalId.Length > 64 ||
+            (request.SourceAgent == AgentHandoffEntity.ManufacturingAgent &&
+                (request.TargetAgent != AgentHandoffEntity.HrAgent || request.Automatic || request.WorkDate is null)) ||
+            request.TargetAgent == AgentHandoffEntity.ManufacturingAgent)
             return new(null, false, Invalid);
         if (request.Automatic && !AllowsAutomatic(request.SourceRunIsHandoff))
         {
@@ -110,6 +114,8 @@ public class AgentHandoffService
             Summary = summary,
             CreatedBy = request.CreatedBy.Length > 200 ? request.CreatedBy[..200] : request.CreatedBy,
             CreatedAt = DateTimeOffset.UtcNow,
+            Automatic = request.Automatic,
+            WorkDate = request.WorkDate,
         };
 
         try
@@ -123,9 +129,11 @@ public class AgentHandoffService
             // A failed hand-off may be retried; take it over with the ETag so two retries cannot both send.
             existing.Status = "sent";
             existing.Error = null;
+            existing.TargetRunId = null;
             existing.Summary = summary;
             existing.CreatedBy = entity.CreatedBy;
             existing.CreatedAt = entity.CreatedAt;
+            existing.Automatic = entity.Automatic;
             try
             {
                 await table.UpdateEntityAsync(existing, existing.ETag, TableUpdateMode.Replace, ct);
@@ -160,10 +168,32 @@ public class AgentHandoffService
             entity.Status = "failed";
             entity.Error = queued.Error ?? "The target agent did not queue a run.";
         }
-        await table.UpsertEntityAsync(entity, TableUpdateMode.Replace, ct);
+        if (entity.TargetRunId is { } targetRunId)
+            await table.UpdateEntityAsync(new TableEntity(PartitionKey, entity.RowKey) { ["TargetRunId"] = targetRunId },
+                ETag.All, TableUpdateMode.Merge, ct);
+        else
+            await table.UpdateEntityAsync(entity, ETag.All, TableUpdateMode.Replace, ct);
+        if (entity.SourceAgent == AgentHandoffEntity.ManufacturingAgent)
+            await PublishSourceChangedAsync(entity.SourceAgent);
         _logger.LogInformation("[AgentHandoff] {Source} → {Target} for {Proposal}: {Status}.",
             request.SourceAgent, request.TargetAgent, request.SourceProposalId, entity.Status);
         return new(entity, false, null);
+    }
+
+    public async Task<AgentHandoffEntity?> GetHrRequestAsync(string sourceAgent, string sourceId, CancellationToken ct = default)
+    {
+        var result = await GetTableClient().GetEntityIfExistsAsync<AgentHandoffEntity>(
+            PartitionKey, RowKeyFor(sourceId, AgentHandoffEntity.HrAgent), cancellationToken: ct);
+        return result.HasValue && result.Value!.SourceAgent == sourceAgent ? result.Value : null;
+    }
+
+    public async Task PublishSourceChangedAsync(string sourceAgent)
+    {
+        if (_publisher is null) return;
+        if (sourceAgent == AgentHandoffEntity.FinanceAgent)
+            await _publisher.SendToGroupAsync("finance-agent", new { @event = "hr-review-changed" });
+        if (sourceAgent == AgentHandoffEntity.ManufacturingAgent)
+            await _publisher.SendToGroupAsync("manufacturing-ops", new { @event = "hr-review-changed" });
     }
 
     public virtual async Task<AgentHandoffEntity?> GetAsync(string handoffId, CancellationToken ct = default)
@@ -181,9 +211,10 @@ public class AgentHandoffService
         {
             var entity = await GetAsync(handoffId, ct);
             if (entity is null || entity.Status is "completed") return;
-            entity.Status = succeeded ? "completed" : "failed";
-            entity.Error = succeeded ? null : error is { Length: > 300 } e ? e[..300] : error;
-            await GetTableClient().UpdateEntityAsync(entity, ETag.All, TableUpdateMode.Replace, ct);
+            var patch = new TableEntity(PartitionKey, entity.RowKey) { ["Status"] = succeeded ? "completed" : "failed" };
+            if (!succeeded && error is not null) patch["Error"] = error.Length > 300 ? error[..300] : error;
+            await GetTableClient().UpdateEntityAsync(patch, ETag.All, TableUpdateMode.Merge, ct);
+            await PublishSourceChangedAsync(entity.SourceAgent);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -211,6 +242,7 @@ public class AgentHandoffService
         targetRunId = h.TargetRunId,
         status = h.Status,
         depth = h.Depth,
+        automatic = h.Automatic,
         summary = h.Summary,
         createdBy = h.CreatedBy,
         createdAt = h.CreatedAt,

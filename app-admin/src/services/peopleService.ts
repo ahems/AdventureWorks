@@ -358,10 +358,10 @@ export interface PeopleAgentConfig {
     manual: boolean;
     timecardExceptions: boolean;
     coverageGap: boolean;
-    financeHandoff: boolean;
     weeklyRoster: boolean;
   };
-  acceptFinanceHandoffs: boolean;
+  financeCollaboration: "Disabled" | "ManualOnly" | "AutomaticAndManual";
+  acceptManufacturingRequests: boolean;
   exceptionThreshold: number;
   costHandoffThresholdUsd: number;
   maxRunsPerDay: number;
@@ -370,7 +370,7 @@ export interface PeopleAgentConfig {
   updatedAt?: string | null;
 }
 
-export type PeopleAgentTrigger = "manual" | "timecard-exceptions" | "coverage-gap" | "finance-handoff" | "weekly-roster";
+export type PeopleAgentTrigger = "manual" | "timecard-exceptions" | "coverage-gap" | "finance-handoff" | "manufacturing-handoff" | "weekly-roster";
 
 export interface PeopleAgentStep {
   at: string;
@@ -439,6 +439,7 @@ export type AgentName = "finance-agent" | "hr-agent" | "manufacturing-agent";
 
 export interface AgentHandoff {
   handoffId: string;
+  automatic?: boolean | null;
   sourceAgent: AgentName | string;
   sourceRunId: string;
   sourceProposalId: string | null;

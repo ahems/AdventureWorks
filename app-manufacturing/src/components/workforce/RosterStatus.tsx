@@ -1,9 +1,41 @@
 import React from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { ManufacturingRoster, RosterCoverage, RosterWorker } from "@/services/planningApi";
+import { Button } from "@/components/ui/button";
+import { requestManufacturingHrReview, type ManufacturingRoster, type RosterCoverage, type RosterWorker } from "@/services/planningApi";
+
+export function RosterHrReview({ roster }: { roster: ManufacturingRoster }) {
+  const client = useQueryClient();
+  const request = useMutation({
+    mutationFn: requestManufacturingHrReview,
+    onSettled: (_, __, date) => client.invalidateQueries({ queryKey: ["manufacturing-roster", date] }),
+  });
+  const { hrReview, hrReviewUnavailable, canRequestHrReview } = roster;
+  const hasGaps = roster.items.some((i) => i.status === "rostered") && roster.coverage.some((c) => c.status === "gap");
+  if (!hrReview && (!hasGaps || !canRequestHrReview)) return null;
+
+  return (
+    <div className="space-y-1 text-sm" aria-live="polite">
+      {hrReview?.status === "sent" && <p>HR review requested.</p>}
+      {hrReview?.status === "completed" &&
+        <p>HR review completed. {hrReview.pending ?? 0} pending · {hrReview.accepted ?? 0} accepted · {hrReview.rejected ?? 0} rejected · {hrReview.failed ?? 0} failed.</p>}
+      {hrReview?.status === "failed" && <p>HR review did not complete.</p>}
+      {hasGaps && canRequestHrReview && (!hrReview || hrReview.status === "failed") && (
+        <>
+          <Button size="sm" variant="outline" type="button" disabled={request.isPending || !!hrReviewUnavailable}
+            onClick={() => request.mutate(roster.date)}>
+            {hrReview?.status === "failed" ? "Retry HR review" : "Request HR review"}
+          </Button>
+          {hrReviewUnavailable && <p>{hrReviewUnavailable}</p>}
+        </>
+      )}
+      {request.error && <p role="alert">{request.error.message}</p>}
+    </div>
+  );
+}
 
 export const RosterStatusBadge: React.FC<{ entry?: RosterWorker }> = ({ entry }) => {
   if (!entry) return null;
@@ -52,8 +84,6 @@ export const RosterCoverageBanner: React.FC<BannerProps> = ({ roster, isLoading,
           {gaps.map((gap) => (
             <li key={`${gap.locationId ?? "none"}-${gap.shiftId}`}>
               <span className="font-bold">Shortfall:</span> {describeGap(gap, shiftNames)}
-              {" — "}
-              <span className="italic">AI HR Assistant notified</span>
             </li>
           ))}
         </ul>

@@ -76,6 +76,7 @@ const PEOPLE_TRIGGER_LABELS: Record<string, string> = {
   "timecard-exceptions": "Timecard exceptions",
   "coverage-gap": "Coverage gap",
   "finance-handoff": "From Finance",
+  "manufacturing-handoff": "From Manufacturing",
   "weekly-roster": "Weekly roster",
 };
 
@@ -120,7 +121,6 @@ const TRIGGERS: { key: keyof PeopleAgentConfig["triggers"]; label: string }[] = 
   { key: "manual", label: "Manual runs" },
   { key: "timecardExceptions", label: "Timecard exceptions" },
   { key: "coverageGap", label: "Coverage gaps" },
-  { key: "financeHandoff", label: "Finance hand-offs" },
   { key: "weeklyRoster", label: "Weekly roster" },
 ];
 
@@ -169,7 +169,22 @@ const ConfigCard = ({ canWrite }: { canWrite: boolean }) => {
   const dirty = JSON.stringify(draft) !== JSON.stringify(config.data);
   const disabled = !canWrite || save.isPending;
   const onSave = () =>
-    save.mutate(draft, {
+    save.mutate({
+      mode: draft.mode,
+      enabled: draft.enabled,
+      triggers: {
+        manual: true,
+        timecardExceptions: draft.triggers.timecardExceptions,
+        coverageGap: draft.triggers.coverageGap,
+        weeklyRoster: draft.triggers.weeklyRoster,
+      },
+      financeCollaboration: draft.financeCollaboration,
+      acceptManufacturingRequests: draft.acceptManufacturingRequests,
+      exceptionThreshold: draft.exceptionThreshold,
+      costHandoffThresholdUsd: draft.costHandoffThresholdUsd,
+      maxRunsPerDay: draft.maxRunsPerDay,
+      coverageCooldownHours: draft.coverageCooldownHours,
+    }, {
       onSuccess: () => toast({ title: "AI HR Assistant settings saved" }),
       onError: (e) => toast({ title: "Could not save settings", description: errorText(e), variant: "destructive" }),
     });
@@ -209,16 +224,35 @@ const ConfigCard = ({ canWrite }: { canWrite: boolean }) => {
             {t.label}
           </label>
         ))}
-        <label className="font-doodle text-xs flex items-center gap-1">
+      </div>
+      <fieldset className="border border-doodle-text/20 p-3 mb-3 space-y-2" disabled={disabled}>
+        <legend className="px-1 font-doodle font-bold">Agent collaboration</legend>
+        <label className="font-doodle text-sm flex flex-wrap items-center gap-2">
+          Finance requests
+          <select
+            className={inputClass}
+            value={draft.financeCollaboration}
+            onChange={(e) => {
+              const value = e.target.value;
+              if (value === "Disabled" || value === "ManualOnly" || value === "AutomaticAndManual")
+                update({ financeCollaboration: value });
+            }}
+          >
+            <option value="Disabled">Disabled</option>
+            <option value="ManualOnly">Manual requests only</option>
+            <option value="AutomaticAndManual">Automatic and manual</option>
+          </select>
+        </label>
+        <label className="font-doodle text-sm flex items-center gap-2">
           <input
             type="checkbox"
-            checked={draft.acceptFinanceHandoffs}
-            disabled={disabled}
-            onChange={(e) => update({ acceptFinanceHandoffs: e.target.checked })}
+            checked={draft.acceptManufacturingRequests}
+            onChange={(e) => update({ acceptManufacturingRequests: e.target.checked })}
           />
-          Accept hand-offs from the AI Finance Manager
+          Accept Manufacturing roster review requests
         </label>
-      </div>
+        <p className="text-xs text-doodle-text/70">Incoming reviews never execute changes automatically. HR approves any proposed actions.</p>
+      </fieldset>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3">
         <NumberField label="Exception threshold" value={draft.exceptionThreshold} disabled={disabled} min={1} onChange={(v) => update({ exceptionThreshold: v })} />
         <NumberField
@@ -500,6 +534,7 @@ export const HandoffPanel = ({ handoffs }: { handoffs: AgentHandoff[] }) => {
         {items.map((h) => (
           <li key={h.handoffId} className="font-doodle text-xs border-b border-doodle-text/10 pb-1">
             <span className="font-bold">{agentLabel(isIncoming ? h.sourceAgent : h.targetAgent)}</span>{" "}
+            {h.automatic != null && <span>{h.automatic ? "· Automatic" : "· Human requested"} </span>}
             <Badge className="border-doodle-text/40">{h.status}</Badge> · {formatRelative(h.createdAt, now)} · {handoffTargetLink(h, isIncoming)}
             {h.summary && <p className="text-doodle-text/70">{h.summary}</p>}
           </li>

@@ -23,19 +23,35 @@ public class FinanceProposalFunctions(
     ILogger<FinanceProposalFunctions> logger,
     FinanceProposalService proposals,
     FinanceActionService actions,
-    WebPubSubService webPubSub)
+    WebPubSubService webPubSub,
+    AgentHandoffFlows handoffs)
 {
     internal const int MaxBulk = 20;
 
     [Function(nameof(GetFinanceProposals))]
     public async Task<HttpResponseData> GetFinanceProposals(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "finance/proposals")] HttpRequestData req)
+        [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "finance/proposals")] HttpRequestData req,
+        FunctionContext context)
     {
         var status = req.Query["status"];
         if (status is not (null or "" or "pending" or "all"))
             return await FinanceAgentHttp.ErrorAsync(req, "status must be 'pending' or 'all'.");
         var list = await proposals.ListAsync(status != "all", DateTimeOffset.UtcNow);
-        return await FinanceAgentHttp.WriteAsync(req, HttpStatusCode.OK, list.Select(FinanceProposalService.ToDto));
+        var result = new List<object>(list.Count);
+        var blocked = list.Any(p => p.Handoff == AgentHandoffEntity.HrAgent)
+            ? await handoffs.HrRequestBlockAsync(PeopleAgentTriggerNames.FinanceHandoff) : null;
+        foreach (var proposal in list)
+        {
+            if (proposal.Handoff != AgentHandoffEntity.HrAgent)
+            {
+                result.Add(FinanceProposalService.ToDto(proposal));
+                continue;
+            }
+            var review = proposal.HandoffId is null ? null :
+                await handoffs.ReadHrOutcomeAsync(AgentHandoffEntity.FinanceAgent, proposal.ProposalId, context.CancellationToken);
+            result.Add(FinanceProposalService.ToDto(proposal, review, blocked));
+        }
+        return await FinanceAgentHttp.WriteAsync(req, HttpStatusCode.OK, result);
     }
 
     [Function(nameof(ApproveFinanceProposal))]

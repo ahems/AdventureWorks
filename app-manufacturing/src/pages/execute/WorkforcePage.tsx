@@ -12,8 +12,8 @@ import { Users, HardHat, Clock, AlertCircle, Activity, MapPin, ChevronRight } fr
 import { fetchWorkforce, fetchWorkforceDetail, type WorkforceSnapshot, type WorkerStatus } from '@/services/planningApi';
 import { fetchActiveOperations, type ActiveOperation } from '@/services/api';
 import LocationCapabilityPanel from '@/components/workforce/LocationCapabilityPanel';
-import { RosterCoverageBanner, RosterStatusBadge } from '@/components/workforce/RosterStatus';
-import { useManufacturingRoster } from '@/hooks/useManufacturingRoster';
+import { RosterCoverageBanner, RosterHrReview, RosterStatusBadge } from '@/components/workforce/RosterStatus';
+import { localIsoDate, useManufacturingRoster } from '@/hooks/useManufacturingRoster';
 
 const statusColors: Record<string, string> = {
   'available': 'bg-green-100 text-green-800',
@@ -24,6 +24,7 @@ const statusColors: Record<string, string> = {
 
 const WorkforcePage: React.FC = () => {
   const [tab, setTab] = useState('overview');
+  const [reviewDate, setReviewDate] = useState(localIsoDate);
 
   const { data: snapshot, isLoading: snapshotLoading } = useQuery({
     queryKey: ['workforce'],
@@ -40,7 +41,9 @@ const WorkforcePage: React.FC = () => {
     queryFn: fetchActiveOperations,
   });
 
-  const { data: roster, isLoading: rosterLoading, byWorker: rosterByWorker } = useManufacturingRoster();
+  const today = localIsoDate();
+  const { byWorker: rosterByWorker } = useManufacturingRoster(today);
+  const { data: roster, isLoading: rosterLoading, error: rosterError } = useManufacturingRoster(reviewDate);
 
   const workersWithLiveAssignments = useMemo(() => {
     if (!workers) return [] as WorkerStatus[];
@@ -145,11 +148,16 @@ const WorkforcePage: React.FC = () => {
         <p className="text-muted-foreground text-sm mt-1">185 manufacturing employees across 7 production stations — shift-aware availability</p>
       </div>
 
-      <RosterCoverageBanner
-        roster={roster}
-        isLoading={rosterLoading}
-        include={(row) => row.locationId !== null}
-      />
+      <section className="space-y-2" aria-label="Published roster coverage">
+        <label className="flex items-center gap-2 text-sm font-medium">
+          Published roster coverage
+          <input type="date" className="rounded border bg-background px-2 py-1" value={reviewDate}
+            onChange={(e) => setReviewDate(e.target.value || today)} />
+        </label>
+        <RosterCoverageBanner roster={roster} isLoading={rosterLoading} />
+        {rosterError && <p role="alert">{rosterError.message}</p>}
+        {roster && <RosterHrReview key={roster.date} roster={roster} />}
+      </section>
 
       {usingLiveFallback && (
         <Card className="border-primary/20 bg-primary/5">

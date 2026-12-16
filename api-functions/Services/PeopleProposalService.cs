@@ -109,6 +109,15 @@ public class PeopleProposalService
         }
     }
 
+    public async Task<List<string>> GetDecisionStatesAsync(string runId, CancellationToken ct)
+    {
+        var states = new List<string>();
+        await foreach (var row in GetTableClient().QueryAsync<PeopleProposalEntity>(
+            p => p.PartitionKey == PartitionKey && p.RunId == runId, select: ["Status"], cancellationToken: ct))
+            states.Add(row.Status);
+        return states;
+    }
+
     /// <summary>
     /// Records a decision on a pending proposal with an ETag check. Returns false when another writer
     /// decided it first.

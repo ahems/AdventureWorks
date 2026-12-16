@@ -160,6 +160,7 @@ public static class FunctionAuthorizationRegistry
         new("PeopleRecruitingCandidates", AccessTier.Internal, FunctionScopes.PeopleRead, AccessMode.InternalOnly, null),  // GET /api/people/recruiting/candidates
         new("PeopleRecruitingCandidate", AccessTier.Internal, FunctionScopes.PeopleRead, AccessMode.InternalOnly, null),  // GET /api/people/recruiting/candidates/{id:int}
         new("ManufacturingWorkforceRoster", AccessTier.Internal, FunctionScopes.ManufacturingRead, AccessMode.InternalOnly, null),  // GET /api/manufacturing/workforce/roster
+        new("RequestManufacturingHrReview", AccessTier.Internal, FunctionScopes.ManufacturingWrite, AccessMode.InternalOnly, null),  // POST /api/manufacturing/workforce/roster/hr-review
         new("BeginProcessingOrder", AccessTier.Internal, FunctionScopes.OrdersWrite, AccessMode.InternalOnly, null),  // /api/orders/begin-processing-order
         new("CancelOrder", AccessTier.Internal, FunctionScopes.OrdersWrite, AccessMode.InternalOnly, null),  // POST /api/orders/{salesOrderId:int}/cancel
         new("ClearManufacturingAgentPoisonQueue", AccessTier.Internal, FunctionScopes.ManufacturingWrite, AccessMode.InternalOnly, null),  // /api/manufacturing/agent-queue/poison

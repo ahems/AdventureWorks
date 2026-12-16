@@ -59,7 +59,7 @@ public class PeopleAgentConfigService
     /// <summary>Shared model-capacity pause for the hosted people agent (row config/model-backoff).</summary>
     public virtual ModelCapacityBackoff GetModelBackoff() => new(GetQuietTableClient(), TimeProvider.System);
 
-    /// <summary>Returns the effective configuration without writing; defaults when unset or unreadable.</summary>
+    /// <summary>Returns the effective configuration without writing; defaults only when unset.</summary>
     public virtual async Task<PeopleAgentConfig> GetConfigAsync()
     {
         try
@@ -69,11 +69,6 @@ public class PeopleAgentConfigService
         }
         catch (RequestFailedException ex) when (ex.Status == 404)
         {
-            return Effective(new PeopleAgentConfigEntity());
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "[PeopleAgentConfig] Could not read config — using defaults.");
             return Effective(new PeopleAgentConfigEntity());
         }
     }
@@ -94,14 +89,19 @@ public class PeopleAgentConfigService
             cost,
             e.MaxRunsPerDay is >= 1 and <= 100 ? e.MaxRunsPerDay : PeopleAgentConfigEntity.DefaultMaxRunsPerDay,
             e.CoverageCooldownHours is >= 1 and <= 168 ? e.CoverageCooldownHours : PeopleAgentConfigEntity.DefaultCoverageCooldownHours,
-            e.UpdatedBy, e.UpdatedAt);
+            e.UpdatedBy, e.UpdatedAt,
+            e.FinanceCollaboration is { } policy
+                ? Enum.IsDefined((FinanceHandoffPolicy)policy) ? (FinanceHandoffPolicy)policy : FinanceHandoffPolicy.Disabled
+                : null,
+            e.AcceptManufacturingRequests);
     }
 
     /// <summary>A validated partial update; null fields keep their stored values.</summary>
     public sealed record ConfigUpdate(
         PeopleAgentMode? Mode, bool? Enabled, bool? TimecardExceptions, bool? CoverageGap, bool? FinanceHandoff,
         bool? WeeklyRoster, bool? AcceptFinanceHandoffs, int? ExceptionThreshold, decimal? CostHandoffThresholdUsd,
-        int? MaxRunsPerDay, int? CoverageCooldownHours);
+        int? MaxRunsPerDay, int? CoverageCooldownHours, FinanceHandoffPolicy? FinanceCollaboration = null,
+        bool? AcceptManufacturingRequests = null);
 
     /// <summary>
     /// Validates a PUT body shaped like PeopleAgentConfig: <c>{mode?, enabled?, triggers?:{timecardExceptions?,
@@ -150,10 +150,28 @@ public class PeopleAgentConfigService
 
         if (!TryBool(body, "enabled", out var enabled, ref error) ||
             !TryBool(body, "acceptFinanceHandoffs", out var accept, ref error) ||
+            !TryBool(body, "acceptManufacturingRequests", out var manufacturing, ref error) ||
             !TryInt(body, "exceptionThreshold", 1, 1000, out var threshold, ref error) ||
             !TryInt(body, "maxRunsPerDay", 1, 100, out var maxRuns, ref error) ||
             !TryInt(body, "coverageCooldownHours", 1, 168, out var cooldown, ref error))
             return false;
+
+        FinanceHandoffPolicy? collaboration = null;
+        if (body.TryGetProperty("financeCollaboration", out var policy) && policy.ValueKind != JsonValueKind.Null)
+        {
+            collaboration = policy.ValueKind == JsonValueKind.String ? policy.GetString() switch
+            {
+                nameof(FinanceHandoffPolicy.Disabled) => FinanceHandoffPolicy.Disabled,
+                nameof(FinanceHandoffPolicy.ManualOnly) => FinanceHandoffPolicy.ManualOnly,
+                nameof(FinanceHandoffPolicy.AutomaticAndManual) => FinanceHandoffPolicy.AutomaticAndManual,
+                _ => null,
+            } : null;
+            if (collaboration is null || finance.HasValue || accept.HasValue)
+            {
+                error = "Use financeCollaboration (Disabled, ManualOnly or AutomaticAndManual) without legacy Finance hand-off switches.";
+                return false;
+            }
+        }
 
         decimal? cost = null;
         if (body.TryGetProperty("costHandoffThresholdUsd", out var c) && c.ValueKind != JsonValueKind.Null)
@@ -166,7 +184,8 @@ public class PeopleAgentConfigService
             cost = Math.Round(value, 2);
         }
 
-        update = new ConfigUpdate(mode, enabled, timecard, coverage, finance, weekly, accept, threshold, cost, maxRuns, cooldown);
+        update = new ConfigUpdate(mode, enabled, timecard, coverage, finance, weekly, accept, threshold, cost, maxRuns,
+            cooldown, collaboration, manufacturing);
         return true;
     }
 
@@ -206,6 +225,13 @@ public class PeopleAgentConfigService
         if (u.FinanceHandoff.HasValue) e.TriggerFinanceHandoff = u.FinanceHandoff.Value;
         if (u.WeeklyRoster.HasValue) e.TriggerWeeklyRoster = u.WeeklyRoster.Value;
         if (u.AcceptFinanceHandoffs.HasValue) e.AcceptFinanceHandoffs = u.AcceptFinanceHandoffs.Value;
+        if (u.FinanceHandoff.HasValue || u.AcceptFinanceHandoffs.HasValue) e.FinanceCollaboration = null;
+        if (u.FinanceCollaboration is { } policy)
+        {
+            e.FinanceCollaboration = (int)policy;
+            e.AcceptFinanceHandoffs = e.TriggerFinanceHandoff = policy == FinanceHandoffPolicy.AutomaticAndManual;
+        }
+        if (u.AcceptManufacturingRequests is { } manufacturing) e.AcceptManufacturingRequests = manufacturing;
         if (u.ExceptionThreshold.HasValue) e.ExceptionThreshold = u.ExceptionThreshold.Value;
         if (u.CostHandoffThresholdUsd.HasValue) e.CostHandoffThresholdUsd = (double)u.CostHandoffThresholdUsd.Value;
         if (u.MaxRunsPerDay.HasValue) e.MaxRunsPerDay = u.MaxRunsPerDay.Value;
@@ -229,6 +255,11 @@ public class PeopleAgentConfigService
         Apply(entity, update, actor, DateTimeOffset.UtcNow);
         entity.ETag = ETag.All;
         await table.UpsertEntityAsync(entity, TableUpdateMode.Replace);
+        if (update.Enabled.HasValue || update.FinanceCollaboration.HasValue || update.FinanceHandoff.HasValue ||
+            update.AcceptFinanceHandoffs.HasValue)
+            await _publisher.SendToGroupAsync("finance-agent", new { @event = "hr-review-changed" });
+        if (update.Enabled.HasValue || update.AcceptManufacturingRequests.HasValue)
+            await _publisher.SendToGroupAsync("manufacturing-ops", new { @event = "hr-review-changed" });
         _logger.LogInformation("[PeopleAgentConfig] Saved mode {Mode}, enabled {Enabled}",
             (PeopleAgentMode)entity.Mode, entity.Enabled);
     }
@@ -317,6 +348,8 @@ public class PeopleAgentConfigService
             weeklyRoster = c.Triggers.WeeklyRoster,
         },
         acceptFinanceHandoffs = c.AcceptFinanceHandoffs,
+        financeCollaboration = c.FinancePolicy.ToString(),
+        acceptManufacturingRequests = c.AcceptManufacturingRequests,
         exceptionThreshold = c.ExceptionThreshold,
         costHandoffThresholdUsd = c.CostHandoffThresholdUsd,
         maxRunsPerDay = c.MaxRunsPerDay,
