@@ -94,7 +94,7 @@ nonzero if any site is missing, misattributed or only partially accepted.
 
 ## Presenter walkthrough
 
-1. Sign into the admin app as the executive admin and open monitoring.
+1. Sign in to the Business Management Portal as Ken (Executive) and open Monitoring.
 2. Select a time range. Verify source timestamps, coverage and ingestion-delay
    notes before interpreting counts.
 3. Make an ordinary catalog request from the storefront and inspect the browser,

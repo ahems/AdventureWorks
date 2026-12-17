@@ -1,8 +1,8 @@
 ---
 title: AdventureWorks request flows (end-to-end sequence diagrams)
-summary: Step-by-step sequence diagrams for the main AdventureWorks request paths — anonymous browsing, customer sign-in, checkout and the order pipeline, admin data calls with a DAB role, MCP tool calls proxied to Functions, and a hosted manufacturing agent run.
+summary: Sequence diagrams for browsing, sign-in, checkout, order processing, role-based Business Management Portal calls, MCP tools, manufacturing agent runs and governed executive reviews.
 audience: [developer, security-reviewer, demo-presenter, ai-agent]
-components: [app, app-admin, app-manufacturing, api, api-functions, api-mcp, manufacturing-agent]
+components: [app, app-admin, app-manufacturing, api, api-functions, api-mcp, manufacturing-agent, finance-agent, people-agent, executive-agent]
 related: [system-overview.md, identity-and-auth.md, realtime-eventing.md, ai-architecture.md, ../reference/functions-routes.md, ../features/manufacturing/manufacturing-agent.md]
 ---
 

@@ -16,9 +16,17 @@ Azure Functions, a self-contained OAuth 2.1 + Model Context Protocol (MCP) serve
 agents and Azure Web PubSub fit together with managed identities and private networking — and it all
 deploys with a single `azd up`.
 
-![AdventureWorks demo: browsing the storefront, admin and manufacturing portals](docs/adventureworks-demo.gif)
+![AdventureWorks storefront and employee portals](docs/adventureworks-demo.gif)
 
-_[Watch the full video](docs/adventureworks-demo.webm) (25 seconds)._
+### Watch a short tour
+
+| Video | What to look for |
+| --- | --- |
+| [Storefront overview · 25 seconds](docs/adventureworks-demo.webm) | Start with the shopper’s view of AdventureWorks. |
+| [Manufacturing Portal · 39 seconds](docs/manufacturing-tour.webm) | Follow a Mountain-100 from its parts list to final assembly. See the AI Manufacturing Agent’s approval options and Peter’s view of a cross-department review. |
+| [AdventureWorks Business Management Portal · 39 seconds](docs/business-tour.webm) | Follow Ken’s AI Executive Advisor review from scope to findings. All three departments reported, but gaps in the evidence prevented a complete reconciliation. |
+
+The [presenter walkthrough](docs/overview/demo-walkthrough.md) shows how to try these flows with the seeded employees.
 
 ## What you can explore
 

@@ -2,7 +2,7 @@
 title: "AI architecture: Microsoft Foundry, agents, MCP tools and models"
 summary: Model deployments, prompt and hosted agents, delegated MCP tokens, Foundry guardrails, SQL vector search, and governed reviews using Agent Framework, A2A and Memory Stores.
 audience: [developer, security-reviewer, demo-presenter, ai-agent]
-components: [api-functions, api-mcp, manufacturing-agent, finance-agent, app, app-admin, app-manufacturing, seed-job, infra]
+components: [api-functions, api-mcp, manufacturing-agent, finance-agent, people-agent, executive-agent, app, app-admin, app-manufacturing, seed-job, infra]
 related: [../features/ai/foundry-agents.md, ../features/manufacturing/manufacturing-agent.md, ../services/manufacturing-agent.md, ../services/finance-agent.md, ../features/finance/ai-finance-manager.md, ../services/api-mcp.md, identity-and-auth.md, request-flows.md]
 ---
 

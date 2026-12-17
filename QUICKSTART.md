@@ -2,7 +2,7 @@
 title: Deploy and explore AdventureWorks
 summary: Step-by-step guide to deploying the AdventureWorks Azure demo with the Azure Developer CLI (`azd up`), waiting for the asynchronous seed job, signing in with the demo identities and removing the environment afterwards.
 audience: [operator, demo-presenter]
-components: [app, app-admin, app-manufacturing, api, api-functions, api-mcp, mcp-inspector, manufacturing-agent, finance-agent, seed-job, infra]
+components: [app, app-admin, app-manufacturing, api, api-functions, api-mcp, mcp-inspector, manufacturing-agent, finance-agent, people-agent, executive-agent, seed-job, infra]
 related: [README.md, docs/operations/deployment.md, docs/overview/demo-walkthrough.md, docs/testing/AZURE_AUTHENTICATED_SCRIPTS.md, seed-job/README.md, docs/AZD_DEPLOYER_PERMISSIONS.md]
 ---
 

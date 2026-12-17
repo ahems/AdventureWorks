@@ -52,7 +52,7 @@ public sealed partial class BusinessReviewService
         this.logger = logger;
     }
 
-    // Table properties have a 64 KiB limit even when escaped model output is larger.
+    /// <summary>Splits UTF-8 JSON into numbered binary properties below the 64 KiB Table property limit.</summary>
     internal static TableEntity Row<T>(string partition, string key, T data)
     {
         const int size = 60 * 1024;
@@ -63,6 +63,7 @@ public sealed partial class BusinessReviewService
         return row;
     }
 
+    /// <summary>Reassembles contiguous Body properties in numeric order before deserializing the document.</summary>
     internal static T Read<T>(TableEntity row)
     {
         using var stream = new MemoryStream();
@@ -71,14 +72,17 @@ public sealed partial class BusinessReviewService
         return JsonSerializer.Deserialize<T>(stream) ?? throw new InvalidDataException("Missing review data.");
     }
 
+    /// <summary>Signals a dashboard reread without sending review identifiers or evidence to the group.</summary>
     private Task Notify() => push.SendToGroupAsync("business-reviews", new { @event = "business-reviews-changed" });
 
+    /// <summary>Loads the case and its concurrency token, or reports a missing review as HTTP 404.</summary>
     private async Task<TableEntity> Load(Guid id)
     {
         var row = await reviews.GetEntityIfExistsAsync<TableEntity>("reviews", id.ToString("N"));
         return row.HasValue ? row.Value! : throw new ReviewError("Review not found.", HttpStatusCode.NotFound);
     }
 
+    /// <summary>Exposes activity, expiry and status as queryable columns alongside the serialized review.</summary>
     private static TableEntity Document(BusinessReview review)
     {
         var row = Row("reviews", review.Id.ToString("N"), review);
@@ -88,6 +92,7 @@ public sealed partial class BusinessReviewService
         return row;
     }
 
+    /// <summary>Replaces the expected case version, notifies clients and queues work unless a retry is scheduled.</summary>
     private async Task Persist(BusinessReview review, ETag version)
     {
         await reviews.UpdateEntityAsync(Document(review), version, TableUpdateMode.Replace);
@@ -96,12 +101,14 @@ public sealed partial class BusinessReviewService
             await queue.SendMessageAsync(review.Id.ToString("N"));
     }
 
+    /// <summary>Reads the receiver's policy for a sender, using the pair's defaults when no policy is stored.</summary>
     private async Task<ReviewPolicy> Policy(string source, string target)
     {
         var row = await policies.GetEntityIfExistsAsync<TableEntity>("policies", source + "-" + target);
         return row.HasValue ? Read<ReviewPolicy>(row.Value!) : new(source, target);
     }
 
+    /// <summary>Applies the HR Assistant's intake restrictions to Finance and Manufacturing referrals to People.</summary>
     private async Task<ReviewPolicy> EffectivePolicy(string source, string target, bool automatic)
     {
         var policy = await Policy(source, target);
@@ -216,6 +223,7 @@ public sealed partial class BusinessReviewService
         await Persist(review, row.ETag);
     }
 
+    /// <summary>Lists locally approved, unexpired lessons; remote content is verified separately during recall.</summary>
     private async Task<List<ReviewLesson>> ActiveLessons()
     {
         var result = new List<ReviewLesson>();

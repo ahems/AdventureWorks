@@ -2,7 +2,7 @@
 title: What the AdventureWorks demo demonstrates
 summary: The Azure architecture and engineering patterns the AdventureWorks demo shows — passwordless managed identity, private networking, Data API builder, a self-contained OAuth server, per-tool MCP authorization, Foundry agents, push-based real-time updates, infrastructure-as-code and least-privilege deployment — and the simplifications it accepts as a demo.
 audience: [demo-presenter, developer, security-reviewer]
-components: [app, app-admin, app-manufacturing, api, api-functions, api-mcp, mcp-inspector, manufacturing-agent, seed-job, infra]
+components: [app, app-admin, app-manufacturing, api, api-functions, api-mcp, mcp-inspector, manufacturing-agent, finance-agent, people-agent, executive-agent, seed-job, infra]
 related: [../../README.md, feature-catalog.md, demo-walkthrough.md, ../architecture/system-overview.md, ../architecture/identity-and-auth.md]
 ---
 

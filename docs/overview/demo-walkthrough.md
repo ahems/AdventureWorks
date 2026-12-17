@@ -2,7 +2,7 @@
 title: AdventureWorks demo walkthrough (15–30 minutes)
 summary: Presenter walkthroughs for storefront shopping, the Business Management Portal, Manufacturing, Finance, People and governed executive reviews.
 audience: [demo-presenter]
-components: [app, app-admin, app-manufacturing, mcp-inspector, api-functions, api-mcp, manufacturing-agent]
+components: [app, app-admin, app-manufacturing, mcp-inspector, api-functions, api-mcp, manufacturing-agent, finance-agent, people-agent, executive-agent]
 related: [../../QUICKSTART.md, feature-catalog.md, what-it-demonstrates.md, ../apps/storefront.md, ../apps/admin-portal.md, ../apps/manufacturing-portal.md]
 ---
 
@@ -151,15 +151,16 @@ Every update is pushed by Azure Web PubSub after a server-side change; no page p
 
 ## Two short tours
 
-| Tour | Three scenes (about 30–45 seconds total) |
+| Tour | Reproduce the recording |
 | --- | --- |
-| Manufacturing Portal | As Peter, open **Engineer** to show a BOM or routing, then **Operations → Shop Floor** for live work, then **Admin → AI Agent** to inspect a completed run or a pending proposal. |
-| Business Management Portal | As Ken, show role-aware navigation and **Executive → AI Executive Advisor**, inspect a real case's approval and departmental decisions in **Business Reviews**, then show specialist findings and any limitations. |
+| [Manufacturing Portal](../manufacturing-tour.webm) (39 seconds) | As Peter, open **Engineer**, find **Mountain-100 Silver, 38** and select **View Routing**. Compare the modes under **Admin → AI Agent** without changing them. In **Intelligence → Business Reviews**, read Manufacturing’s contribution to the review from Act 6. |
+| [Business Management Portal](../business-tour.webm) (39 seconds) | As Ken, choose **Profitability** in **Executive → AI Executive Advisor**. Open the case prepared in Act 6 under **Business Reviews**, expand **Decision history**, then compare the departmental findings with the Advisor’s report. |
 
-Use seeded sample data. Before recording, verify that the displayed work order and
-review are present. If an agent run takes longer than the clip, complete it beforehand
-and show its persisted results rather than implying it finished instantly. Record
-after sign-in and keep credentials, employee-level records and trace detail off screen.
+Both clips show the same review from different roles. The Manufacturing Agent's
+order automation is off; Peter's findings come from a separately authorized A2A
+consultation. Each department reported, but Finance and Manufacturing lacked
+complete evidence for the selected dates. **Partial** describes the evidence,
+not a missing approval. A different reporting window can produce a different result.
 
 ## Cost and clean-up notes
 

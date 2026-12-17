@@ -54,6 +54,7 @@ public sealed class BusinessReviewMemory(IConfiguration config, IHttpClientFacto
         return ReadLesson(item);
     }
 
+    /// <summary>Accepts only procedural content for the Advisor with an exact catalog instruction.</summary>
     private static string? ReadLesson(Item item)
     {
         if (item.Kind != Kind) return null;
@@ -72,6 +73,7 @@ public sealed class BusinessReviewMemory(IConfiguration config, IHttpClientFacto
             throw new InvalidDataException("Foundry did not confirm lesson deletion.");
     }
 
+    /// <summary>Returns null for a missing item and rejects responses with a different item ID or lesson scope.</summary>
     private async Task<Item?> GetAsync(string lessonId, string remoteId, CancellationToken ct)
     {
         var scope = Scope(lessonId);
@@ -82,15 +84,18 @@ public sealed class BusinessReviewMemory(IConfiguration config, IHttpClientFacto
         return item;
     }
 
+    /// <summary>Derives a stable Foundry scope from the first 128 bits of the lesson ID's SHA-256 digest.</summary>
     private static string Scope(string lessonId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(lessonId);
         return "review_lesson_" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(lessonId)), 0, 16);
     }
 
+    /// <summary>Rejects empty IDs, dot segments, control characters and path separators before URI escaping.</summary>
     private static bool ValidId(string? id) => !string.IsNullOrWhiteSpace(id) && id is not ("." or "..")
         && !id.Any(c => char.IsControl(c) || c is '/' or '\\');
 
+    /// <summary>Calls the Foundry memory store; an absent item or a no-content deletion returns null.</summary>
     private async Task<T?> SendAsync<T>(HttpMethod method, string? remoteId, object? body, CancellationToken ct)
         where T : class
     {

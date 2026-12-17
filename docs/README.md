@@ -2,7 +2,7 @@
 title: AdventureWorks documentation hub
 summary: Index of all AdventureWorks demo documentation — overview, architecture, apps, features by business domain, security, services, operations, testing and reference — with a one-line description of each page.
 audience: [developer, operator, demo-presenter, security-reviewer, ai-agent]
-components: [app, app-admin, app-manufacturing, api, api-functions, api-mcp, mcp-inspector, manufacturing-agent, finance-agent, people-agent, seed-job, infra]
+components: [app, app-admin, app-manufacturing, api, api-functions, api-mcp, mcp-inspector, manufacturing-agent, finance-agent, people-agent, executive-agent, seed-job, infra]
 related: [../README.md, ../QUICKSTART.md, glossary.md, ../llms.txt]
 ---
 
@@ -39,11 +39,14 @@ Unfamiliar terms are defined in the [glossary](glossary.md).
 
 ![AdventureWorks ideal production reference architecture](AdventureWorks-Reference-Architecture.svg)
 
-The diagram above shows the ideal production reference architecture; the media assets
-(`AdventureWorks-Reference-Architecture.svg`, `adventureworks-demo.gif`, `adventureworks-demo.webm`)
-live in this folder.
+The diagram shows a target architecture. For the services deployed by `azd up`,
+see the [system overview](architecture/system-overview.md).
 
 ## 4. Apps
+
+Watch the [storefront overview](adventureworks-demo.webm), [Manufacturing Portal](manufacturing-tour.webm)
+and [Business Management Portal](business-tour.webm) tours, or follow the
+[presenter walkthrough](overview/demo-walkthrough.md).
 
 - [Storefront](apps/storefront.md) — public React shop on Static Web Apps: catalog, cart, checkout, AI.
 - [Business Management Portal](apps/admin-portal.md) — commerce operations and role-gated Finance, People and Executive workspaces.

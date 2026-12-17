@@ -15,6 +15,7 @@ namespace api_functions.Services;
 /// <summary>Calls the Executive Advisor and the read-only A2A specialist using Foundry workload authentication.</summary>
 public sealed class ReviewAgentClient(IConfiguration config, IHttpClientFactory clients, DefaultAzureCredential credential)
 {
+    /// <summary>Reads an endpoint setting and reports its name when deployment configuration is missing.</summary>
     private string Required(string key) => config[key] ?? throw new InvalidOperationException($"{key} is required.");
 
     /// <summary>Requests a bounded planning or synthesis summary through the hosted Responses endpoint.</summary>
@@ -34,6 +35,7 @@ public sealed class ReviewAgentClient(IConfiguration config, IHttpClientFactory 
         return Text(result.RootElement, "summary", 3000);
     }
 
+    /// <summary>Requires a nonblank response field within the specified character limit.</summary>
     private static string Text(JsonElement element, string key, int limit)
     {
         var text = element.GetProperty(key).GetString();
@@ -41,6 +43,7 @@ public sealed class ReviewAgentClient(IConfiguration config, IHttpClientFactory 
         return text;
     }
 
+    /// <summary>Derives a department's cost from observed metrics, excluding empty samples and unpriced overtime.</summary>
     internal static CostEvidence? Cost(BusinessReview review, string department, Dictionary<string, decimal> metrics)
     {
         var (count, component) = department switch
@@ -94,6 +97,7 @@ public sealed class ReviewAgentClient(IConfiguration config, IHttpClientFactory 
         return Parse(rpc, contextId, department, timer.ElapsedMilliseconds) with { Costs = cost == null ? [] : [cost] };
     }
 
+    /// <summary>Correlates a single A2A reply with its request and extracts bounded findings and optional usage.</summary>
     internal static ReviewTask Parse(JsonElement rpc, string context, string department, long duration)
     {
         if (rpc.TryGetProperty("error", out _) || rpc.GetProperty("jsonrpc").GetString() != "2.0" ||

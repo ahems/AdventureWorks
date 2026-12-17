@@ -1048,7 +1048,7 @@ reconciles, so its Customer-bound evidence can close the ownership umbrella.
   - Denied: anonymous checkout, a foreign customer checking out to the owner's
     address, and consumer self-cancel and manufacturing cancel through DAB. The
     order must remain in process after the denied cancels.
-  - Admin cancellation: the Admin UI's Functions route
+  - Order cancellation: the Business Management Portal's Functions route
     `POST /api/orders/{id}/cancel` sets Status 6, and a separate read confirms it.
   - Reads: the owner can read the header (DAB `customer_id` policy) and its line
     (Functions); a foreign customer and anonymous callers cannot.

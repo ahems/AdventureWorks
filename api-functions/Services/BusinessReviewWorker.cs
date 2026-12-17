@@ -11,6 +11,7 @@ namespace api_functions.Services;
 
 public sealed partial class BusinessReviewService
 {
+    /// <summary>Revalidates up to four executive lessons backed by accepted work in the requested departments.</summary>
     private async Task<string[]> Recall(BusinessReview review, CancellationToken ct)
     {
         if (review.Origin != "Executive") return [];
@@ -29,6 +30,7 @@ public sealed partial class BusinessReviewService
         return recalled.Values.ToArray();
     }
 
+    /// <summary>Claims an authorized consultation, rechecks consent before delegation and records the outcome for retries.</summary>
     private async Task<ReviewTask> Consult(BusinessReview review, ReviewTask task, CancellationToken ct)
     {
         if (task.Status != "Authorized") return task;

@@ -2,7 +2,7 @@
 title: AdventureWorks feature catalog
 summary: AdventureWorks features across the storefront, Business Management Portal, Manufacturing Portal and MCP Inspector, with routes, backends and guides.
 audience: [demo-presenter, developer, ai-agent]
-components: [app, app-admin, app-manufacturing, api, api-functions, api-mcp, mcp-inspector, manufacturing-agent]
+components: [app, app-admin, app-manufacturing, api, api-functions, api-mcp, mcp-inspector, manufacturing-agent, finance-agent, people-agent, executive-agent]
 related: [what-it-demonstrates.md, demo-walkthrough.md, ../apps/storefront.md, ../apps/admin-portal.md, ../apps/manufacturing-portal.md, ../reference/functions-routes.md]
 ---
 

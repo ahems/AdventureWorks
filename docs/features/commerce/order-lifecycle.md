@@ -108,7 +108,7 @@ flowchart TD
 | `POST /api/orders/begin-processing-order` | Start pipeline processing for an order |
 | `POST /api/orders/{id}/cancel` | Cancel one order |
 
-Admin cancel calls `POST /api/orders/{id}/cancel`. The function sets `Status = 6` only when the order is still Pending (1), Approved (2) or Backordered (3), as one conditional update. It returns HTTP 409 for Rejected, Shipped, Cancelled or Delivered orders and HTTP 404 for unknown ids. On success it sends a generic `order-status-changed` signal to the `orders` group. The admin app no longer writes order status through DAB.
+The Business Management Portal calls `POST /api/orders/{id}/cancel`. The function sets `Status = 6` in one conditional update only for Pending (1), Approved (2) or Backordered (3) orders. It returns HTTP 409 for Rejected, Shipped, Cancelled or Delivered orders and HTTP 404 for unknown IDs. On success it sends a generic `order-status-changed` signal to the `orders` group.
 
 ### B2B store orders and AI orders
 
