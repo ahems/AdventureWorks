@@ -72,7 +72,10 @@ public class BusinessReviewEvidenceTests
         store.UpdatedAt = DateTimeOffset.UtcNow.AddDays(-31);
         Assert.Null(await memory.RecallAsync("lesson", id, default));
         store.UpdatedAt = DateTimeOffset.UtcNow;
-        store.Text = "An unapproved edit";
+        store.Instruction = "An unapproved edit";
+        Assert.Null(await memory.RecallAsync("lesson", id, default));
+        store.Instruction = BusinessReviewMemory.LessonOptions[1];
+        store.ApplicableTo = "An unapproved context";
         Assert.Null(await memory.RecallAsync("lesson", id, default));
         await memory.ForgetAsync("lesson", id, default);
         Assert.Equal(1, store.Deletes);
@@ -96,7 +99,8 @@ public class BusinessReviewEvidenceTests
         public int Requests { get; private set; }
         public int Deletes { get; private set; }
         public string? Scope { get; private set; }
-        public string? Text { get; set; }
+        public string? Instruction { get; set; }
+        public string? ApplicableTo { get; set; }
         public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 
         public BusinessReviewMemory Client() => new(
@@ -119,7 +123,12 @@ public class BusinessReviewEvidenceTests
                 Assert.Equal(3, body.EnumerateObject().Count());
                 Assert.Equal("procedural", body.GetProperty("kind").GetString());
                 Scope = body.GetProperty("scope").GetString();
-                Text = body.GetProperty("content").GetString();
+                using var procedure = JsonDocument.Parse(body.GetProperty("content").GetString()!);
+                var procedureBody = procedure.RootElement;
+                Instruction = procedureBody.GetProperty("instruction").GetString();
+                ApplicableTo = procedureBody.GetProperty("applicable_to").GetString();
+                Assert.Contains(Instruction, BusinessReviewMemory.LessonOptions);
+                Assert.False(string.IsNullOrWhiteSpace(ApplicableTo));
             }
             else if (request.Method == HttpMethod.Delete)
             {
@@ -135,7 +144,10 @@ public class BusinessReviewEvidenceTests
             {
                 Content = JsonContent.Create(new
                 {
-                    memory_id = "memory-1", scope = Scope, content = Text, kind = "procedural",
+                    memory_id = "memory-1", scope = Scope, content = JsonSerializer.Serialize(new
+                    {
+                        instruction = Instruction, applicable_to = ApplicableTo,
+                    }), kind = "procedural",
                     updated_at = UpdatedAt.ToUnixTimeSeconds()
                 })
             };

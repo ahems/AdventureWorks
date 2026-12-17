@@ -212,6 +212,10 @@ The storefront has no `/oauth/callback` page: it signs in with the custom
 loopback redirects are registered by the server but no app is run locally; all
 apps are deployed and tested in Azure.
 
+The Manufacturing client can request `collaboration.read` for the
+Functions audience so manufacturing engineers can see and respond to their
+assigned Business Reviews. Role and review-level authorization still apply.
+
 ### Random demo-consumer sign-in
 
 The storefront also offers **Sign in as a random user**. Its

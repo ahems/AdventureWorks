@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Azure.Core;
 using Microsoft.Extensions.Configuration;
@@ -26,6 +27,7 @@ public sealed class BusinessReviewMemory(IConfiguration config, IHttpClientFacto
 
     private const string Store = "business_review_lessons";
     private const string Kind = "procedural";
+    private const string ApplicableTo = "An approved AdventureWorks business review lesson for the Executive Advisor.";
     private static readonly TokenRequestContext TokenScope = new(["https://ai.azure.com/.default"]);
 
     public async Task<string> RememberAsync(string lessonId, string text, CancellationToken ct)
@@ -34,8 +36,9 @@ public sealed class BusinessReviewMemory(IConfiguration config, IHttpClientFacto
             throw new ArgumentException("Only a catalog lesson can be stored.", nameof(text));
 
         var scope = Scope(lessonId);
-        var item = await SendAsync<Item>(HttpMethod.Post, null, new { scope, content = text, kind = Kind }, ct);
-        if (item is null || item.Scope != scope || item.Kind != Kind || item.Content != text || !ValidId(item.MemoryId))
+        var content = JsonSerializer.Serialize(new ProceduralContent(ApplicableTo, text));
+        var item = await SendAsync<Item>(HttpMethod.Post, null, new { scope, content, kind = Kind }, ct);
+        if (item is null || item.Scope != scope || !ValidId(item.MemoryId) || ReadLesson(item) != text)
             throw new InvalidDataException("Foundry did not confirm the requested lesson.");
         return item.MemoryId;
     }
@@ -43,12 +46,18 @@ public sealed class BusinessReviewMemory(IConfiguration config, IHttpClientFacto
     public async Task<string?> RecallAsync(string lessonId, string remoteId, CancellationToken ct)
     {
         var item = await GetAsync(lessonId, remoteId, ct);
-        if (item is null || item.Kind != Kind ||
-            item.UpdatedAt <= DateTimeOffset.UtcNow.AddDays(-RetentionDays).ToUnixTimeSeconds() ||
-            !LessonOptions.Contains(item.Content, StringComparer.Ordinal))
+        if (item is null || item.UpdatedAt <= DateTimeOffset.UtcNow.AddDays(-RetentionDays).ToUnixTimeSeconds())
             return null;
 
-        return item.Content;
+        return ReadLesson(item);
+    }
+
+    private static string? ReadLesson(Item item)
+    {
+        if (item.Kind != Kind) return null;
+        var content = JsonSerializer.Deserialize<ProceduralContent>(item.Content);
+        return content?.ApplicableTo == ApplicableTo && LessonOptions.Contains(content.Instruction, StringComparer.Ordinal)
+            ? content.Instruction : null;
     }
 
     public async Task ForgetAsync(string lessonId, string remoteId, CancellationToken ct)
@@ -105,5 +114,7 @@ public sealed class BusinessReviewMemory(IConfiguration config, IHttpClientFacto
 
     private sealed record Item([property: JsonPropertyName("memory_id")] string MemoryId,
         string Scope, string Kind, string Content, [property: JsonPropertyName("updated_at")] long UpdatedAt);
+    private sealed record ProceduralContent([property: JsonPropertyName("applicable_to")] string ApplicableTo,
+        [property: JsonPropertyName("instruction")] string Instruction);
     private sealed record Deletion([property: JsonPropertyName("memory_id")] string MemoryId, bool Deleted);
 }

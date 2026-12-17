@@ -46,8 +46,10 @@ are implemented in source. Azure execution is not yet verified. The existing dep
    that an intervention caused savings.
 6. After acceptance, Ken can promote a catalog lesson with a source and approver.
    The 30-day `business_review_lessons` Foundry Memory Store contains only procedural
-   items. Recall is executive-only, requires an overlapping accepted department
-   and checks the source index and returned item. Forget retires the reference
+   items. Functions writes the catalog lesson as the `instruction` of a JSON
+   record with a fixed `applicable_to` value. Recall is executive-only, requires
+   an overlapping accepted department, and checks the source index and returned
+   item. Forget retires the reference
    before remote deletion; the maintenance timer retries cleanup. There is no
    shared transcript. Jean sees sanitized technical activity, never objectives,
    personal records, findings, lessons or cost values.

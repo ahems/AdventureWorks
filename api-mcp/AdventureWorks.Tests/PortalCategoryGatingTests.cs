@@ -41,7 +41,7 @@ public class PortalCategoryGatingTests : IClassFixture<OAuthTestFactory>
             Subject = "77777777-0000-0000-0000-000000000002",
             Category = UserCategories.Manufacturing,
             Roles = new[] { ApplicationRoles.ManufacturingEngineer },
-            Scopes = new[] { OAuthScopes.McpAccess, OAuthScopes.ProductsRead },
+            Scopes = new[] { OAuthScopes.McpAccess, OAuthScopes.ProductsRead, OAuthScopes.CollaborationRead },
             DisplayName = "Gate Engineer",
             BusinessEntityId = 7002,
         });
@@ -71,6 +71,19 @@ public class PortalCategoryGatingTests : IClassFixture<OAuthTestFactory>
         Assert.Equal(HttpStatusCode.Found, response.StatusCode);
         var q = Parse(response.Headers.Location!.Query);
         Assert.False(string.IsNullOrEmpty(q.GetValueOrDefault("code")));
+    }
+
+    [Fact]
+    public async Task Manufacturing_client_can_authorize_collaboration_for_functions()
+    {
+        var client = CreateClient();
+        await LoginAsync(client, "gate-mfg@demo.test", "pw");
+
+        var response = await client.GetAsync(AuthorizeQuery(MfgClient, MfgRedirect, "review",
+            $"mcp.access products.read {OAuthScopes.CollaborationRead}", OAuthTestFactory.FunctionsResourceIdentifier));
+
+        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        Assert.False(string.IsNullOrEmpty(Parse(response.Headers.Location!.Query).GetValueOrDefault("code")));
     }
 
     [Theory]
@@ -133,14 +146,15 @@ public class PortalCategoryGatingTests : IClassFixture<OAuthTestFactory>
         Assert.Equal(HttpStatusCode.Found, response.StatusCode);
     }
 
-    private static string AuthorizeQuery(string clientId, string redirect, string state)
+    private static string AuthorizeQuery(string clientId, string redirect, string state,
+        string scope = "mcp.access products.read", string resource = OAuthTestFactory.DabResourceIdentifier)
     {
         var challenge = Convert.ToBase64String(SHA256.HashData(Encoding.ASCII.GetBytes(Verifier)))
             .TrimEnd('=').Replace('+', '-').Replace('/', '_');
         return $"/authorize?client_id={clientId}&redirect_uri={Uri.EscapeDataString(redirect)}" +
-               $"&response_type=code&scope={Uri.EscapeDataString("mcp.access products.read")}&state={state}" +
+               $"&response_type=code&scope={Uri.EscapeDataString(scope)}&state={state}" +
                $"&code_challenge={challenge}&code_challenge_method=S256" +
-               $"&resource={Uri.EscapeDataString(OAuthTestFactory.DabResourceIdentifier)}";
+               $"&resource={Uri.EscapeDataString(resource)}";
     }
 
     private static readonly string Verifier = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))

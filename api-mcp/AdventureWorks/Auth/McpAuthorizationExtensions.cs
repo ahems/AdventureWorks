@@ -394,7 +394,11 @@ public static class McpAuthorizationExtensions
 
         options.Clients.Add(BuildClient("adventureworks-manufacturing", "AdventureWorks Manufacturing",
             config, new[] { "OAUTH_MANUFACTURING_REDIRECT_URIS", "MANUFACTURING_APP_URL", "SERVICE_APP_MANUFACTURING_URL" },
-            new[] { OAuthScopes.McpAccess, OAuthScopes.RealtimeConnect, OAuthScopes.ProductsRead, OAuthScopes.InventoryRead, OAuthScopes.ManufacturingRead, OAuthScopes.ManufacturingWrite },
+            new[]
+            {
+                OAuthScopes.McpAccess, OAuthScopes.RealtimeConnect, OAuthScopes.ProductsRead, OAuthScopes.InventoryRead,
+                OAuthScopes.ManufacturingRead, OAuthScopes.ManufacturingWrite, OAuthScopes.CollaborationRead,
+            },
             allowedCategories: new[] { UserCategories.Manufacturing }));
 
         options.Clients.Add(BuildClient("adventureworks-inspector", "AdventureWorks Hosted Inspector",
