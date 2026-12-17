@@ -1,6 +1,6 @@
 ---
 title: Troubleshooting
-summary: Symptom, cause and policy-compliant fix for the problems most often seen when deploying, testing and developing the AdventureWorks demo.
+summary: Symptoms, causes and fixes for common problems when deploying, testing and developing AdventureWorks.
 audience: [developer, operator, demo-presenter, ai-agent]
 components: [azd, seed-job, api, api-functions, api-mcp, app, app-admin, app-manufacturing, infra]
 related:
@@ -13,7 +13,7 @@ related:
 
 # Troubleshooting
 
-This page lists common problems as symptom, cause and fix. Every fix follows the [demo/POC policy](../../.github/copilot-instructions.md#azure-environment-policy-demopoc-only):
+This page lists common problems as symptom, cause and fix. Follow the [deployment lifecycle](deployment.md):
 
 - Diagnose with read-only tools.
 - Fix the source, Bicep, seed script or hook.
@@ -29,7 +29,8 @@ Never repair deployed resources by hand.
 | Pages are empty, or `/health` shows seed data as not ready, right after `azd up` | The seed job runs asynchronously for about 15 minutes after `azd up` returns | Wait. Track progress on the storefront `/health` page or with the read-only `az containerapp job execution list --name <seed-job-name> --resource-group <resource-group>`. |
 | The seed execution failed | Usually a CSV/schema problem or SQL identity propagation | Read the execution logs and check [Seed job troubleshooting](../services/seed-job.md). Fix the seed scripts or CSVs, then ask the user to recreate the environment. Do not re-run or patch the job in place. |
 | `azd deploy` finished but data or schema did not change | `azd deploy` does not run `postprovision.sh` or the seed job, and the seed uses `SEED_SKIP_EXISTING=true` | Seed and schema changes need a user-run recreation. |
-| `azd up` fails on the `manufacturing-agent` service or reports a missing extension | The hosted agent requires the `azure.ai.agents` azd extension | Install or upgrade the extension. CI pins azd 1.39.1 with `azure.ai.agents` 1.2.0; see [CI/CD](ci-cd.md#deploy-workflow). |
+| `azd up` fails on a hosted agent or reports a missing extension | Hosted services require the `azure.ai.agents` azd extension | Install or upgrade the extension. CI pins azd 1.39.1 with `azure.ai.agents` 1.2.0; see [CI/CD](ci-cd.md#deploy-workflow). |
+| Deployment reports a missing Executive Advisor or native A2A endpoint | The hosted deployment did not publish an expected project endpoint, or the specialist agent card was not available | Check the `executive-agent` and `review-specialist` deploy output and the hook messages. Retry through the documented service deployment after correcting the source or deployment inputs; do not set a substitute endpoint by hand. |
 | Provisioning fails with `AuthorizationFailed` on `roleAssignments/write` | The deployer has Contributor only | An administrator grants the constrained role described in [Deployer permissions](../AZD_DEPLOYER_PERMISSIONS.md). |
 | `Deploy-Application-Insights` fails with workspace `ResourceNotFound` even though the workspace later exists | A workspace property was read before its creating module completed | Export the customer ID through the workspace module's `logAnalyticsWorkspaceId` output, not an independent `existing` resource property read. This dependency is covered by the compiled-template regression test. Use the corrected source in a fresh user-run deployment; do not repair the partial environment in place. |
 | A remote-build service or the hosted `manufacturing-agent` fails with `CS2001: Source file '.../../...' could not be found` | ACR remote builds and hosted-agent code packages receive only the service's `project` folder, so a project file linked from outside it is missing | Keep shared source inside the remote-built service (for example `api-mcp`) and link it from directly published projects such as `api-functions`. The hosted agent keeps byte-identical copies of the shared telemetry files. `tests/scripts/test_remote_build_contexts.py` guards both rules. |

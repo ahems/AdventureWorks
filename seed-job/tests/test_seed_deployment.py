@@ -166,7 +166,7 @@ start_seed_job seed-job test-rg
         self.assertIn("resource seedAcrPull", seed_job)
         self.assertIn("module database 'modules/database.bicep'", main)
         self.assertIn("module containerAppSeedJob 'modules/aca-seed-job.bicep'", main)
-        # New orders reach the Functions app through CES; Change Tracking is no longer enabled.
+        # Change Event Streaming is the only SQL change feed for new orders.
         self.assertNotIn('CHANGE_TRACKING', seed)
         self.assertIn("('Sales.SalesOrderHeader')", (ROOT / "seed-job/sql/change-event-streaming.sql").read_text())
         self.assertLess(seed.index("Initialize-RuntimeDatabaseAccess"), seed.index("Dropping ALL user objects"))

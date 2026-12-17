@@ -121,7 +121,7 @@ The receipt queue produces a PDF in the private `adventureworks-receipts` contai
 Events on the `orders` group are sanitized to a generic `orders-changed` signal before
 they leave the server. See [real-time eventing](realtime-eventing.md).
 
-## 4. Admin data call with a DAB role
+## 4. Business Management Portal data call with a DAB role
 
 Employees sign in with Authorization Code + PKCE. Every DAB request includes the bearer
 token and an `X-MS-API-ROLE` header naming one of the roles in the token.
@@ -130,7 +130,7 @@ token and an `X-MS-API-ROLE` header naming one of the roles in the token.
 sequenceDiagram
   autonumber
   actor E as Employee
-  participant ADM as Admin portal
+  participant ADM as Business Management Portal
   participant AS as api-mcp
   participant DAB as DAB API
   participant SQL as Azure SQL
@@ -181,7 +181,7 @@ sequenceDiagram
 ```
 
 The service token never widens access: the user's own scope has already been checked.
-Forty Functions routes are reachable this way. The tool-to-scope list is in
+The tool-to-scope list is in
 [TOOL_SCOPE_MATRIX.md](../features/mcp-oauth/TOOL_SCOPE_MATRIX.md).
 
 ## 6. Storefront AI chat (delegated MCP token)
@@ -245,6 +245,37 @@ Modes: Off (0, default), ReadOnly (1), ProposePending (2) and FullyAutonomous (3
 Failed calls are retried with exponential backoff (10 s × 2^n, up to 8 attempts). See
 [manufacturing agent](../features/manufacturing/manufacturing-agent.md) and the
 [hosted agent service](../services/manufacturing-agent.md).
+
+## 8. Governed executive review
+
+```mermaid
+sequenceDiagram
+  actor Ken as Executive
+  actor Dept as Department owner
+  participant FN as Functions governance and workflow
+  participant State as Review state and checkpoints
+  participant Advisor as Foundry Executive Advisor
+  participant A2A as Foundry-hosted A2A specialist
+  participant SQL as Azure SQL
+  Ken->>FN: Submit a bounded review scope
+  FN->>State: Persist review and approval request
+  Ken->>FN: Authorize scope
+  Dept->>FN: Accept or refuse delegated scope
+  FN->>State: Recheck decisions, deadline and budget
+  FN->>Advisor: Plan the approved review (Responses)
+  loop Authorized departments only
+    FN->>SQL: Read scoped aggregates
+    FN->>A2A: Discover card and SendMessage with allowed aggregate evidence
+    A2A-->>FN: Read-only specialist findings
+  end
+  FN->>FN: Reconcile evidence and apply completeness rules
+  FN->>Advisor: Synthesize reconciled findings (Responses)
+  FN->>State: Save report and signal authorized clients
+```
+
+Receiver refusal blocks that branch. The workflow can return a partial report; a
+missing or invalid branch is not filled in by the model. Endorsement records advice,
+not permission to change business data. See [governed business reviews](../features/executive/business-reviews.md).
 
 ## Related documentation
 

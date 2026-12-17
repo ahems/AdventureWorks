@@ -12,7 +12,7 @@ related:
 
 # Monitoring and telemetry
 
-AdventureWorks configures one solution-wide workspace-based Application Insights resource (`av-appinsights-<token>`). Configuration is not proof of export or ingestion: service roles, timestamps, sampling and source failures determine observed coverage. The protected admin `/monitoring` dashboard complements readiness, not replaces it. Snapshot reads are pure; explicit capture controls mutate bounded control metadata. Fix problems in source/IaC and follow the [demo deployment policy](deployment.md), never repair Azure in place. See the [signal contract](../reference/telemetry-contract.md) and [validation walkthrough](../testing/OBSERVABILITY_VALIDATION.md).
+AdventureWorks configures one solution-wide workspace-based Application Insights resource (`av-appinsights-<token>`). Configuration is not proof of export or ingestion: service roles, timestamps, sampling and source failures determine observed coverage. The protected admin `/monitoring` dashboard complements readiness checks. Snapshot reads are pure; explicit capture controls mutate bounded control metadata. Fix problems in source/IaC and follow the [deployment lifecycle](deployment.md), rather than repairing Azure in place. See the [signal contract](../reference/telemetry-contract.md) and [validation walkthrough](../testing/OBSERVABILITY_VALIDATION.md).
 
 ## Resources
 
@@ -165,11 +165,11 @@ The connection string is **not a secret**. It only allows telemetry to be sent, 
 | `api` (DAB) | Built-in DAB telemetry (`runtime.telemetry.application-insights` in [`dab-config.json`](../../api/dab-config.json)) | `DataApiBuilder` |
 | `api-functions` | OpenTelemetry-mode Functions host + supported worker defaults and Application Insights 3.x worker provider | `av-func-<token>` / configured worker resource |
 | `api-mcp` | Compatible Application Insights 3.x/OpenTelemetry provider, one exporter owner | `[av-env-<token>]/api-mcp` (the Container Apps resource prefixes the environment; match with `endswith "api-mcp"`) |
-| `manufacturing-agent` | Hosted-agent OpenTelemetry (`OTEL_SERVICE_NAME` in [`azure.yaml`](../../azure.yaml)) | `manufacturing-agent` |
+| Manufacturing, Finance and People hosted agents | Hosted-agent OpenTelemetry (`OTEL_SERVICE_NAME` and `APPLICATIONINSIGHTS_CONNECTION_STRING` in [`azure.yaml`](../../azure.yaml)) | `manufacturing-agent`, `finance-agent`, `people-agent` |
 | `mcp-inspector` | [`telemetry.mjs`](../../mcp-inspector/telemetry.mjs): request telemetry with fixed route labels | `mcp-inspector` |
 | `seed-job` | [`SeedTelemetry.psm1`](../../seed-job/SeedTelemetry.psm1): custom events only | `seed-job` |
 
-Server-side services read `APPLICATIONINSIGHTS_CONNECTION_STRING`. Missing configuration does not prove health. Do not initialize a second Azure Monitor distro alongside Application Insights 3.x; each service has one export owner. The hosted agent retains its built-in exporter and DAB its vendor-supported pipeline.
+The Executive Advisor and Business Review Specialist declare distinct `OTEL_SERVICE_NAME` values (`executive-agent` and `review-specialist`), but `azure.yaml` does not pass them the application-wide Application Insights connection string. Check Foundry and the review workflow's own status and audit view; do not infer Application Insights coverage from a service name or include review content in rich capture. Do not initialize a second Azure Monitor distro alongside Application Insights 3.x. The instrumented hosted agents retain their built-in exporter and DAB its vendor-supported pipeline.
 
 ## Sampling and trace correlation
 

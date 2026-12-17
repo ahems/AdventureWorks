@@ -26,15 +26,15 @@ The repository has two GitHub Actions workflows in [`.github/workflows/`](../../
 | Job | What it runs |
 | --- | --- |
 | `auth-offline` | `bash tests/scripts/validate-auth.sh --offline`. It needs no Azure login, secrets or deployed calls. The job fails if any assertion fails or if any required deterministic gate does not pass. Exit code 2 is accepted only for live coverage that is explicitly blocked. JSON, JUnit and TRX evidence is uploaded as the `authentication-offline` artifact. |
-| `build-check` | `docker build` of `api`, `seed-job`, `api-mcp`, `app-admin`, `app-manufacturing`, `mcp-inspector`, `manufacturing-agent`, `finance-agent` and `.devcontainer`, plus `dotnet publish` of `api-functions` |
-| `offline-tests` | `npm run typecheck` for the three frontends, `app-admin` and `app-manufacturing` Vitest, storefront and `mcp-inspector` `node --test`, the offline frontend harnesses in `tests/scripts`, `pytest tests/scripts`, seed-job Python tests and `dotnet build` of `manufacturing-agent` and `finance-agent`. Each step runs even if an earlier one fails; the final step fails the job and names every failed step. |
+| `build-check` | `docker build` of `api`, `seed-job`, `api-mcp`, `app-admin`, `app-manufacturing`, `mcp-inspector`, `manufacturing-agent`, `finance-agent`, `people-agent` and `.devcontainer`, plus `dotnet publish` of `api-functions` |
+| `offline-tests` | `npm run typecheck` for the three frontends, `app-admin` and `app-manufacturing` Vitest, storefront and `mcp-inspector` `node --test`, the offline frontend harnesses in `tests/scripts`, `pytest tests/scripts`, seed-job and AI Quality Python tests, and `dotnet build` of `manufacturing-agent`, `finance-agent` and `people-agent`. Each step runs even if an earlier one fails; the final step fails the job and names every failed step. |
 | `swa-build` | `swa build adventure-eshop` for the storefront |
 
 The workflow uses Node.js 24 and Python 3.12 and needs no Azure credentials. It does not run linters, the seed PowerShell tests or any deployed check; see [Testing strategy](../testing/testing-strategy.md#what-ci-covers).
 
 ## Deploy workflow
 
-`azd-up-service-principal.yml` gives the user a second way to start the same lifecycle that `azd up` runs locally. It runs the existing hooks and does not reimplement provisioning. Starting it creates a new disposable demo environment, so treat it like a user-run `azd up`.
+`azd-up-service-principal.yml` gives the operator a second way to start the same lifecycle that `azd up` runs locally. It runs the existing hooks and does not reimplement provisioning. It requires a new environment name and is not a service redeploy workflow.
 
 **Inputs**
 
@@ -49,7 +49,7 @@ The workflow uses Node.js 24 and Python 3.12 and needs no Azure credentials. It 
 **Steps**
 
 1. Logs in to Azure CLI and azd with GitHub OIDC; no client secret is stored. A workflow-only wrapper (`scripts/utilities/github-oidc-az.py`) renews the short-lived assertion during long runs.
-2. Installs azd 1.39.1 and the `azure.ai.agents` 1.2.0 extension, which the hosted manufacturing agent requires.
+2. Installs azd 1.39.1 and the `azure.ai.agents` 1.2.0 extension required by the five hosted agents.
 3. Sets `DEPLOYER_PRINCIPAL_TYPE=ServicePrincipal` and runs `azd up --no-prompt`.
 4. Confirms that temporary SQL and Key Vault network access has been removed. The run summary lists the app URLs, storefront health page, seed job and exact execution name.
 5. Removes the temporary Azure CLI credentials in an always-run step.

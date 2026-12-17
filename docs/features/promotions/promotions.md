@@ -17,7 +17,7 @@ Promotions are AdventureWorks special offers (`Sales.SpecialOffer`) linked to pr
 
 ## What it does
 
-- **Promotions page** (`/promotions` in the admin app): create, edit, delete and assign products to special offers.
+- **Sales → Promotions** (`/promotions` in the Business Management Portal): create, edit, delete and assign products to special offers.
 - **AI promotion wizard:** describe a promotion type and category; the agent proposes the discount, dates, description and products. Ask follow-up questions to refine it.
 - **Translation:** translate a promotion description into the storefront languages.
 - **Auto-promotions** (`/auto-promotions`): automatically create a promotion every N consumer or store orders.
@@ -26,7 +26,7 @@ Promotions are AdventureWorks special offers (`Sales.SpecialOffer`) linked to pr
 
 ## Try it
 
-- **UI:** in the admin app open **Promotions → Generate with AI**, or **Auto-promotions** to view the thresholds.
+- **UI:** under **Sales**, open **Promotions → Generate with AI**, or **Auto-Promotions** to view the thresholds.
 - **API** (read-only):
 
   ```bash
@@ -105,7 +105,7 @@ the full evidence. The ordinary config response is unchanged.
 History is stored in the existing `awAutoPromotionConfig` table using `activities`,
 `activity-details` and `activity-manifests` partitions. Detail strings are split
 into separate rows to preserve long responses. Records survive counter resets
-for the demo environment's lifetime; no new provisioning is required. Activities
+until the backing environment is deleted; no new provisioning is required. Activities
 before this feature was installed cannot be reconstructed. Updates are pushed
 through the existing `promotions` Web PubSub group, without polling.
 

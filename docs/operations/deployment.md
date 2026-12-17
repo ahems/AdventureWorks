@@ -1,8 +1,8 @@
 ---
 title: Deployment lifecycle
-summary: How azd provisions and deploys the AdventureWorks demo, what each lifecycle hook does, what agents may run, and how the user recreates a disposable environment.
+summary: How azd provisions and deploys AdventureWorks, what the lifecycle hooks do, and how the operator recreates an environment when required.
 audience: [developer, operator, ai-agent]
-components: [azd, infra, scripts, seed-job, api, api-functions, api-mcp, app, app-admin, app-manufacturing, manufacturing-agent, finance-agent, mcp-inspector]
+components: [azd, infra, scripts, seed-job, api, api-functions, api-mcp, app, app-admin, app-manufacturing, manufacturing-agent, finance-agent, people-agent, executive-agent, review-specialist, mcp-inspector]
 related:
   - docs/operations/ci-cd.md
   - docs/operations/wsl-deployment.md
@@ -15,7 +15,7 @@ related:
 
 # Deployment lifecycle
 
-The demo is deployed with the Azure Developer CLI (azd). One `azd up` provisions the Bicep infrastructure, runs Bash lifecycle hooks and deploys nine services. The database seed job then keeps running asynchronously. Every environment is a disposable demo, and there is no production environment.
+AdventureWorks is deployed with the Azure Developer CLI (azd). One `azd up` provisions the Bicep infrastructure, runs Bash lifecycle hooks and deploys the 12 services declared in `azure.yaml`. The database seed job continues asynchronously.
 
 ## Who may run what
 
@@ -23,15 +23,15 @@ The demo is deployed with the Azure Developer CLI (azd). One `azd up` provisions
 | --- | --- | --- |
 | `azd deploy --no-prompt` (optionally `azd deploy <service> --no-prompt`) | Users and agents | Redeploys source changes to existing infrastructure, then runs the deploy hooks |
 | `azd env get-value KEY --no-prompt` | Users and agents | Read only the values you need; do not dump the environment |
-| `azd provision`, `azd up`, `azd down`, environment recreation | **User only** | Infrastructure changes and fresh databases take a long time and delete data |
+| `azd provision`, `azd up`, `azd down`, environment recreation | **User only** | Provisioning can take time; teardown and recreation delete data |
 
-Fix problems in source code, Bicep, seed scripts or hooks, then redeploy. Do not patch Azure resources, app settings or the database by hand, and do not start repair jobs. This is the [demo/POC policy](../../.github/copilot-instructions.md#azure-environment-policy-demopoc-only). If a change needs new infrastructure or a fresh database, ask the user to [recreate the environment](#recreating-the-environment).
+Fix problems in source code, Bicep, seed scripts or hooks, then redeploy. Do not patch Azure resources, app settings or the database by hand, and do not start repair jobs. If a change needs new infrastructure or a fresh database, the operator must [recreate the environment](#recreating-the-environment).
 
 Before the first deployment, the deploying identity needs Contributor plus a constrained role-assignment permission. See [Deployer permissions](../AZD_DEPLOYER_PERMISSIONS.md). For Windows, see [Deploying from Windows with WSL](wsl-deployment.md).
 
 The monitoring extension provisions `awMonitoringCapture`, workspace/resource-scoped
 read permissions, a reusable workbook and aggregated Azure Monitor alerts. These
-infrastructure changes require a **user-created fresh demo environment**, not an
+infrastructure changes require a **user-created fresh environment**, not an
 agent-run in-place repair. The reviewed deployer role allowlist now includes
 Monitoring Reader and Log Analytics Reader; a subscription administrator must
 update an older conditional deployment grant before the user's normal deployment.
@@ -58,7 +58,7 @@ sequenceDiagram
     H->>S: "build seed image in ACR, start job (async)"
     H->>A: "Key Vault signing cert, Foundry roles, prompt agents"
     U->>H: "predeploy.sh: storefront build config"
-    U->>A: "azd deploy: 9 services + per-service hooks"
+    U->>A: "azd deploy: 12 services + per-service hooks"
     U->>H: "postdeploy.sh: OAuth redirects, hosted-agent endpoints"
     U->>H: "postup.sh: hosted agent checks, close SQL public access"
     S-->>A: "schema + data load continues (about 15 min)"
@@ -125,27 +125,33 @@ It then removes `app/dist` and renders `app/staticwebapp.config.json` from its t
 | `api-functions` | Functions Flex Consumption | Direct publish, no container image | — (settings are applied once by the root `postdeploy.sh`) |
 | `api-mcp` | Container Apps | Remote build in ACR | — |
 | `app` (storefront) | Static Web Apps | Local `npm install && bash scripts/build-with-env.sh`, then upload | `app-postdeploy.sh` |
-| `app-admin`, `app-manufacturing` | Container Apps | Remote build in ACR | — |
+| `app-admin`, `app-manufacturing` (internal portals) | Container Apps | Remote build in ACR | — |
 | `mcp-inspector` | Container Apps | Remote build in ACR | — |
 | `manufacturing-agent` | Foundry hosted agent (`azure.ai.agent`) | Requires the `azure.ai.agents` azd extension | — |
 | `finance-agent` | Foundry hosted agent (`azure.ai.agent`) | Requires the `azure.ai.agents` azd extension | — |
+| `people-agent` (AI HR Assistant) | Foundry hosted agent (`azure.ai.agent`) | Requires the `azure.ai.agents` azd extension | — |
+| `executive-agent` (Executive Advisor) | Foundry hosted agent (`azure.ai.agent`) | Bundled .NET publish; Responses protocol | — |
+| `review-specialist` (Business Review Specialist) | Foundry hosted agent (`azure.ai.agent`) | Bundled .NET publish; native A2A protocol | — |
+
+Executive reviews and the Advisor are part of the Business Management Portal (`/executive/reviews`, `/executive/advisor`), not separate web apps. Manufacturing contributors use `/business-reviews` in the Manufacturing Portal.
 
 ### 6. `postdeploy.sh`
 
 [`scripts/hooks/postdeploy.sh`](../../scripts/hooks/postdeploy.sh) runs these steps:
 
-1. Publishes `AGENT_MANUFACTURING_AGENT_RESPONSES_ENDPOINT` as `MANUFACTURING_AGENT_ENDPOINT`. A service-scoped `azd deploy` (or an environment rebuilt by `recover-azd-env.py`) doesn't republish the hosted agent output. In that case the hook reuses the `MANUFACTURING_AGENT_ENDPOINT` value from the earlier deployment, and the next step still checks the agent live in Foundry. It warns only when neither value exists. It does the same for `AGENT_FINANCE_AGENT_RESPONSES_ENDPOINT` → `FINANCE_AGENT_ENDPOINT`.
-2. Applies the hosted-agent MCP trust settings for the hosted agents (`MCP_HOSTED_MANUFACTURING_PRINCIPAL_ID`, `MCP_HOSTED_FINANCE_PRINCIPAL_ID`, `MCP_HOSTED_PEOPLE_PRINCIPAL_ID` and the merged `MCP_TRUSTED_SERVICE_PRINCIPAL_IDS`) in one api-mcp update.
-3. Configures the api-mcp OAuth redirect URIs (`OAUTH_*_REDIRECT_URIS`) for the deployed app URLs.
-4. Recreates the prompt agents if their configuration hash changed.
-5. Runs `api-functions-postdeploy.sh`, which writes the agent IDs, `MCP_SERVICE_URL`, `MANUFACTURING_AGENT_ENDPOINT` and `FINANCE_AGENT_ENDPOINT` to the Function App settings. This is the only place those settings are applied, so it runs once per `azd deploy` (including service-scoped deploys) after every service has deployed. It doesn't recreate any agent.
+1. Publishes the Manufacturing, Finance and People Responses endpoints as `MANUFACTURING_AGENT_ENDPOINT`, `FINANCE_AGENT_ENDPOINT` and `PEOPLE_AGENT_ENDPOINT`. When a service-scoped deploy does not republish an agent output, the hook can reuse its recorded endpoint and confirm it with Foundry.
+2. Validates and publishes `EXECUTIVE_AGENT_ENDPOINT` and `REVIEW_SPECIALIST_A2A_ENDPOINT`. When the specialist output is absent, the hook can verify its native endpoint by checking the agent card. Optional managed A2A setup is a separate capability probe; governed review dispatch still goes through Functions.
+3. Configures api-mcp OAuth redirect URIs and, in the same container update, the trusted workload principals for Functions and the Manufacturing, Finance and People agents. The Executive Advisor and Business Review Specialist are not added to this MCP trust list.
+4. Reapplies the prompt-agent definitions if their configuration hash changed.
+5. Runs `api-functions-postdeploy.sh`, which applies prompt-agent IDs, the MCP URL and hosted-agent endpoints to the Function App once per deploy hook run.
 
 ### 7. `postup.sh`
 
 [`scripts/hooks/postup.sh`](../../scripts/hooks/postup.sh) does the following:
 
-- Deploys `manufacturing-agent` and `finance-agent` if their endpoints have not been recorded.
+- Deploys `manufacturing-agent`, `finance-agent` and `people-agent` if their azd Responses outputs are missing.
 - Disables SQL public network access and removes the temporary client firewall rule.
+- Deploys the Executive Advisor and specialist if needed, and fails if either business-review endpoint is still missing.
 - Prints the service URLs and the seed status.
 
 ## After `azd up` returns

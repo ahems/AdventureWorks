@@ -4,8 +4,10 @@ using Microsoft.Agents.AI.Workflows.Checkpointing;
 
 namespace AdventureWorks.Executive;
 
+/// <summary>Persists the pending decision and its exact scope so a different worker can resume the graph.</summary>
 public sealed record ReviewContinuation(string SessionId, string CheckpointId, string Request, ReviewScope Scope)
 {
+    /// <summary>Runs to the approval request, persisting a checkpoint without contacting any specialist.</summary>
     public static async Task<ReviewContinuation> PauseAsync(Investigation input, Department[] departments,
         ICheckpointStore<JsonElement> store)
     {
@@ -21,6 +23,7 @@ public sealed record ReviewContinuation(string SessionId, string CheckpointId, s
         return new(checkpoint.SessionId, checkpoint.CheckpointId, JsonSerializer.Serialize(request), scope);
     }
 
+    /// <summary>Restores the graph and applies a decision only if it matches the persisted scope.</summary>
     public async Task<ReviewReport> ResumeAsync(Investigation input, Department[] departments, bool approved,
         ICheckpointStore<JsonElement> store, Func<Investigation, Department, CancellationToken, ValueTask<Finding>> dispatch)
     {

@@ -12,10 +12,12 @@ using Microsoft.Extensions.Configuration;
 
 namespace api_functions.Services;
 
+/// <summary>Calls the Executive Advisor and the read-only A2A specialist using Foundry workload authentication.</summary>
 public sealed class ReviewAgentClient(IConfiguration config, IHttpClientFactory clients, DefaultAzureCredential credential)
 {
     private string Required(string key) => config[key] ?? throw new InvalidOperationException($"{key} is required.");
 
+    /// <summary>Requests a bounded planning or synthesis summary through the hosted Responses endpoint.</summary>
     public async Task<string> AdviseAsync(BusinessReview review, string stage, string[] findings, string[] memory,
         CancellationToken ct)
     {
@@ -52,6 +54,7 @@ public sealed class ReviewAgentClient(IConfiguration config, IHttpClientFactory 
         return new($"{review.Id:N}:{component}", component, decimal.Round(metrics[component], 2));
     }
 
+    /// <summary>Verifies the advertised department skill and sends one aggregate review request over native A2A.</summary>
     public async Task<ReviewTask> InvestigateAsync(BusinessReview review, string department,
         Dictionary<string, decimal> metrics, CancellationToken ct)
     {

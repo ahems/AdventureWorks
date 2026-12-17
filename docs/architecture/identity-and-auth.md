@@ -38,11 +38,11 @@ api-mcp is the issuer. Each token is bound to exactly one resource with an RFC 8
 | Client | Used by | Grant | Notes |
 | ------ | ------- | ----- | ----- |
 | `adventureworks-eshop` | Storefront | `urn:adventureworks:params:oauth:grant-type:eshop-credentials` | Consumers only; email + password posted to `/token` |
-| `adventureworks-admin` | Admin portal | Authorization Code + PKCE (S256) | Employees only |
+| `adventureworks-admin` | Business Management Portal | Authorization Code + PKCE (S256) | Employees only |
 | `adventureworks-manufacturing` | Manufacturing portal | Authorization Code + PKCE | Manufacturing staff only |
 | `adventureworks-inspector` | Hosted MCP Inspector | Authorization Code + PKCE | Employees and manufacturing staff |
 | `mcp-inspector` | A separately run Inspector | Authorization Code + PKCE | Untrusted: shows a consent page |
-| `adventureworks-agents` | Functions, hosted manufacturing agent | `urn:adventureworks:params:oauth:grant-type:managed-identity` | Entra managed-identity assertion; MCP resource only |
+| `adventureworks-agents` | Functions and hosted Manufacturing, Finance and People agents | `urn:adventureworks:params:oauth:grant-type:managed-identity` | Entra managed-identity assertion; MCP resource only |
 
 Trusted first-party clients (all except `mcp-inspector`) skip consent and may request
 `offline_access`. Their refresh token can be exchanged for a token for a **different**
@@ -52,13 +52,13 @@ resource, which is how each app gets its DAB, Functions and MCP tokens from one 
 flowchart LR
   subgraph spa["Browser apps"]
     eshop["Storefront"]
-    admin["Admin"]
+    admin["Business Management Portal"]
     mfg["Manufacturing"]
     insp["Inspector gateway"]
   end
   subgraph wl["Workloads"]
     fn["Functions"]
-    ha["Hosted manufacturing agent"]
+    ha["Hosted operational agents"]
   end
   as["api-mcp authorization server<br/>/token · /authorize · /login"]
   dab["DAB"]
@@ -101,16 +101,18 @@ sign in.
 | `sales-admin` | Sales (3) | `sales.read`, `customers.read`, `customers.write`, `orders.read`, `admin.read` |
 | `marketing-admin` | Marketing (4) | `sales.read`, `customers.read`, `customers.write`, `admin.read`, `admin.write` |
 | `inventory-admin` | Purchasing (5), Shipping and Receiving (15) | `inventory.read`, `manufacturing.read`, `admin.read` |
-| `manufacturing-engineer` | Production (7), Production Control (8) | `inventory.read`, `manufacturing.read`, `manufacturing.write` |
-| `finance-admin` | Finance (10) | `sales.read`, `customers.read`, `orders.read`, `inventory.read`, `manufacturing.read`, `admin.read`, `finance.read`, `finance.write` |
-| `it-admin` | Information Services (11) | `sales.read`, `customers.read`, `customers.write`, `inventory.read`, `manufacturing.read`, `orders.read`, `orders.write`, `admin.read`, `admin.write` |
-| `executive-admin` | Executive (16) | All other scopes except `manufacturing.write` |
+| `manufacturing-engineer` | Production (7), Production Control (8) | `inventory.read`, `manufacturing.read`, `manufacturing.write`, `collaboration.read` |
+| `hr-admin` | Human Resources (9) | `admin.read`, `people.read`, `people.write`, `people.pay.read`, `people.pay.write`, `collaboration.read` |
+| `finance-admin` | Finance (10) | `sales.read`, `customers.read`, `orders.read`, `inventory.read`, `manufacturing.read`, `admin.read`, `finance.read`, `finance.write`, `collaboration.read` |
+| `it-admin` | Information Services (11) | `sales.read`, `customers.read`, `customers.write`, `inventory.read`, `manufacturing.read`, `orders.read`, `orders.write`, `admin.read`, `admin.write`, `collaboration.read`, `collaboration.diagnostics` |
+| `executive-admin` | Executive (16) | Commerce and finance, monitoring, MCP administration, People and compensation read-only, executive reviews and decisions, collaboration, and organizational memory. No manufacturing or People writes. |
 | `operations-admin` | Any other department | `sales.read`, `customers.read`, `customers.write`, `orders.read`, `inventory.read`, `admin.read` |
 
-There are 18 scopes: `mcp.access`, `realtime.connect`, `products.read`, `sales.read`,
-`customers.read`, `customers.write`, `inventory.read`, `orders.read`, `orders.write`,
-`manufacturing.read`, `manufacturing.write`, `admin.read`, `admin.write`, `mcp.admin`,
-`monitoring.read`, `monitoring.write`, `finance.read`, `finance.write`.
+The issuer's [role-to-scope map](../../api-mcp/AdventureWorks/Auth/ApplicationRoles.cs) is
+the source of truth. In business reviews, `collaboration.read` opens the collaboration
+surface; department membership, case ownership and receiver policy still constrain what
+can be seen or decided. IT diagnostics are sanitized. Executive approval of a review
+does not authorize a departmental write.
 
 Token claims: `sub` (the lowercased `Person.rowguid`), `name`, `category`
 (consumer, employee, manufacturing or service), `app`, `role`, `roles` and `scope`.
@@ -143,13 +145,11 @@ flowchart TB
 - **DAB** — role permissions on each of the 70 entities, with row filters such as
   `@item.CustomerID eq @claims.customer_id`. Without a token the caller is `anonymous`
   (read-only catalog). See the [DAB entity reference](../reference/dab-entities.md).
-- **Functions** — all 231 HTTP functions are anonymous at the platform level; the worker
-  middleware applies the per-route policy from `FunctionAuthorizationRegistry`: Public 20,
-  Authenticated group-scoped 1 (Web PubSub negotiate), Consumer 20, Internal 190.
-  Unclassified functions are denied. See
+- **Functions** — HTTP functions are anonymous at the platform level; worker middleware
+  applies the per-route policy from `FunctionAuthorizationRegistry`. Unclassified
+  functions are denied. See
   [ROUTE_SCOPE_MATRIX.md](../features/functions-oauth/ROUTE_SCOPE_MATRIX.md).
-- **MCP** — each of the 82 tools has a required scope and access mode (Public 7,
-  SelfOrInternal 3, InternalOnly 72). Self-or-internal tools replace a consumer's
+- **MCP** — each tool has a required scope and access mode. Self-or-internal tools replace a consumer's
   `customerId` with the caller's own. See
   [TOOL_SCOPE_MATRIX.md](../features/mcp-oauth/TOOL_SCOPE_MATRIX.md).
 - **Web PubSub** — group grants are computed from scopes at negotiate time; see
@@ -164,6 +164,11 @@ flowchart TB
   write tools need the agent configuration to be in FullyAutonomous mode.
 - **Hosted Finance agent → MCP**: managed-identity grant; limited to 14 finance tools, and its
   four action tools need the AI Finance Manager to be in FullyAutonomous mode.
+- **Hosted People agent → MCP**: managed-identity grant with an explicit People tool
+  allowlist. It does not get compensation-write authority.
+- **Functions → Executive Advisor / Business Review Specialist**: Entra access to
+  Foundry endpoints, not delegated MCP access. Functions checks approval and receiver
+  policy before sharing scoped evidence; neither host gets end-user credentials.
 - **api-mcp → Functions**: proxy tools call Functions with a 5-minute service token
   (`sub=service:api-mcp`, `obo_sub` = the user) after the user's own scope has been checked.
 
@@ -181,7 +186,7 @@ APIs: `--identity manufacturing` (Peter, `manufacturing-engineer`), `--identity 
 (Ken, `executive-admin`), `--identity finance` (Wendy, `finance-admin`),
 `--identity it-admin` (Jean, `it-admin`), `--identity sales` (Brian, `sales-admin`),
 `--identity marketing` (David, `marketing-admin`) or `--identity purchasing`
-(Sheela, `inventory-admin`).
+(Sheela, `inventory-admin`) or `--identity hr` (Paula, `hr-admin`).
 
 ```bash
 python3 scripts/utilities/azure-auth.py request \

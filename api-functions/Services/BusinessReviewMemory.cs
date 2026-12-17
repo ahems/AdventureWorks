@@ -30,6 +30,7 @@ public sealed class BusinessReviewMemory(IConfiguration config, IHttpClientFacto
     private const string ApplicableTo = "An approved AdventureWorks business review lesson for the Executive Advisor.";
     private static readonly TokenRequestContext TokenScope = new(["https://ai.azure.com/.default"]);
 
+    /// <summary>Stores an approved catalog instruction and returns its verified Foundry item ID.</summary>
     public async Task<string> RememberAsync(string lessonId, string text, CancellationToken ct)
     {
         if (!LessonOptions.Contains(text, StringComparer.Ordinal))
@@ -43,6 +44,7 @@ public sealed class BusinessReviewMemory(IConfiguration config, IHttpClientFacto
         return item.MemoryId;
     }
 
+    /// <summary>Returns the verified instruction if it still exists, is in the catalog and has not expired.</summary>
     public async Task<string?> RecallAsync(string lessonId, string remoteId, CancellationToken ct)
     {
         var item = await GetAsync(lessonId, remoteId, ct);
@@ -60,6 +62,7 @@ public sealed class BusinessReviewMemory(IConfiguration config, IHttpClientFacto
             ? content.Instruction : null;
     }
 
+    /// <summary>Deletes an item only after confirming that it belongs to the supplied lesson.</summary>
     public async Task ForgetAsync(string lessonId, string remoteId, CancellationToken ct)
     {
         // DELETE takes only an item ID, so verify its scope even for expired or edited content.

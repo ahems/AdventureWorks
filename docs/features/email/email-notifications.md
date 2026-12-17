@@ -13,7 +13,7 @@ related:
 
 # Email notifications (Azure Communication Services)
 
-Azure Functions sends all AdventureWorks email through Azure Communication Services (ACS) Email, using the managed identity. Email covers order receipts, shipped and delivered notices, password resets, and messages staff send from the admin portal.
+Azure Functions sends AdventureWorks email through Azure Communication Services (ACS) Email, using the managed identity. Email covers order receipts, shipped and delivered notices, password resets, and messages staff send from the Business Management Portal.
 
 ## What it does
 
@@ -30,7 +30,7 @@ Shipped and delivered emails are off by default so the [shopping simulator](../s
 
 ## Try it
 
-- **UI:** in the admin app open **Customers**, select customers and choose **Send email** or the bulk **AI email** option.
+- **UI:** in the Business Management Portal open **Sales → Customers**, select customers and choose **Send email** or the bulk **AI email** option.
 - **API:** generate AI email content without sending anything:
 
   ```bash
@@ -45,7 +45,7 @@ Shipped and delivered emails are off by default so the [shopping simulator](../s
 
 ```mermaid
 flowchart LR
-  Admin["Admin portal"] -->|"send-email / generate-ai-content"| F["Azure Functions"]
+  Admin["Business Management Portal"] -->|"send-email / generate-ai-content"| F["Azure Functions"]
   Pipe["Order pipeline (shipped / delivered)"] --> Gate{"ORDER_NOTIFICATIONS_EMAIL_ENABLED = true?"}
   Gate -- "No" --> Log["Log suppressed email"]
   Gate -- "Yes" --> F

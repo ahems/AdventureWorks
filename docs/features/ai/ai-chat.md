@@ -18,7 +18,7 @@ Two chat experiences share one backend route:
 | Chat | Where | Agent | Can do |
 |---|---|---|---|
 | **Customer support** | Storefront chat widget (signed-in customers) | `eshop-chat-agent` (`AI_AGENT_CHAT_ID`) | Look up the customer's own orders, search products, recommend items, summarize reviews, check availability |
-| **Admin assistant** | Admin portal dashboard | `admin-chat-agent` (`AI_AGENT_ADMIN_CHAT_ID`) | Business statistics, top customers, orders by status, sales and product performance, inventory and promotions |
+| **Business assistant** | Business Management Portal dashboard | `admin-chat-agent` (`AI_AGENT_ADMIN_CHAT_ID`) | Business statistics, top customers, orders by status, sales and product performance, inventory and promotions |
 
 The agent calls MCP tools **as the signed-in user**, so api-mcp applies the same scopes and ownership checks as any other request. A customer can only see their own orders.
 
@@ -26,7 +26,7 @@ The agent calls MCP tools **as the signed-in user**, so api-mcp applies the same
 
 **Storefront:** sign in, open the chat bubble and ask "What did I order last time?". The widget also offers safety demo prompts that show guardrail and ownership protection.
 
-**Admin:** sign in to the Admin portal and use the assistant on the dashboard. Conversations are kept in the browser's local storage.
+**Business Management Portal:** sign in and use the dashboard assistant. Conversations are kept in the browser's local storage. This prompt agent is separate from the hosted **AI Executive Advisor**, which starts scoped business reviews.
 
 **API:** chat needs an **MCP-audience** user token sent to the Functions endpoint, so use `token --resource mcp` rather than `request --resource functions`:
 

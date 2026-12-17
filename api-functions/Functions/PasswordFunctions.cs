@@ -102,8 +102,9 @@ public class PasswordFunctions
     /// <summary>
     /// Sets or updates a password for a business entity
     /// </summary>
-    /// <param name="req">HTTP request with JSON body containing BusinessEntityID and Password</param>
-    /// <returns>Success or error response</returns>
+    /// <param name="req">HTTP request with JSON body containing BusinessEntityID and Password.</param>
+    /// <param name="executionContext">Invocation context containing the caller's validated identity.</param>
+    /// <returns>Success or error response.</returns>
     /// <response code="200">Password successfully set/updated</response>
     /// <response code="400">Invalid request body</response>
     /// <response code="500">Internal server error</response>
@@ -218,7 +219,8 @@ public class PasswordFunctions
     /// <summary>
     /// Verifies a password for a business entity
     /// </summary>
-    /// <param name="req">HTTP request with JSON body containing BusinessEntityID and Password</param>
+    /// <param name="req">HTTP request with JSON body containing BusinessEntityID and Password.</param>
+    /// <param name="executionContext">Invocation context containing the caller's validated identity.</param>
     /// <returns>Verification result indicating if password is valid</returns>
     /// <response code="200">Password verification result</response>
     /// <response code="400">Invalid request body</response>

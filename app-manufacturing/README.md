@@ -84,5 +84,6 @@ azd deploy app-manufacturing --no-prompt
 - [Manufacturing overview](../docs/features/manufacturing/manufacturing-overview.md)
 - [Manufacturing content](../docs/features/manufacturing/manufacturing-content.md)
 - [Manufacturing agent](../docs/features/manufacturing/manufacturing-agent.md)
+- [Business reviews and departmental consultations](../docs/features/executive/business-reviews.md)
 - [Real-time eventing](../docs/architecture/realtime-eventing.md)
 - [Testing strategy](../docs/testing/testing-strategy.md)

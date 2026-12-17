@@ -34,9 +34,9 @@ flowchart LR
   evh[["Event Hubs<br/>sql-changes"]]
 
   subgraph st["Azure Storage account"]
-    q[["17 queues + poison"]]
-    t[("13 app tables + awMcpTasks")]
-    b[("Blobs<br/>receipts · locales · releases")]
+    q[["Application queues + poison queues"]]
+    t[("Application state + MCP Tasks")]
+    b[("Blobs<br/>receipts · locales · releases · review checkpoints")]
     f[("File share<br/>seed-job-logs")]
     d[("Durable task hub<br/>AdventureWorksFunctions")]
   end
@@ -93,7 +93,8 @@ erDiagram
 | `Sales` | Customers, stores, orders, carts, offers, discount codes, currencies | `Customer`, `SalesOrderHeader`, `SalesOrderDetail`, `ShoppingCartItem`, `SpecialOffer`, `GuestCartSession`, `DiscountCode` |
 | `Production` | Catalog, inventory, bills of materials, work orders, reviews | `Product`, `ProductInventory`, `BillOfMaterials`, `WorkOrder`, `ProductReview`, `ProductReviewReply`, `ProductReviewVote` |
 | `Purchasing` | Vendors and purchase orders | `Vendor`, `ProductVendor`, `PurchaseOrderHeader` |
-| `HumanResources` | Employees and departments (used for staff roles) | `Employee`, `EmployeeDepartmentHistory`, `vEmployee`, `vEmployeeDirectory` |
+| `HumanResources` | Employees, department-based roles, shifts and pay history | `Employee`, `EmployeeDepartmentHistory`, `EmployeePayHistory`, `Shift` |
+| `People` | Timekeeping, rosters and payroll | `Timecard`, `RosterAssignment`, `PayPeriod`, `PayrollLine` |
 | `Finance` | Demo cash ledger posted by the simulators, B2B credit holds and reporting views | `Account`, `CashLedger`, `StoreAccountStatus`, `vCashLedgerDetail`, `usp_PostCashEntry` |
 | `dbo` | Utility procedures | `uspFindDateHighWatermark`, `uspShiftDatesForward` |
 
@@ -154,17 +155,18 @@ producers and consumers.
 
 ```mermaid
 flowchart TB
-  subgraph queues["Queues (17, each with a -poison queue)"]
+  subgraph queues["Application queues (representative)"]
     qo["Orders: order-receipt-generation, order-email-generation,<br/>sales-order-status, auto-promotion-queue"]
     qai["AI jobs: ai-job-chat-queue, ai-job-image-queue,<br/>ai-job-embeddings-queue, product-thumbnail-generation"]
-    qm["Operations: production-wo-queue, supply-chain-orders-queue,<br/>warehouse-ops-queue, manufacturing-agent-queue,<br/>finance-agent-queue"]
+    qm["Operations: production-wo-queue, supply-chain-orders-queue,<br/>warehouse-ops-queue, manufacturing-agent-queue,<br/>finance-agent-queue, people-agent-queue, business-review-queue"]
     qs["Other: simulation-order-queue, review-moderation-queue,<br/>verified-reviews-queue, utility-status-queue"]
   end
-  subgraph tables["Tables (15 + awMcpTasks)"]
+  subgraph tables["Tables (representative)"]
     tsim["shoppingSimulator, awOrderPipelineConfig, awAutoPromotionConfig"]
     tmfg["awManufacturing, awSupplyChain, awWarehouse"]
     tagent["awManufacturingAgentConfig, awManufacturingAgentRuns,<br/>awManufacturingProposals"]
     tfin["awFinanceAgentConfig, awFinanceAgentRuns,<br/>awFinanceProposals"]
+    tex["awBusinessReviews, awReviewTasks,<br/>awAgentCollaborationPolicies, awOrganizationalMemoryIndex"]
     trev["verifiedReviewsJob, reviewModerationJob"]
     tai["aiRateLimits"]
     tmcp["awMcpTasks (api-mcp)"]
@@ -173,6 +175,7 @@ flowchart TB
     b1["adventureworks-receipts (private)"]
     b2["locales"]
     b3["function-releases"]
+    b4["business-review-checkpoints (private)"]
   end
   subgraph files["File share"]
     f1["seed-job-logs (SMB, 5 GB)"]
@@ -182,8 +185,8 @@ flowchart TB
 | Kind | Notes |
 | ---- | ----- |
 | Queues | Functions host settings: batch size 16, max dequeue count 5 (then the `-poison` queue), visibility timeout 30 minutes |
-| Tables | Manufacturing, warehouse, supply chain, simulator and finance-agent state live here; the finance cash ledger itself is in SQL (`Finance` schema). Writes publish `state-changed` events. `awMcpTasks` stores MCP Tasks for api-mcp |
-| Blobs | Receipts are private and served through an authenticated Functions route. `locales` holds translated language files. `function-releases` holds the Flex Consumption deployment package. The Functions host also uses `azure-webjobs-hosts` and `azure-webjobs-secrets` |
+| Tables | Simulator, operational agent and review workflow state live here. SQL stores the business records, including the finance cash ledger and timecards. `awMcpTasks` stores MCP Tasks for api-mcp. The organizational memory table indexes approved lessons held in Foundry. |
+| Blobs | Receipts and review checkpoints use separate private containers. `locales` holds translated language files. `function-releases` holds Flex Consumption deployment packages. The Functions host also uses `azure-webjobs-hosts` and `azure-webjobs-secrets`. |
 | File share | `seed-job-logs` is mounted into the seed job at `/logs` with managed-identity SMB access (no account key). `GET /api/seed/status` reads it |
 
 ### Durable Functions task hub

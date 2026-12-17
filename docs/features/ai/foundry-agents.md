@@ -1,6 +1,6 @@
 ---
 title: Foundry agents
-summary: The 15 Microsoft Foundry prompt agents AdventureWorks creates plus the hosted Manufacturing and Finance agents, how deployment hooks create them, which code calls each one, memory stores and chat guardrails.
+summary: The 15 Microsoft Foundry prompt agents and five hosted services in AdventureWorks, with their deployment paths, callers, memory stores and chat guardrails.
 audience: [developer, operator]
 components: [ai-foundry, api-functions, api-mcp, scripts, infra]
 related:
@@ -14,15 +14,23 @@ related:
 
 ## What it does
 
-AdventureWorks keeps its AI instructions and tool lists in Microsoft Foundry agent definitions rather than in application code. The deployment hooks create **15 prompt agents** in the Foundry project. Azure Functions calls them for chat, order generation, content, reviews, translation and manufacturing content.
+The deployment hooks create **15 prompt agents** in the Foundry project from the agent-definition scripts. Azure Functions calls them for chat, order generation, content, reviews, translation and manufacturing content. These prompt agents are separate from the .NET hosted services, whose instructions and runtime logic live in code.
 
-The **hosted Manufacturing agent** and the **hosted AI Finance Manager** are separate code-based agents deployed as azd services; see [manufacturing agent](../manufacturing/manufacturing-agent.md) and [AI Finance Manager](../finance/ai-finance-manager.md).
+The root `azure.yaml` defines five code-based hosted services:
+
+| Hosted service | Protocol | Effective role |
+|---|---|---|
+| `manufacturing-agent` | Responses | [Manufacturing agent](../manufacturing/manufacturing-agent.md) evaluates orders and accesses approved manufacturing MCP tools. |
+| `finance-agent` | Responses | [AI Finance Manager](../finance/ai-finance-manager.md) analyzes cash and accesses approved finance MCP tools. |
+| `people-agent` | Responses | [AI HR Assistant](../people/ai-hr-assistant.md) analyzes staffing and timecards and accesses approved People MCP tools. |
+| `executive-agent` | Responses | [Executive Advisor](../executive/business-reviews.md) plans and synthesizes governed reviews from supplied evidence. No business MCP tools. |
+| `review-specialist` | Native A2A 1.0 (preview) | One read-only adapter for Finance, People and Manufacturing review skills; distinct from the three operational Responses agents. Confirm gateway support after deployment; see the [host protocol guide](../../../executive-agent/Executive.Host/README.md). |
 
 ## Try it
 
 **Portal:** open the Foundry project (`AI_FOUNDRY_PROJECT_ENDPOINT`) → **Agents** to see the definitions, instructions and tools.
 
-**App:** sign in to the storefront and open the chat widget, or use the Admin dashboard assistant; see [AI chat](ai-chat.md).
+**App:** sign in to the storefront and open the chat widget, or use the Business Management Portal dashboard assistant; see [AI chat](ai-chat.md).
 
 **Agent IDs:**
 
@@ -49,7 +57,7 @@ flowchart LR
 
 - `postprovision.sh` runs `scripts/utilities/create-foundry-agents.sh` after RBAC propagates. It runs all 15 agent scripts in `scripts/utilities/agents/` and stores a hash of the scripts as `FOUNDRY_AGENT_CONFIG_HASH`.
 - `postdeploy.sh` re-runs creation only when the hash changes.
-- The `api-functions` postdeploy hook re-upserts the Help-Me-Choose agent and copies the `AI_AGENT_*` IDs, `MCP_SERVICE_URL`, `MANUFACTURING_AGENT_ENDPOINT` and `API_FUNCTIONS_URL` into Function app settings.
+- The Functions postdeploy script re-upserts Help Me Choose and applies the `AI_AGENT_*` IDs and MCP, Functions and hosted-service endpoint settings. Hosted endpoint values are wired by the root postdeploy hook.
 
 Each prompt agent uses the `chatGptDeploymentName` model, except the six tool-free content agents (product content, translation, email content, review batch, promotion and catalog suggestion). Those use the Foundry **model router** (`MODEL_ROUTER_DEPLOYMENT`) when it is deployed, so each request is routed to the cheapest suitable model; they fall back to the chat deployment otherwise. Agents with MCP tools or memory stay on the chat deployment. Tools are built by `scripts/utilities/agents/lib/build-agent-tools.py` with an explicit allow-list against the `adventureworks_mcp` server; an empty allow-list means no MCP tool. Agent definitions never store an MCP authorization header.
 

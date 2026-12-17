@@ -17,9 +17,7 @@ namespace api_functions.Services;
 ///   - structured_inputs → resolves {{productName}}, {{productDescription}},
 ///                         {{customerFirstName}}, {{sentimentDescription}} in agent instructions
 ///
-/// Graceful fallback: if AI_AGENT_REVIEW_ID is not set (e.g. during the transition
-/// window before the agent is provisioned), the caller should fall back to
-/// <see cref="AIService.GenerateReviewForCustomerAsync"/> rather than failing.
+/// The service requires the configured Foundry review agent ID.
 /// </summary>
 public class ReviewAgentService
 {
@@ -28,7 +26,6 @@ public class ReviewAgentService
     private readonly FoundryAgentClient _foundryClient;
     private readonly string? _agentId;
 
-    // Sentiment options — same ratio as the previous direct-OpenAI implementation
     private static readonly string[] _sentiments =
     [
         "positive (4-5 stars)",

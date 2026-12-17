@@ -1,6 +1,6 @@
 ---
 title: AdventureWorks demo walkthrough (15–30 minutes)
-summary: A scripted presenter walkthrough of the deployed AdventureWorks demo — storefront shopping with AI search, chat and checkout; the admin portal as Jean; the manufacturing portal and AI agent as Peter; finance drill-downs and the AI Finance Manager as Wendy; and live updates across apps — with timing and cost notes.
+summary: Presenter walkthroughs for storefront shopping, the Business Management Portal, Manufacturing, Finance, People and governed executive reviews.
 audience: [demo-presenter]
 components: [app, app-admin, app-manufacturing, mcp-inspector, api-functions, api-mcp, manufacturing-agent]
 related: [../../QUICKSTART.md, feature-catalog.md, what-it-demonstrates.md, ../apps/storefront.md, ../apps/admin-portal.md, ../apps/manufacturing-portal.md]
@@ -8,9 +8,9 @@ related: [../../QUICKSTART.md, feature-catalog.md, what-it-demonstrates.md, ../a
 
 # AdventureWorks demo walkthrough (15–30 minutes)
 
-This script walks a presenter through the deployed AdventureWorks demo in three acts — the shopper's
-storefront, the back office and the factory — finishing with live updates flowing between them. Each
-act takes 5–10 minutes; skip steps to fit your time slot.
+Choose two or three acts for a 15–30 minute tour. Start with the storefront for an
+order-to-fulfilment story, or pair Manufacturing with People and Executive for a governed
+agent collaboration story. Allow extra time for hosted agent runs and receiver decisions.
 
 ```mermaid
 flowchart LR
@@ -19,8 +19,8 @@ flowchart LR
         S1["Browse and switch language"] --> S2["Semantic search"] --> S3["Help me choose"] --> S4["Guest cart"] --> S5["Sign up and check out"] --> S6["Receipt and AI chat"]
     end
     A1 --> A2
-    subgraph A2["Act 2: Admin portal (Jean)"]
-        D1["Dashboard and AI assistant"] --> D2["Orders and pipeline"] --> D3["Shopping simulator"] --> D4["Reviews and promotions"] --> D5["Insights reports"] --> D6["System: MCP Inspector"] --> D7["Finance locked; switch to Wendy"]
+    subgraph A2["Act 2: Business Management Portal (Jean)"]
+        D1["Dashboard and AI assistant"] --> D2["Orders and pipeline"] --> D3["Shopping simulator"] --> D4["Reviews and promotions"] --> D5["Insights reports"] --> D6["System: MCP Inspector"] --> D7["Compare persona access"]
     end
     A2 --> A3
     subgraph A3["Act 3: Manufacturing portal (Peter)"]
@@ -30,7 +30,9 @@ flowchart LR
     subgraph A4["Act 4: Finance (Wendy)"]
         F1["Cash position"] --> F2["Drill into cash flows"] --> F3["AI Finance Manager review"]
     end
-    A4 --> Live["Finale: live updates across all apps"]
+    A4 --> A5["Act 5: People (Paula)"]
+    A5 --> A6["Act 6: Governed review (Ken and department owners)"]
+    A6 --> Live["Finale: live updates across all apps"]
 ```
 
 ## Before you start
@@ -38,10 +40,9 @@ flowchart LR
 1. Deploy with the [Quickstart](../../QUICKSTART.md) and wait until the storefront `/health` page
    reports the seed job as completed.
 2. Print the URLs with `bash scripts/utilities/list-app-urls.sh`.
-3. Open three browser windows side by side: storefront, admin portal and manufacturing portal. Load
-   the admin and manufacturing portals once beforehand — Container Apps scale to zero and the first
-   request takes a few seconds.
-4. Sign in to the admin portal as **Jean** (`jean0@adventure-works.com`, it-admin) and to the
+3. Open three browser windows: storefront, Business Management Portal and Manufacturing Portal.
+   Load both employee portals before presenting: the first request can wait for a Container Apps replica.
+4. Sign in to the Business Management Portal as **Jean** (`jean0@adventure-works.com`, it-admin) and to the
    manufacturing portal as **Peter** (`peter0@adventure-works.com`, manufacturing-engineer) using the
    click-to-fill demo identity on each login page.
 
@@ -58,19 +59,19 @@ flowchart LR
 | 7 | Check out and view the order confirmation, then **Account** → orders. | The order is written through Functions; a SQL change trigger starts the simulated order pipeline and generates a PDF receipt. |
 | 8 | Open the AI chat and ask "Where is my latest order?" or for accessories for the bike you bought. | The chat agent calls MCP tools on the customer's behalf with a token limited to their own data, behind a Responsible AI policy. |
 
-## Act 2 — Admin portal: the back office as Jean (5–10 minutes)
+## Act 2 — Business Management Portal: the back office as Jean (5–10 minutes)
 
 | Step | Do this | Point out |
 | --- | --- | --- |
 | 1 | Show the dashboard; ask the AI assistant "What are our top-selling products this month?" | Admin chat agent with read-only business MCP tools. |
-| 2 | Open **Orders** and find the order placed in Act 1. | It advances on its own from Pending to Approved, Shipped and Delivered on simulated timings. |
+| 2 | Open **Orders** and find the order placed in Act 1. | Pending orders advance according to the simulated pipeline. Eligible Shipped orders move to Delivered when an operator triggers delivery processing. |
 | 3 | Open **Operations → Order Pipeline** and shorten the timings or promote pending orders. | Pipeline settings live in Table Storage and changes push to every open window. |
 | 4 | Open **Operations → Shopping Simulator**, set a low rate (for example 2 orders/minute) and a 1-hour duration, then start it. | An AI order agent places realistic consumer and B2B orders; the simulator always stops automatically. |
 | 5 | Open **Catalog → Reviews** and run AI analysis/approval on pending reviews. | Review analysis agent writes moderation replies. |
 | 6 | Open **Sales → Promotions** and generate a promotion with the AI wizard; refine it with a follow-up prompt. | Multi-turn Foundry agent conversation. |
 | 7 | Open **Insights → Reports** and **Product Profitability**. | Pre-aggregated SQL reporting through Functions, filtered by channel. |
 | 8 | Open **System → MCP Inspector** (or press <kbd>Ctrl</kbd>+<kbd>K</kbd> and type "inspector"). | Sign in through OAuth and list the api-mcp tools, each with its own scope. |
-| 9 | Hover the locked **Finance** section, then open `/finance` directly and select **Sign in as Wendy**. | Jean is a regular admin without `finance.read`; the UI shows every feature, but the token, Functions and MCP all enforce the scope. The sign-in button switches persona and returns to Finance. |
+| 9 | Compare the locked or unavailable Finance, People and Executive features. Sign out and choose **Wendy** on the login page for the Finance act. | The login picker explains each role; the signed-in header shows the selected role. A visible navigation item or direct URL does not grant API access. |
 
 ## Act 3 — Manufacturing portal: the factory as Peter (5–10 minutes)
 
@@ -80,15 +81,15 @@ flowchart LR
 | 2 | **Define** → open a bike model's instructions. | AI-generated assembly instructions and SVG illustrations. |
 | 3 | **Engineer** → open a BOM and its routing. | Bills of materials and work-center routings from the original data. |
 | 4 | **Plan → Demand** or **Planning intelligence**: schedule a run for a product with open demand. | Feasibility checks explode the BOM and create sub-assembly work orders. |
-| 5 | **Execute → Shop floor**. | Operations progress live through work centers, with scrap and material shortages. |
-| 6 | **Supply** → open a vendor, get a quote and place a purchase order. | Simulated vendor lead times; receipt adds inventory and debits the company cash ledger (shown in the admin portal's **Finance** page). |
-| 7 | **Warehouse → Floor**. | Simulated store, retrieve and supplier-receive operations; retrieving stock ships approved orders. |
-| 8 | **AI Agent**: set mode **Propose + Approve**, place an order in the storefront, then approve or reject the proposal. Optionally try **Fully Autonomous** with a short auto-shutoff. | The hosted Manufacturing agent reacts to new orders via MCP tools; autonomous actions are allowed only in mode 3 and before auto-shutoff; proposals expire after five minutes. |
+| 5 | **Operations → Shop Floor**. | Operations progress live through work centers, with scrap and material shortages. |
+| 6 | **Supply** → open a vendor, get a quote and place a purchase order. | Simulated vendor lead times; approval debits cash and receipt adds inventory. Wendy can inspect the ledger in **Finance**. |
+| 7 | **Operations → Warehouse Floor**. | Simulated store, retrieve and supplier-receive operations; retrieving stock ships approved orders. The Business Management Portal's **Operations → Fulfilment Status** is the commerce-facing view. |
+| 8 | **Admin → AI Agent**: set mode **Propose + Approve**, place an order in the storefront, then review any proposal. | The hosted agent reacts to new orders via MCP. A run can produce no proposal if no action is warranted. Show the run and its evidence even in that case. |
 
 ## Act 4 — Finance: "why are we in the red?" as Wendy (10 minutes)
 
 Run the shopping simulator and let manufacturing and supply activity accumulate first, so that the
-ledger has a story to tell. Sign out of the admin portal and sign back in as **Wendy**
+ledger has a story to tell. Sign out of the Business Management Portal and sign back in as **Wendy**
 (`wendy0@adventure-works.com`, finance-admin).
 
 | Step | Do this | Point out |
@@ -98,20 +99,67 @@ ledger has a story to tell. Sign out of the admin portal and sign back in as **W
 | 3 | Open working capital: paid-but-unreceived POs vs unshipped customer orders. | Much of the drop is timing (cash tied up in inventory and pipeline), not loss. |
 | 4 | Open the analysis drill-downs: product margins (sort by list margin), promotions, ship methods, stores and payroll by department. | Structural causes: products listed below standard cost, generous promotions, expensive freight, unprofitable or slow-paying stores. |
 | 5 | Fix one: raise a below-cost list price, end a promotion, or put a store on credit hold, giving a reason. | One audited action path; the storefront and simulators pick up the change immediately. |
-| 6 | Open **AI Finance Manager**, choose **Guided**, then **Run financial review**. | A hosted agent investigates through MCP finance tools, explains root causes with evidence, and proposes actions. A Decision model triages them; HR items are advisory with an `hr-agent` handoff. Proposals expire after 24 hours. |
+| 6 | Open **AI Finance Manager**, choose **Guided**, then **Run financial review**. | A hosted agent investigates through MCP finance tools and proposes actions where supported by evidence. A Decision model triages proposals; eligible HR referrals follow [receiver-controlled hand-off policy](../features/people/governed-collaboration.md). |
 | 7 | Approve one executable proposal and acknowledge one advisory item. | Approval executes the same audited action service; the agent never gets write tools outside Fully Autonomous mode. |
+
+## Act 5 — People: staffing and timecards as Paula
+
+1. Sign in as **Paula (Human Resources)**. Open **People → Staffing Plan** and choose
+   a fortnight. Show a work-center or shift coverage gap, then compare the permitted
+   coverage view in Peter's **Operations → Workforce**.
+2. Open **People → Time & Attendance** to show the review process, and
+   **People → Compensation** to explain why access to pay is separately scoped.
+   Use aggregate views when presenting or recording; avoid employee-level records.
+3. Open **People → AI HR Assistant**, choose **Read only** or **Propose for approval**,
+   and request a review. Discuss the findings and any proposed roster or timecard action
+   without approving it unless you intend to change the data. The agent cannot change pay.
+
+## Act 6 — Executive: one approved question across departments
+
+1. Sign in as **Ken (Executive)**. Open **Executive → AI Executive Advisor**, choose
+   dates and request scoped evidence from Finance, People and Manufacturing. Use a
+   business question such as “Which observed costs merit a closer review across these dates?”
+   Use dates with enough activity to demonstrate a reconciled total, or intentionally choose
+   a sparse period to demonstrate a partial result.
+2. In **Executive → Business Reviews**, show the waiting state and authorize the
+   scope. With receiver consent required, use **Executive → Agent Collaboration**
+   as Wendy and Paula and **Intelligence → Business Reviews** as Peter to make the
+   departmental decisions. Sign out before changing personas, or use separate browser profiles.
+3. Return as Ken and watch the graph update. Point out the Responses-based Advisor,
+   the Foundry-hosted A2A specialist and the Functions-owned approval gate. If a
+   department refuses or data is missing, show the limitation rather than presenting
+   an estimated or partial figure as a reconciled total.
+4. Open **Executive → Recommendations** and explain that endorsement sends advice,
+   not an operational write. After a department accepts a recommendation, show how
+   Ken can save and recall a procedural lesson in **Organizational Memory**, without
+   storing private records or the conversation transcript.
+
+See the [business review guide](../features/executive/business-reviews.md) for role
+boundaries and evidence requirements.
 
 ## Finale — live updates
 
 Keep all three windows visible while the shopping simulator runs or while you place another
 storefront order:
 
-- New orders update the admin dashboard without refreshing.
+- New orders update the Business Management Portal dashboard without refreshing.
 - Work orders, shop-floor operations, purchase orders and warehouse activity update in the
   manufacturing portal.
 
 Every update is pushed by Azure Web PubSub after a server-side change; no page polls. See
 [Real-time eventing](../architecture/realtime-eventing.md).
+
+## Two short tours
+
+| Tour | Three scenes (about 30–45 seconds total) |
+| --- | --- |
+| Manufacturing Portal | As Peter, open **Engineer** to show a BOM or routing, then **Operations → Shop Floor** for live work, then **Admin → AI Agent** to inspect a completed run or a pending proposal. |
+| Business Management Portal | As Ken, show role-aware navigation and **Executive → AI Executive Advisor**, inspect a real case's approval and departmental decisions in **Business Reviews**, then show specialist findings and any limitations. |
+
+Use seeded sample data. Before recording, verify that the displayed work order and
+review are present. If an agent run takes longer than the clip, complete it beforehand
+and show its persisted results rather than implying it finished instantly. Record
+after sign-in and keep credentials, employee-level records and trace detail off screen.
 
 ## Cost and clean-up notes
 

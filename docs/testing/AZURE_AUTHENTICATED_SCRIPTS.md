@@ -32,10 +32,10 @@ identities. The helper already knows their sign-in details, so you only choose o
 
 | Helper identity | Seeded user | Expected role | Use for |
 | --- | --- | --- | --- |
-| `manufacturing` | Peter | manufacturing-engineer | Manufacturing, work orders, inventory and supply-chain work |
-| `admin` | Ken | executive-admin | Administration, customers, orders, reporting and broader internal operations |
-| `finance` | Wendy | finance-admin | Finance ledger, drill-downs, finance actions and the AI Finance Manager |
-| `hr` | Paula | hr-admin | People (HR) directory, time and attendance, rosters, pay and the AI HR Assistant |
+| `manufacturing` | Peter | manufacturing-engineer | Manufacturing, work orders, inventory, supply-chain and Manufacturing consultations |
+| `admin` | Ken | executive-admin | Administration, customers, orders, reporting and Executive Advisor reviews |
+| `finance` | Wendy | finance-admin | Finance ledger, drill-downs, finance actions, AI Finance Manager and Finance consultations |
+| `hr` | Paula | hr-admin | People (HR) directory, time and attendance, rosters, pay, AI HR Assistant and People consultations |
 | `it-admin` | Jean | it-admin | Regular admin work without Finance (use to prove Finance routes return 403) |
 | `sales` | Brian | sales-admin | Orders, customers and sales reporting without catalog edits or AI generation |
 | `marketing` | David | marketing-admin | Catalog content, promotions and AI generation without order data |
@@ -46,7 +46,7 @@ request to Ken. Ken has broad internal permissions but not `manufacturing.write`
 so manufacturing writes belong to Peter. Neither identity bypasses
 business rules, ownership checks, self-only password routes, or consumer portal
 gating. Use a disposable consumer account for consumer-specific authorization tests.
-These are demo accounts, **not a production identity pattern**.
+Use seeded accounts only for testing an environment intended for seeded sign-ins.
 If a canned password changed, export `AZURE_AUTH_PASSWORD` in the current shell
 from a secure source. The helper has no password prompt or command-line option;
 never pass the password as an argument or commit it.

@@ -71,7 +71,7 @@ sequenceDiagram
 
 `GET /api/search/suggestions?q=` embeds the partial query and returns up to 6 suggestions from description and review matches. The storefront debounces input by 300 ms, waits for 2 characters and caches suggestions for 5 minutes.
 
-The admin portal's **Search** page is a separate, client-side filter over DAB data.
+The Business Management Portal's **Search** page is a separate, client-side filter over DAB data.
 
 ### Generating embeddings
 

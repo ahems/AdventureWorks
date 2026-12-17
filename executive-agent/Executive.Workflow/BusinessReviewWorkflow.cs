@@ -10,8 +10,10 @@ public sealed record CostEvidence(string EvidenceId, string Component, decimal A
 public sealed record Finding(Department Source, DateOnly From, DateOnly To, CostEvidence[] Costs, string? Limitation = null);
 public sealed record ReviewReport(string Status, decimal? IdentifiedCostUsd, string[] EvidenceIds, string[] Limitations);
 
+/// <summary>Defines the approval gate, specialist fan-out and deterministic evidence reconciliation.</summary>
 public static class BusinessReviewWorkflow
 {
+    /// <summary>Builds a graph whose specialist calls require approval of the exact review scope.</summary>
     public static Workflow Build(Investigation review, IReadOnlyCollection<Department> departments,
         Func<Investigation, Department, CancellationToken, ValueTask<Finding>> dispatch)
     {
@@ -71,6 +73,7 @@ public static class BusinessReviewWorkflow
             .Build();
     }
 
+    /// <summary>Totals distinct cost components only when the evidence is comparable and complete.</summary>
     public static ReviewReport Reconcile(Investigation review, IReadOnlyList<Finding> findings)
     {
         var evidence = new SortedSet<string>(StringComparer.Ordinal);

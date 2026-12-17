@@ -9,22 +9,8 @@
 # - Part 4: Test MCP tools with internationalization (12 cultures)
 # - Part 5: Test AI Chat with MCP tool integration
 #
-# IMPORTANT TEST FINDINGS:
-# - MCP tools work correctly when called directly (Part 3) ✓
-# - MCP tools support 13 cultures via cultureId parameter (Part 4) ✓
-# - AI Chat fails to use MCP tools successfully (Part 5) ✗
-# 
-# ROOT CAUSE:
-# The AIAgentService in api-functions/Services/AIAgentService.cs is configured to call
-# the wrong MCP endpoint. It uses MCP_SERVICE_URL which points to:
-#   - OLD: /api/mcp/call (REST API that no longer exists)
-#   - NEW: Should use MCP_SERVICE_URL with /mcp endpoint and JSON-RPC 2.0 format
-#
-# TO FIX:
-# 1. Update AIAgentService.cs CallMCPToolAsync() method to use JSON-RPC 2.0 format
-# 2. Ensure MCP_SERVICE_URL includes /mcp endpoint in infrastructure
-# 3. Change endpoint from /api/mcp/call to /mcp
-# 4. Update request format to include jsonrpc, method: "tools/call", params, and id
+# This script's requests do not authenticate. For a deployment with enforced OAuth,
+# use auth-smoke-tests.sh and the authenticated commands in the AI and MCP testing guide.
 
 set -e  # Exit on error
 

@@ -81,9 +81,8 @@ From the repository root:
 azd deploy people-agent --no-prompt
 ```
 
-The root postdeploy hook must complete before any AI smoke test. Don't run
-`azd provision`, `azd up` or `azd down` yourself (see the
-[demo/POC policy](../.github/copilot-instructions.md#azure-environment-policy-demopoc-only)).
+Wait for the root postdeploy hook before running an AI smoke test. For
+prerequisites and environment changes, see the [deployment lifecycle](../docs/operations/deployment.md).
 
 ## Run locally
 

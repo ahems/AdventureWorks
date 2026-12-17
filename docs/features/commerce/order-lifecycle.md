@@ -30,13 +30,13 @@ Every new sales order, whether from the storefront, a B2B store order or the [sh
 | 7 | Delivered | Terminal |
 
 - Orders advance on their own with randomized, configurable delays.
-- Admins can view the pipeline, tune delays, push orders forward, ship or cancel orders, and run delivery on demand from **Order pipeline** (`/order-pipeline`) and **Orders** (`/orders`).
-- Admins can place B2B store orders from **Stores** (`/stores`) and generate AI orders.
+- In the Business Management Portal, order readers can view **Operations → Order Pipeline** (`/order-pipeline`) and **Sales → Orders** (`/orders`). Order writers can tune delays, advance, ship or cancel orders, and run delivery processing on demand.
+- Staff with the appropriate write access can place B2B orders from **Sales → B2B Stores** (`/stores`) and generate AI orders.
 - Customers follow their order on the storefront account and order-tracking pages.
 
 ## Try it
 
-- **UI:** in the admin app open **Order pipeline**, then place a storefront order and watch it move.
+- **UI:** open **Operations → Order Pipeline** in the Business Management Portal, then place a storefront order with a test consumer and watch it move.
 - **API** (read-only):
 
   ```bash
@@ -171,7 +171,7 @@ No always-ready instance is reserved for orders: the Event Hubs trigger scales f
 
 ## Limits
 
-- Outcomes are randomized for demo purposes; they do not reflect real stock or credit checks.
+- Approval/rejection and the fallback when the warehouse service is unavailable are simulated. The normal shipping path uses warehouse pick operations; checkout still uses server pricing and B2B order placement updates Finished Goods stock.
 - The delivery day within the window is derived from the order id rather than chosen at random, so it is stable across timer runs.
 - The storefront tracking page shows an "out for delivery" step that has no status code of its own.
 
@@ -179,4 +179,4 @@ No always-ready instance is reserved for orders: the Event Hubs trigger scales f
 
 - `api-functions/Functions/DatabaseChangeNotifications.cs`, `api-functions/Services/OrderPlacementService.cs`, `ProcessSalesOrderStatus.cs`, `OrderDeliveryTimerFunction.cs`, `OrderPipelineControlFunction.cs`, `OrderStatusFunctions.cs`, `OrderCancelFunctions.cs`, `StoreOrderFunctions.cs`
 - `app-admin/src/pages/` order, order-pipeline and store pages; `app/src/pages/OrderTrackingPage.tsx`
-- [Receipts](receipts.md) · [Email notifications](../email/email-notifications.md) · [Shopping simulator](../simulators/shopping-simulator.md) · [Admin portal](../../apps/admin-portal.md)
+- [Receipts](receipts.md) · [Email notifications](../email/email-notifications.md) · [Shopping simulator](../simulators/shopping-simulator.md) · [Business Management Portal](../../apps/admin-portal.md)

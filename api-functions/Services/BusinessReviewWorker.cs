@@ -79,6 +79,7 @@ public sealed partial class BusinessReviewService
         return result;
     }
 
+    /// <summary>Claims a queued review, resumes its approved workflow and persists a result or capacity pause.</summary>
     public async Task Process(Guid id, CancellationToken cancellation)
     {
         var row = await Load(id);
@@ -168,6 +169,7 @@ public sealed partial class BusinessReviewService
         }
     }
 
+    /// <summary>Expires overdue reviews, requeues due work and removes retired or expired remote lessons.</summary>
     public async Task Maintain()
     {
         var now = DateTimeOffset.UtcNow;

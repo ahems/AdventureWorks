@@ -21,7 +21,7 @@ The storefront (`app/`) is the public AdventureWorks bike shop. Shoppers can bro
 
 | Question | Answer |
 |---|---|
-| Who uses it | Anonymous shoppers and signed-in **consumers** (customers). Employees use the [admin portal](admin-portal.md) or the [manufacturing portal](manufacturing-portal.md) instead. |
+| Who uses it | Anonymous shoppers and signed-in **consumers** (customers). Employees use the [Business Management Portal](admin-portal.md) or the [Manufacturing Portal](manufacturing-portal.md) instead. |
 | What it demonstrates | Anonymous GraphQL catalog reads through Data API builder (DAB), a self-contained OAuth server that issues audience-bound tokens, server-side guest carts, AI semantic search, Foundry agents (chat and Help Me Choose), 23 UI languages, and push-based cache invalidation with Azure Web PubSub. |
 | Hosting | Azure Static Web Apps (`host: staticwebapp` in `azure.yaml`). The app is built on the deployment machine and the `dist/` folder is uploaded. |
 | Stack | React 19, TypeScript, Vite 5, React Router v6, React Query, shadcn/ui, `graphql-request`, `i18next`, `@azure/web-pubsub-client` and the Application Insights web SDK. |

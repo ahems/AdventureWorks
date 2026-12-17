@@ -57,7 +57,7 @@ flowchart LR
 
 ## Sign-in
 
-The manufacturing portal uses the OAuth 2.0 authorization code flow with PKCE against api-mcp, like the admin portal.
+The Manufacturing Portal uses the OAuth 2.0 authorization code flow with PKCE against api-mcp, like the [Business Management Portal](admin-portal.md). Manufacturing sign-in requires the `manufacturing` category.
 
 | Item | Value |
 |---|---|
@@ -281,7 +281,7 @@ See [testing strategy](../testing/testing-strategy.md) and [authenticated script
 | Manufacturing agent | [manufacturing-agent](../features/manufacturing/manufacturing-agent.md), [service](../services/manufacturing-agent.md) |
 | Vendors and purchase orders | [supply-chain](../features/supply-chain/supply-chain.md) |
 | Warehouse | [warehouse-operations](../features/warehouse/warehouse-operations.md) |
-| Cash ledger and Finance page (admin portal) | [cash-ledger](../features/finance/cash-ledger.md) |
+| Cash ledger and Finance page (Business Management Portal) | [cash-ledger](../features/finance/cash-ledger.md) |
 | Simulation settings | [simulator-controls](../features/simulators/simulator-controls.md) |
 | Functions routes | [functions-routes](../reference/functions-routes.md) |
 

@@ -8,7 +8,7 @@ related: [docs/operations/ci-cd.md, docs/AZD_DEPLOYER_PERMISSIONS.md, docs/opera
 
 # GitHub workflows (`.github/workflows/`)
 
-GitHub Actions workflows for the AdventureWorks demo. For an overview of inputs, steps
+GitHub Actions workflows for AdventureWorks. For an overview of inputs, steps
 and what CI covers, see **[CI/CD workflows](../../docs/operations/ci-cd.md)**.
 
 | Workflow | Trigger | Purpose |
@@ -27,13 +27,13 @@ and what CI covers, see **[CI/CD workflows](../../docs/operations/ci-cd.md)**.
   blocked. JSON, JUnit and TRX evidence is uploaded. It does not authorize live mutations.
 - `build-check` runs `docker build` for `api`, `seed-job`, `api-mcp`,
   `app-admin`, `app-manufacturing`, `mcp-inspector`, `manufacturing-agent`,
-  `finance-agent` and `.devcontainer`, and `dotnet publish` for `api-functions`.
+  `finance-agent`, `people-agent` and `.devcontainer`, and `dotnet publish` for `api-functions`.
 - `offline-tests` runs `npm run typecheck` for the three frontends, the
   `app-admin` and `app-manufacturing` Vitest suites, the storefront and
   `mcp-inspector` `node --test` suites, the offline frontend harnesses in
-  `tests/scripts`, `pytest tests/scripts`, the seed-job Python tests and a
-  `manufacturing-agent` and `finance-agent` `dotnet build`. Every step runs; the last step reports all
-  failures.
+  `tests/scripts`, `pytest tests/scripts`, the seed-job and AI Quality Python tests,
+  and `dotnet build` for `manufacturing-agent`, `finance-agent` and `people-agent`.
+  Every step runs; the last step reports all failures.
 - `swa-build` runs `swa build` for the storefront.
 
 ## azd-up-service-principal.yml
@@ -64,7 +64,7 @@ the assertion expires.
 The following creates an Entra app registration and its service principal,
 then allows GitHub Actions to authenticate to it without a client secret. The
 app registration is in the target subscription's Entra tenant, not in the
-disposable demo resource group. Only an application service principal is
+deployment resource group. Only an application service principal is
 supported for this workflow.
 
 > [!TIP]
@@ -384,7 +384,7 @@ lookup or an identity mismatch stops deployment.
    provided, the workflow randomly selects `adventureworks001` through
    `adventureworks999` and logs the selected name.
 3. The workflow derives the resource group as `rg-<environment-name>`. Use a
-   new name for each fresh demo environment. If the selected resource group
+   new name for each fresh environment. If the selected resource group
    already exists, the workflow stops without deploying; retry or specify an
    unused name.
 4. Open the storefront health link in the run summary and select **Check demo
@@ -399,8 +399,9 @@ lookup or an identity mismatch stops deployment.
 
 The runner uses the repository's existing lifecycle hooks and service deploy
 definitions. Before `azd up`, it installs the `azure.ai.agents` azd extension
-(pinned to 1.2.0, with its dependencies) required by the hosted
-`manufacturing-agent` and `finance-agent` services; a local `azd up` offers to install it instead.
+(pinned to 1.2.0, with its dependencies) required by `manufacturing-agent`,
+`finance-agent`, `people-agent`, `executive-agent` and `review-specialist`;
+a local `azd up` offers to install it instead.
 The runner uses Node.js 24 for the storefront build and checks that the Azure
 CLI's built-in `containerapp` commands are available. Deployments with the same
 resolved environment name are serialized; a running deployment is not
@@ -437,10 +438,12 @@ and selects the azd environment, then writes:
   `DEPLOYER_PRINCIPAL_TYPE`, and so on);
 - `AZURE_*`, `TENANT_ID`, and the hook-derived `VITE_API_URL` and
   `VITE_API_FUNCTIONS_URL`;
-- the `AI_AGENT_*_ID` and `MANUFACTURING_AGENT_ENDPOINT` values copied to the
-  Function App during deployment. The script refuses normal recovery if the
+- the `AI_AGENT_*_ID` values and the `MANUFACTURING_AGENT_ENDPOINT`,
+  `FINANCE_AGENT_ENDPOINT` and `PEOPLE_AGENT_ENDPOINT` settings copied to the
+  Function App during deployment. The script does not copy the Executive Advisor
+  or Business Review Specialist endpoints. It refuses normal recovery if its
   required agent settings are missing, which can indicate an incomplete
-  deployment. `--skip-app-settings` explicitly omits them for partial recovery.
+  deployment. `--skip-app-settings` omits this step for partial recovery.
 
 It deliberately does not write the Static Web App deployment token or
 `FOUNDRY_AGENT_CONFIG_HASH`, and it cannot recover the `AI_AGENT_*_MEMORY_STORE`
@@ -450,18 +453,18 @@ remains the deployer service principal's ID, matching the deployed state.
 
 ### Scope, failures, and cleanup
 
-- This is a demo/POC deployment and incurs the same Azure, AI and other service
-  costs as local `azd up`. It does not run on pushes or pull requests.
+- The workflow incurs the same Azure, AI and other service costs as local
+  `azd up`. It does not run on pushes or pull requests.
 - The hosted runner's azd state is temporary. The workflow is intended for a
-  **fresh demo environment**, not as a stateful redeploy, repair, migration or
+  **fresh environment**, not as a stateful redeploy, repair, migration or
   takeover mechanism.
 - If the workflow fails, inspect the failed step and the Azure resources in
   the derived resource group. If seeding fails after deployment, inspect the
   reported execution's logs. Re-run only after understanding the failure;
-  use a different environment name for a new demo.
+  use a different environment name for a new deployment.
 - The workflow never runs `azd down` or deletes resources. Teardown remains a
   deliberate, user-run action; `azd down --no-prompt` permanently deletes the
-  selected demo environment and its data.
+  selected environment and its data.
 - If an organization's network policy blocks the GitHub-hosted runner or the
   normal hook access, do not weaken that policy. A separately approved
   self-hosted/private runner may be needed.

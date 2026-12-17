@@ -1,6 +1,6 @@
 ---
 title: Reporting
-summary: Server-side aggregated sales, profitability, inventory and customer reports served by Azure Functions and charted in the Admin portal.
+summary: Server-side aggregated sales, profitability, inventory and customer reports served by Azure Functions and charted in the Business Management Portal.
 audience: [developer, demo-presenter]
 components: [api-functions, app-admin]
 related:
@@ -13,13 +13,13 @@ related:
 
 ## What it does
 
-The Admin portal's report pages chart the whole AdventureWorks dataset: revenue by category, territory and month, top products, order status, inventory, product profitability, discount impact, slow movers and customer statistics.
+The Business Management Portal's Insights pages chart AdventureWorks data: revenue by category, territory and month, top products, order status, inventory, product profitability, discount impact, slow movers and customer statistics.
 
 The aggregation runs in Azure Functions with read-only SQL rather than in DAB. DAB has no `GROUP BY` and pages list results, so totals across thousands of orders would need many requests. Each reporting route returns a small, pre-aggregated result.
 
 ## Try it
 
-**UI:** in the Admin portal open **Reports** (`/reports`), **Product Profitability** (`/product-profitability`), **Loss Makers** (`/loss-makers`), **Slow Movers** (`/slow-movers`) or **Customer Stats** (`/customer-stats`). Use the channel selector to switch between all orders, online (eShop) and B2B store orders.
+**UI:** under **Insights**, open **Reports** (`/reports`), **Product Profitability** (`/product-profitability`), **Loss Makers** (`/loss-makers`), **Slow Movers** (`/slow-movers`) or **Customer Statistics** (`/customer-stats`). Use the channel selector to switch between all orders, online (eShop) and B2B store orders.
 
 **API:**
 
@@ -87,7 +87,7 @@ Read-only queries over `Sales.SalesOrderHeader`, `Sales.SalesOrderDetail`, `Sale
 
 ## Events
 
-Reports do not publish events. The Admin portal invalidates report queries on `orders` and `promotions` events, and inventory-by-category on `warehouse` events. There is no polling; React Query also refetches on window focus after the 15-minute stale time.
+Reports do not publish events. The portal invalidates report queries on `orders` and `promotions` events, and inventory-by-category on `warehouse` events. There is no polling; React Query also refetches on window focus after the 15-minute stale time.
 
 ## Security
 
@@ -107,4 +107,4 @@ Uses the Functions `SQL_CONNECTION_STRING`. No report-specific settings.
 - `api-functions/Functions/ReportingFunctions.cs`, `api-functions/Services/ReportingService.cs`
 - `api-functions/Functions/CustomerStatsFunction.cs`, `GetTopSpendersFunction.cs`
 - `app-admin/src/hooks/useReportingData.ts`, `app-admin/src/pages/ReportsPage.tsx`
-- [Cash ledger](cash-ledger.md) · [Admin portal](../../apps/admin-portal.md) · [Functions routes](../../reference/functions-routes.md)
+- [Cash ledger](cash-ledger.md) · [Business Management Portal](../../apps/admin-portal.md) · [Functions routes](../../reference/functions-routes.md)

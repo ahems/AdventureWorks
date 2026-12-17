@@ -23,8 +23,11 @@ header is fabricated or sent downstream.
 The root `azure.yaml` bundles both .NET 10 projects. The normal postdeploy
 hook publishes `EXECUTIVE_AGENT_ENDPOINT` and `REVIEW_SPECIALIST_A2A_ENDPOINT`
 to Functions. The latter is the query-free base URL, not the discovery URL.
-Native hosting is preview; verify actual gateway discovery and invocation
-after deployment before claiming it works in a particular environment.
+Microsoft documents native hosting as preview in supported Foundry regions,
+with no preview-specific enrollment. That platform support is not a verified
+AdventureWorks deployment: verify gateway discovery and invocation after deployment.
+The three operational agents remain Responses services; this adapter is the only
+native A2A service in the repository. See the [business review guide](../../docs/features/executive/business-reviews.md#deployment-and-verification).
 
 **Optional managed outbound capability.** Setting `REVIEW_MANAGED_A2A_ENABLED=true`
 in the selected azd environment before deployment provisions a

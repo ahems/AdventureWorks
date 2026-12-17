@@ -105,7 +105,7 @@ All are under `/api/warehouse/`. Reads need `manufacturing.read`; writes need `m
 Group `warehouse`: `config-changed`, `operation-completed` (coalesced), `inventory-updated` (sent when a work-order operation finishes), `state-changed` and `database-changed`.
 
 - The Manufacturing portal invalidates its warehouse queries.
-- The Admin portal refreshes transaction history, product transaction history, inventory by category and dashboard statistics.
+- The Business Management Portal invalidates transaction history, product transaction history, inventory by category and dashboard statistics.
 
 ## Security
 

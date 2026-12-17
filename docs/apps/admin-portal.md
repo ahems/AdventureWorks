@@ -1,6 +1,6 @@
 ---
 title: Business Management Portal (admin app, React SPA on Azure Container Apps)
-summary: Page-by-page guide to the AdventureWorks Business Management Portal (app-admin) for employees, covering its seven-section navigation, persona-based sign-in, catalog, customer, order, review, promotion, reporting, finance, People (HR), warehouse and shopping-simulator pages, the DAB and Azure Functions calls behind each one, and its role-scoped OAuth sign-in and Web PubSub live updates.
+summary: Page-by-page guide to the AdventureWorks Business Management Portal (app-admin) for employees, covering its eight-section navigation, persona-based sign-in, commerce, operations, insights, Finance, People (HR), Executive business reviews and System pages, and its role-scoped OAuth sign-in and Web PubSub live updates.
 audience: [developer, demo-presenter, ai-agent]
 components: [app-admin, api, api-functions, api-mcp, mcp-inspector]
 related:
@@ -15,7 +15,7 @@ related:
 
 # AdventureWorks Business Management Portal (`app-admin/`, React SPA on Azure Container Apps)
 
-The **AdventureWorks Business Management Portal** (`app-admin/`, still called the admin portal in code and older docs) is where AdventureWorks employees run the online shop and every other non-manufacturing part of the business. Staff manage the catalog, reviews, customers, orders, B2B stores and promotions; follow order fulfilment; run sales and profitability reports; work in **Finance** with the AI Finance Manager; run **People** (HR: employees, time and attendance, staffing plans, compensation and payroll) with the AI HR Assistant; and monitor the system. Manufacturing, warehouse operations and the shop-floor workforce live in the [Manufacturing Portal](manufacturing-portal.md); this portal only shows a read-only **Fulfilment Status** summary of the warehouse. It is a React + TypeScript + Vite single-page application served from an **Azure Container App**.
+The **AdventureWorks Business Management Portal** (`app-admin/`) is where employees run the online shop and manage business operations. Staff manage the catalog, customers, orders and promotions, follow fulfilment, run reports, work in **Finance** and **People** (HR), participate in **Executive** reviews and monitor the system, subject to their role. Manufacturing, warehouse operations and the shop-floor workforce live in the [Manufacturing Portal](manufacturing-portal.md); **Fulfilment Status** here is a read-only warehouse summary. The portal is a React + TypeScript + Vite single-page application served from an **Azure Container App**.
 
 ## Purpose and audience
 
@@ -25,11 +25,11 @@ The **AdventureWorks Business Management Portal** (`app-admin/`, still called th
 | What it demonstrates | Role-scoped OAuth tokens from a self-contained authorization server, DAB GraphQL and REST CRUD with role headers, AI content generation through Foundry agents (products, categories, customers, orders, promotions, reviews, emails), Durable Functions jobs, and push-driven page refreshes with Azure Web PubSub. |
 | Hosting | Azure Container App `app-admin` (0.25 vCPU / 0.5 GiB, 0–3 replicas, external ingress on port 80). The image is built remotely in Azure Container Registry and serves `dist/` with `serve -s`. |
 | Stack | React 18, TypeScript, Vite 5, React Router v6, React Query, shadcn/ui, `graphql-request`, `@azure/web-pubsub-client` and the Application Insights web SDK. |
-| Demo personas | Seven seeded employees, one per demo admin role, picked from a compact persona grid on the login page (see [Demo personas](#demo-personas)). See [authenticated scripts](../testing/AZURE_AUTHENTICATED_SCRIPTS.md) for the matching `--identity` names. |
+| Demo personas | Seven seeded employees available in the login grid (see [Demo personas](#demo-personas)); there is no tile for the fallback `operations-admin` role. See [authenticated scripts](../testing/AZURE_AUTHENTICATED_SCRIPTS.md) for matching `--identity` names. |
 
 ## Navigation
 
-The header has one row of seven **sections**; the active section's pages appear in a second row underneath. Below 1280 px wide the sections collapse into a menu button that opens an accordion drawer; while the section row is shown, the logo appears without its "AdventureWorks" text so all seven sections fit at 1280 px. The navigation is defined once in `src/navigation/navConfig.ts`, which drives the header, the mobile drawer, **Quick Find**, breadcrumbs, the dashboard launchpad and route guarding.
+The header has one row of eight **sections**; the active section's pages appear beneath it. Below 1280 px the sections collapse into an accordion drawer. `src/navigation/navConfig.ts` drives the header, drawer, **Quick Find**, breadcrumbs, dashboard launchpad and route guards.
 
 | Section | Pages (route) | Locked unless |
 |---|---|---|
@@ -39,6 +39,7 @@ The header has one row of seven **sections**; the active section's pages appear 
 | **Insights** | Reports, Product Profitability, Loss Makers, Slow Movers, Customer Statistics, Inventory Transactions | Reports and profitability pages: `sales.read`; Customer Statistics: `customers.read`; Inventory Transactions: `inventory.read` |
 | **Finance** | Finance (`/finance`; tabs are addressable with `?tab=`) | `finance.read` |
 | **People** | Employees (`/people`, with an **Org chart** tab at `?tab=org-chart`), Departments & Shifts, Time & Attendance, Staffing Plan, Compensation, Recruiting, AI HR Assistant ✨ | `people.read`; Compensation: `people.pay.read` |
+| **Executive** | Business Reviews (`/executive/reviews`), AI Executive Advisor ✨ (`/executive/advisor`), Recommendations (`/executive/recommendations`), Organizational Memory (`/executive/memory`), Agent Collaboration (`/executive/collaboration`) | Reviews and Recommendations: `executive.read`; Advisor: `executive.write`; Memory: `organization.memory.read`; Collaboration: `collaboration.read` |
 | **System** | Monitoring, AI Quality ✨, Cultures, Currencies, MCP Inspector ↗, Data API Inspector ↗ | Monitoring and AI Quality: `monitoring.read` |
 
 ✨ marks AI-powered pages and ↗ external apps. Other navigation aids:
@@ -58,23 +59,23 @@ The login page shows a compact persona grid. Choosing a persona fills in its ema
 
 | Persona | Job title | Role | What the demo shows |
 |---|---|---|---|
-| Ken Sánchez (`ken0@`) | Chief Executive Officer | `executive-admin` | Everything, including Finance, Monitoring and AI Quality; People and Compensation are read-only |
-| Jean Trenary (`jean0@`) | Information Services Manager | `it-admin` | Runs the online shop end to end; Finance, People, Monitoring and AI Quality are locked |
-| Wendy Kahn (`wendy0@`) | Finance Manager | `finance-admin` | Cash ledger and the AI Finance Manager; read-only elsewhere |
-| Paula Barreto de Mattos (`paula0@`, password `People1234!`) | Human Resources Manager | `hr-admin` (**Human Resources**) | People: time and attendance, staffing plans, compensation and payroll, and the AI HR Assistant. Start here: Time & Attendance, Staffing Plan, AI HR Assistant. Sales, Orders and Finance are locked |
+| Ken Sánchez (`ken0@`) | Chief Executive Officer | `executive-admin` | Leads and endorses Executive reviews, manages curated memory and can operate Finance and Monitoring; People and Compensation are read-only, with no manufacturing write access |
+| Jean Trenary (`jean0@`) | Information Services Manager | `it-admin` | Runs the online shop; Agent Collaboration shows sanitized diagnostics only. Finance, People, Monitoring and AI Quality are locked |
+| Wendy Kahn (`wendy0@`) | Finance Manager | `finance-admin` | Cash ledger, AI Finance Manager and Finance's Agent Collaboration inbox; read-only outside Finance and collaboration |
+| Paula Barreto de Mattos (`paula0@`) | Human Resources Manager | `hr-admin` (**Human Resources**) | People workflows, AI HR Assistant and People's Agent Collaboration inbox; no orders or finance access |
 | Brian Welcker (`brian3@`) | Vice President of Sales | `sales-admin` | Orders, customers, B2B stores and sales reports; no catalog edits or AI generation |
 | David Bradley (`david0@`) | Marketing Manager | `marketing-admin` | Promotions, catalog content and the AI generators; order data is locked |
 | Sheela Word (`sheela0@`) | Purchasing Manager | `inventory-admin` | Stock movements and fulfilment status; sales and customer data are locked |
 
 ## Sign-in and roles
 
-The admin portal uses the OAuth 2.0 authorization code flow with PKCE against api-mcp. The login page posts the credentials in a hidden form to `{api-mcp}/login`. The server then continues to `/authorize` and redirects back to `/oauth/callback` with a code.
+The portal uses OAuth 2.0 authorization code with PKCE against api-mcp. The login page posts credentials to `{api-mcp}/login`; the server continues to `/authorize` and redirects back to `/oauth/callback` with a code. The authorization server derives the role from the employee's current department, not the selected tile: Sales, Marketing, Purchasing/Shipping, HR, Finance, Information Services and Executive map to the specialist roles above; departments 7 and 8 map to `manufacturing-engineer` in the separate `manufacturing` category; unmapped employees receive `operations-admin`. Use only the seeded test accounts for the persona walkthrough.
 
 | Item | Value |
 |---|---|
 | OAuth client | `adventureworks-admin` (trusted first-party, so no consent screen) |
 | Allowed user category | `employee` |
-| Scopes requested | `offline_access mcp.access realtime.connect products.read sales.read customers.read customers.write inventory.read orders.read orders.write manufacturing.read manufacturing.write admin.read admin.write mcp.admin finance.read finance.write people.read people.write people.pay.read people.pay.write` (plus the monitoring scopes). The server narrows them to the user's role. |
+| Scopes requested | See `DAB_ADMIN_REQUESTED_SCOPES` in `app-admin/src/services/dabAuth.ts`, including commerce, operations, Finance, People, Monitoring, Executive, collaboration and organizational memory. The server narrows the request to role grants. |
 | Tokens held | DAB, Functions and MCP audience tokens; the first is from the code exchange and the others come from a refresh-token resource switch. Stored in `localStorage` (`dab_oauth_token`, `fn_oauth_token`, `mcp_oauth_token`) and refreshed 60 seconds before expiry. |
 | Request headers | Every DAB call (the GraphQL client and REST calls) goes through `dabFetch`, which adds `Authorization` and `X-MS-API-ROLE` (the first `roles` claim) and retries once after a forced token refresh on HTTP 401 or `AUTH_NOT_AUTHENTICATED`. A fetch interceptor adds the Functions token to calls to the Functions base URL. |
 | Wrong category | Sign-in is refused with "This portal is restricted to AdventureWorks administrators." |
@@ -83,7 +84,7 @@ The admin portal uses the OAuth 2.0 authorization code flow with PKCE against ap
 ```mermaid
 sequenceDiagram
     autonumber
-    participant B as "Admin portal (browser)"
+    participant B as "Business Management Portal (browser)"
     participant M as "api-mcp OAuth server"
     participant D as "DAB"
     participant F as "Azure Functions"
@@ -98,7 +99,7 @@ sequenceDiagram
     B->>F: "/api/... with Bearer Functions token"
 ```
 
-**Role derivation and effective permissions.** The role comes from the employee's department. Every page loads for any admin role, and each API call is authorized by the server. The UI also reads the DAB token's `scope` claim (`useCan` / `<Can>` in `src/lib/permissions.ts`) and hides or disables actions whose Functions route needs a scope the role lacks:
+**Role derivation and effective permissions.** Pages remain visible in navigation, but route guards block pages without the required scope. The server independently authorizes each API call. The UI reads the DAB token's `scope` claim (`useCan` / `<Can>` in `src/lib/permissions.ts`) to hide or disable actions whose Functions route needs a scope the role lacks:
 
 | Scope | Gated actions |
 |---|---|
@@ -108,15 +109,16 @@ sequenceDiagram
 | `people.write` | Timecard approve/reject/correct and **Approve clean**, time-off decisions, roster assignments and publishing, transfers, AI HR Assistant settings, runs and proposal decisions (Ken sees these disabled) |
 | `people.pay.write` | Creating and approving payroll runs and approving `pay_adjustment` proposals (hidden for Ken) |
 | `customers.write` | Customer address add/edit/delete, setting a password directly, sending a password reset, and the contact, email and payment-method panels (DAB) |
+| `executive.write`, `executive.approve`, `organization.memory.manage` | Create or follow up on a review, authorize or endorse eligible work, and approve or forget curated lessons, respectively. Case state and actor checks also apply. |
 
-DAB grants admin-role writes by the same scopes ([DAB entities](../reference/dab-entities.md#roles)), so `inventory-admin` and `finance-admin` are read-only through DAB, only `it-admin` and `executive-admin` can change orders, and only `marketing-admin`, `it-admin` and `executive-admin` can edit the catalog, promotions and reviews. `finance-admin` changes prices, products, promotions and store credit only through the reason-required Finance actions. The gating is a convenience; DAB and Functions remain authoritative.
+DAB authorizes entity operations by the configured role, not by the OAuth scope used for UI gating ([DAB entities](../reference/dab-entities.md#roles)). `inventory-admin` and `finance-admin` are read-only through DAB. Finance changes to prices, products, promotions and store credit go through the reason-required Functions actions. DAB and Functions remain authoritative.
 
 | Department | Role | Notable scopes |
 |---|---|---|
-| 16 Executive | `executive-admin` | Everything the portal requests except `manufacturing.write`, `people.write` and `people.pay.write` (People is read-only); the only role with `mcp.admin` and `monitoring.read`/`monitoring.write` (Monitoring, AI quality) |
-| 11 Information Services | `it-admin` | Broad administration: `admin.write`, `orders.write`, `customers.write` and the read scopes; no `finance.*`, `monitoring.*` or `mcp.admin`, so **Finance** is greyed out |
-| 10 Finance | `finance-admin` | `finance.read` and `finance.write` (Finance page, AI Finance Manager, finance actions) plus read-only product, sales, customer, order, inventory, manufacturing and admin access |
-| 9 Human Resources | `hr-admin` | `people.read`, `people.write`, `people.pay.read` and `people.pay.write` plus `products.read` and `admin.read`; no sales, order, customer or finance scopes |
+| 16 Executive | `executive-admin` | Owns Executive reviews and memory; broad commerce, finance and monitoring access. No `manufacturing.write`, `people.write`, `people.pay.write` or `collaboration.diagnostics` |
+| 11 Information Services | `it-admin` | Broad commerce administration and sanitized collaboration diagnostics; no `finance.*`, `people.*`, `executive.*`, `monitoring.*` or `mcp.admin` |
+| 10 Finance | `finance-admin` | `finance.read` and `finance.write`, Finance collaboration, and product, sales, customer, order, inventory, manufacturing and admin reads |
+| 9 Human Resources | `hr-admin` | `people.read`, `people.write`, `people.pay.read` and `people.pay.write`, People collaboration, and product and admin reads; no sales, order, customer or finance scopes |
 | 4 Marketing | `marketing-admin` | `admin.write` (AI generation, promotions, simulator) and customer access; no `orders.read` |
 | 3 Sales | `sales-admin` | Sales, customer and order reads plus `customers.write`; no `inventory.read`, `admin.write` or `orders.write` |
 | 5 Purchasing, 15 Shipping and Receiving | `inventory-admin` | Read-mostly: `products.read`, `inventory.read`, `manufacturing.read` (warehouse page) and `admin.read` |
@@ -287,7 +289,7 @@ See [testing strategy](../testing/testing-strategy.md).
 
 ## Limits and scope
 
-- The admin portal has no `/health` page. Use the storefront's `/health` page or the Functions readiness endpoint ([HEALTH_DIAGNOSTICS](../features/monitoring/HEALTH_DIAGNOSTICS.md)).
+- The Business Management Portal has no `/health` page. Use the storefront's `/health` page or the Functions readiness endpoint ([HEALTH_DIAGNOSTICS](../features/monitoring/HEALTH_DIAGNOSTICS.md)).
 - Some background utilities have no admin UI and are started through their Functions routes instead: embedding generation, language-file translation, transaction archiving and delivery-window settings. See [Functions routes](../reference/functions-routes.md).
 - The order-pipeline page edits the processing and shipping delays. Delivery windows (shipped → delivered) are configured through the API.
 - AI actions call Foundry models, so each one has a cost. The shopping simulator always stops after its configured duration.
@@ -305,6 +307,7 @@ See [testing strategy](../testing/testing-strategy.md).
 | AI chat | [ai-chat](../features/ai/ai-chat.md), [foundry-agents](../features/ai/foundry-agents.md) |
 | Reporting | [reporting](../features/finance/reporting.md) |
 | People (HR) | [people](../features/people/README.md), [AI HR Assistant](../features/people/ai-hr-assistant.md), [privacy](../features/people/privacy.md) |
+| Executive | [Business reviews](../features/executive/business-reviews.md) |
 | Warehouse simulation | [warehouse-operations](../features/warehouse/warehouse-operations.md) |
 | Shopping simulator | [shopping-simulator](../features/simulators/shopping-simulator.md) |
 | Localization | [localization](../features/i18n/localization.md) |

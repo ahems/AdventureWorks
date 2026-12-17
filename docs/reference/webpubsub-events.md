@@ -31,7 +31,7 @@ All real-time push in AdventureWorks goes through one Azure Web PubSub hub, `adv
 | `DatabaseChanges` Event Hubs trigger | `database-changed` `{entity, changeTypes[]}` | Azure SQL Change Event Streaming sends committed changes on 29 tables to the `sql-changes` Event Hub, so direct DAB writes also produce push events. See [the stream map](#sql-change-event-streaming-table-to-group-map). |
 | Durable `push-v1` utility jobs | `utility-status-changed` | `RegisterUtilityLifecycle` and the `ObserveUtilityLifecycle` queue trigger report job status. |
 
-**Sanitized groups.** Every message in the `orders` group is replaced with `{"event":"orders-changed"}` and every message in the `finance` group with `{"event":"finance-changed"}` before sending (`SanitizePayloadForGroup`). These groups carry cache-invalidation signals only, never record IDs or amounts. The tables below still show the original event names so you can trace the producer.
+**Sanitized groups.** `SanitizePayloadForGroup` replaces messages in `orders`, `finance`, `people`, `people-agent` and `business-reviews` with an `event` field only: `orders-changed`, `finance-changed`, `people-changed`, `people-agent-changed` or `business-reviews-changed`, respectively. These are cache-invalidation signals, never records, IDs or amounts. The tables below can show the original event names so you can trace the producer.
 
 ## Groups and who can join them
 
@@ -48,6 +48,9 @@ A client calls `GET /api/webpubsub/negotiate` with a Functions-audience token. T
 | `reviews` | `admin.read` | Yes | Admin |
 | `finance` | `finance.read` | Yes | Admin |
 | `finance-agent` | `finance.read` | Yes | Admin |
+| `people` | `people.read` | Yes | Admin |
+| `people-agent` | `people.read` | Yes | Admin |
+| `business-reviews` | `collaboration.read` | Yes | Admin and manufacturing |
 | `promotions` | `admin.read` | Yes | Admin |
 | `utilities` | `admin.read` | Yes | Admin |
 
@@ -56,8 +59,8 @@ A client calls `GET /api/webpubsub/negotiate` with a Functions-audience token. T
 | App | Groups | Reaction |
 |---|---|---|
 | Storefront (`app/`) | `orders` | Invalidates the `shoppingCart` and `orders` (prefix) queries (250 ms batch); re-negotiates after sign-in and sign-out. |
-| Admin (`app-admin/`) | `orders`, `warehouse`, `shopping-simulator`, `reviews`, `promotions`, `utilities`, `finance`, `finance-agent`, `manufacturing-agent`, `manufacturing-ops`, `supply-chain` | Invalidates the React Query keys mapped to the group and dispatches a `webpubsub` DOM event. Status pages re-read through `useLiveUpdates` (250 ms batch, one read in flight, follow-up read if a change arrives during a read). The utilities panel filters by `instanceId`. |
-| Manufacturing (`app-manufacturing/`) | `manufacturing-agent`, `manufacturing-ops`, `warehouse`, `supply-chain`, `orders`, `shopping-simulator` | Invalidates the query keys mapped to the group in a fixed 2-second batch window; a query already fetching gets a follow-up refetch. |
+| Admin (`app-admin/`) | `orders`, `warehouse`, `shopping-simulator`, `reviews`, `promotions`, `utilities`, `finance`, `finance-agent`, `people`, `people-agent`, `business-reviews`, `manufacturing-agent`, `manufacturing-ops`, `supply-chain` | Invalidates the React Query keys mapped to the group and dispatches a `webpubsub` DOM event. Status pages re-read through `useLiveUpdates` (250 ms batch, one read in flight, follow-up read if a change arrives during a read). The utilities panel filters by `instanceId`. |
+| Manufacturing (`app-manufacturing/`) | `manufacturing-agent`, `manufacturing-ops`, `warehouse`, `supply-chain`, `orders`, `shopping-simulator`, `business-reviews` | Invalidates the query keys mapped to the group in a fixed 2-second batch window; a query already fetching gets a follow-up refetch. |
 
 All three apps invalidate their caches when the connection opens or reconnects and show a live-updates-unavailable notice if negotiation fails. Clients react per group; apart from `instanceId` in the admin utilities panel, they do not read event names or payload fields.
 
@@ -113,10 +116,12 @@ All three apps invalidate their caches when the connection opens or reconnects a
 | `people-agent` | `people-agent-changed` | AI HR Assistant config, runs, proposals and agent hand-offs | none (sanitized) |
 | `business-reviews` | `business-reviews-changed` | Review service writes; both internal portals invalidate the caller's scoped view (`collaboration.read`) | none (sanitized) |
 | `manufacturing-ops` | `roster-published` | People roster publish (Paula or the AI HR Assistant) | none |
+| `finance-agent`, `manufacturing-ops` | `hr-review-changed` | `AgentHandoffService` notifies the originating domain that its HR hand-off changed | none |
 | `promotions` | `auto-promotion-created` | `AutoPromotion_QueueTrigger` (`auto-promotion-queue`) | specialOfferId, promotionType, offerCategory, description, discountPct, productCount, expiredPromotionIds |
 | `promotions` | `state-changed` | `NotifyingTableClient` on `awAutoPromotionConfig` | entity, changeType |
 | `promotions` | `database-changed` | `DatabaseChanges` (`SpecialOffer`, `SpecialOfferProduct`) | entity, changeTypes |
 | `utilities` | `utility-status-changed` | `RegisterUtilityLifecycle` activity (`Started`) and `ObserveUtilityLifecycle` queue trigger (runtime status) | instanceId, jobType, changeType |
+| `utilities` | `monitoring-capture-changed` | Monitoring capture grant changes and new capture admissions | none |
 
 The `reviews` job tables (`verifiedReviewsJob`, `reviewModerationJob`) use a plain `TableClient`; `ReviewService` publishes the explicit review events instead of `state-changed`.
 

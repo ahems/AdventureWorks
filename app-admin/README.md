@@ -1,6 +1,6 @@
 ---
 title: Business Management Portal app (app-admin/) — React SPA on Azure Container Apps
-summary: Component README for the AdventureWorks Business Management Portal (employee admin app); how to run, build, configure and deploy it, with links to the full admin portal guide.
+summary: Build, configure and deploy the AdventureWorks Business Management Portal, with links to the navigation and role guide.
 audience: [developer, ai-agent]
 components: [app-admin]
 related: [docs/apps/admin-portal.md, docs/architecture/realtime-eventing.md, docs/operations/deployment.md]
@@ -11,10 +11,11 @@ related: [docs/apps/admin-portal.md, docs/architecture/realtime-eventing.md, doc
 The **Business Management Portal** is where AdventureWorks employees run the online shop
 and the non-manufacturing business: catalog, reviews, customers, orders, B2B stores,
 promotions, cart recovery, order fulfilment, reports, finance (cash ledger, drill-downs
-and the AI Finance Manager) and system monitoring. Navigation has eight sections (Catalog,
-Sales, Operations, Insights, Finance, People, Executive, System) defined in `src/navigation/navConfig.ts`.
-Only employees can sign in (api-mcp OAuth, authorization code + PKCE), picking one of seven
-demo personas. For the navigation, personas and feature tour, see
+and the AI Finance Manager), People workflows and system monitoring. Navigation has eight sections
+(Catalog, Sales, Operations, Insights, Finance, People, Executive, System) defined in `src/navigation/navConfig.ts`.
+Sign-in requires the `employee` category (api-mcp OAuth, authorization code + PKCE);
+manufacturing engineers use their own portal. The seven seeded persona tiles fill credentials
+for testing, not permissions: api-mcp maps the employee's department to a role. For the feature tour, see
 **[docs/apps/admin-portal.md](../docs/apps/admin-portal.md)**.
 
 **Executive** opens Business Reviews for Ken, including the AI Executive Advisor,
@@ -129,7 +130,8 @@ azd deploy app-admin --no-prompt
 
 ## Related docs
 
-- [Admin portal guide](../docs/apps/admin-portal.md)
+- [Business Management Portal guide](../docs/apps/admin-portal.md)
+- [Executive business reviews](../docs/features/executive/business-reviews.md)
 - [Reporting](../docs/features/finance/reporting.md)
 - [Foundry agents](../docs/features/ai/foundry-agents.md)
 - [Shopping simulator](../docs/features/simulators/shopping-simulator.md)

@@ -45,7 +45,7 @@ Product pages show customer reviews with ratings, helpful votes and store replie
 
 ```mermaid
 flowchart TD
-  Admin["Admin portal"] -->|"POST GenerateProductReviewsUsingAI_HttpStart"| Start["Enqueue batches of 5 products"]
+  Admin["Business Management Portal"] -->|"POST GenerateProductReviewsUsingAI_HttpStart"| Start["Enqueue batches of 5 products"]
   Start --> ChatQ["Queue ai-job-chat-queue"]
   ChatQ --> Batch["Review batch agent"]
   Batch --> SQL[("Production.ProductReview")]

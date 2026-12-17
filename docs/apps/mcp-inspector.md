@@ -26,7 +26,7 @@ It wraps the open-source [`@modelcontextprotocol/inspector`](https://github.com/
 |---|---|
 | Who uses it | Internal employees: any admin role (`executive-admin`, `sales-admin`, `marketing-admin`, `inventory-admin`, `operations-admin`) or `manufacturing-engineer`. Customers cannot sign in. |
 | What it demonstrates | MCP Streamable HTTP, OAuth resource-bound tokens (one for api-mcp and one for DAB), and per-role tool authorization in the [tool scope matrix](../features/mcp-oauth/TOOL_SCOPE_MATRIX.md) and DAB entity permissions. |
-| How users get there | Two links in the admin portal's **System** section ([navigation](admin-portal.md#navigation)): **MCP Inspector** (custom MCP) and **Data API Inspector** (DAB MCP), or `MCP_INSPECTOR_URL` from `azd env get-value MCP_INSPECTOR_URL --no-prompt`. |
+| How users get there | Two links in the Business Management Portal's **System** section ([navigation](admin-portal.md#navigation)): **MCP Inspector** (custom MCP) and **Data API Inspector** (DAB MCP), or `MCP_INSPECTOR_URL` from `azd env get-value MCP_INSPECTOR_URL --no-prompt`. |
 | Hosting | Azure Container App (0.25 vCPU / 0.5 GiB, 0–1 replicas, external ingress on port 80), built remotely in Azure Container Registry from `mcp-inspector/Dockerfile` (`node:24-bookworm-slim`). |
 
 ## Page and endpoint map
@@ -181,7 +181,7 @@ See [testing strategy](../testing/testing-strategy.md).
 | DAB and its MCP endpoint | [DAB API service](../services/dab-api.md) |
 | OAuth server, clients and scopes | [mcp-oauth](../features/mcp-oauth/README.md) |
 | Tool scopes by role | [TOOL_SCOPE_MATRIX](../features/mcp-oauth/TOOL_SCOPE_MATRIX.md) |
-| Admin System section links | [admin portal](admin-portal.md#navigation) |
+| System section links | [Business Management Portal](admin-portal.md#navigation) |
 | End-to-end authentication | [END_TO_END_AUTHENTICATION](../features/authentication/END_TO_END_AUTHENTICATION.md) |
 
 Key code:

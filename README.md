@@ -1,8 +1,8 @@
 ---
 title: "AdventureWorks: Azure AI e-commerce & manufacturing demo"
-summary: An end-to-end Azure demo built on the AdventureWorks sample database — a storefront, admin portal and manufacturing portal backed by Data API Builder, Azure Functions, an OAuth/MCP server, Microsoft Foundry agents and real-time Web PubSub push, deployed with one `azd up`.
+summary: An end-to-end Azure demo built on the AdventureWorks sample database — a storefront, Business Management Portal and Manufacturing Portal, with Microsoft Foundry agents and governed cross-department business reviews.
 audience: [developer, operator, demo-presenter, security-reviewer, ai-agent]
-components: [app, app-admin, app-manufacturing, api, api-functions, api-mcp, mcp-inspector, manufacturing-agent, finance-agent, seed-job, infra]
+components: [app, app-admin, app-manufacturing, api, api-functions, api-mcp, mcp-inspector, manufacturing-agent, finance-agent, people-agent, executive-agent, seed-job, infra]
 related: [QUICKSTART.md, docs/README.md, docs/overview/feature-catalog.md, docs/architecture/system-overview.md, llms.txt]
 ---
 
@@ -10,16 +10,11 @@ related: [QUICKSTART.md, docs/README.md, docs/overview/feature-catalog.md, docs/
 
 AdventureWorks is a complete, deployable Azure demo that turns the classic
 [AdventureWorks sample database](https://learn.microsoft.com/sql/samples/adventureworks-install-configure)
-into a modern, AI-powered business: a public online bike shop, a back-office admin portal and a
-manufacturing / supply-chain portal, all sharing one Azure SQL database. It shows how Data API Builder,
+into a modern, AI-powered business: a public online bike shop, the AdventureWorks Business Management
+Portal and the Manufacturing Portal, all sharing one Azure SQL database. It shows how Data API Builder,
 Azure Functions, a self-contained OAuth 2.1 + Model Context Protocol (MCP) server, Microsoft Foundry
 agents and Azure Web PubSub fit together with managed identities and private networking — and it all
 deploys with a single `azd up`.
-
-> **Demo / proof-of-concept only.** This repository is a learning and demonstration asset, not a
-> production system. Every Azure environment it creates is disposable. See
-> [What the demo demonstrates](docs/overview/what-it-demonstrates.md) for the patterns shown and the
-> simplifications accepted for a demo.
 
 ![AdventureWorks demo: browsing the storefront, admin and manufacturing portals](docs/adventureworks-demo.gif)
 
@@ -34,18 +29,20 @@ lists every user-visible feature with its route, backend and documentation page.
   currencies, AI semantic search, a "Help me choose" product wizard, product comparison, guest cart
   that merges on sign-in, checkout, order tracking, PDF receipts, returns and a signed-in AI shopping
   assistant.
-- **Admin portal** ([docs](docs/apps/admin-portal.md)) — dashboard with an AI business assistant,
+- **Business Management Portal** ([docs](docs/apps/admin-portal.md)) — dashboard with an AI business assistant,
   product and category management with AI-generated copy, images and translations, customers, orders
-  and the simulated order pipeline, review moderation, AI promotions, profitability reports, a role-gated Finance area (cash ledger,
-  drill-downs and the AI Finance Manager) and an AI-driven shopping simulator that generates realistic
-  orders.
+  and the simulated order pipeline, review moderation, AI promotions, profitability reports and an
+  AI-driven shopping simulator. Role-gated workspaces add Finance (cash ledger and AI Finance Manager),
+  People (staffing, timecards, payroll and AI HR Assistant) and Executive (governed business reviews).
 - **Manufacturing portal** ([docs](docs/apps/manufacturing-portal.md)) — seven stages (Define,
   Engineer, Plan, Execute, Supply, Receive, Warehouse) covering bills of materials, routings, work
   orders, a live shop-floor simulation, purchase orders, inventory, costing and warehouse operations.
-- **AI and agents** ([docs](docs/architecture/ai-architecture.md)) — 15 Microsoft Foundry prompt
-  agents plus hosted Manufacturing and Finance agents that can observe, propose or autonomously act on
-  production, procurement and company cash, with human approval of proposals.
-- **MCP server** ([docs](docs/services/api-mcp.md)) — 82 MCP tools with per-tool OAuth scopes,
+- **AI and agents** ([docs](docs/architecture/ai-architecture.md)) — Foundry prompt agents for chat
+  and generation; hosted Manufacturing, Finance and People agents with scoped automation; and an
+  [Executive Advisor](docs/features/executive/business-reviews.md) that uses approved, aggregate
+  evidence from a read-only A2A specialist. Azure Functions owns approvals and policy enforcement,
+  and Foundry Memory Stores hold approved procedural lessons, not shared transcripts.
+- **MCP server** ([docs](docs/services/api-mcp.md)) — MCP tools with per-tool OAuth scopes,
   ownership checks and confirmation prompts for destructive actions; explore them with the bundled
   [MCP Inspector](docs/apps/mcp-inspector.md).
 - **Real-time updates** ([docs](docs/architecture/realtime-eventing.md)) — server mutations push events
@@ -59,12 +56,12 @@ lists every user-visible feature with its route, backend and documentation page.
 flowchart LR
     subgraph Users
         Shopper["Shopper (browser)"]
-        Staff["Admin / manufacturing staff"]
+        Staff["Business / manufacturing staff"]
         Agent["MCP clients and agents"]
     end
     subgraph Frontends
         SWA["Storefront (Static Web App)"]
-        Admin["Admin portal (Container App)"]
+        Admin["Business Management Portal (Container App)"]
         Mfg["Manufacturing portal (Container App)"]
         Insp["MCP Inspector (Container App)"]
     end
@@ -72,13 +69,14 @@ flowchart LR
         DAB["Data API Builder: GraphQL / REST / MCP"]
         Func["Azure Functions (Flex Consumption)"]
         MCP["api-mcp: OAuth server + MCP tools"]
-        Hosted["Hosted Manufacturing agent"]
     end
     subgraph Data["Data and platform services"]
         SQL[("Azure SQL (private)")]
         Store[("Storage: queues, tables, blobs")]
         WPS["Web PubSub"]
-        Foundry["Microsoft Foundry"]
+        Foundry["Foundry prompt and hosted agents"]
+        Specialist["Foundry-hosted A2A specialist"]
+        Memory["Foundry Memory Store"]
     end
     Shopper --> SWA
     Staff --> Admin
@@ -92,8 +90,8 @@ flowchart LR
     Func --> SQL
     Func --> Store
     Func --> Foundry
-    Func --> Hosted
-    Hosted --> MCP
+    Func -->|"Approved aggregate review tasks"| Specialist
+    Func -->|"Approved procedural lessons"| Memory
     Foundry --> MCP
     MCP --> SQL
     Func -->|"push events"| WPS
@@ -104,18 +102,18 @@ The demo deploys these Azure services (details in
 [System overview](docs/architecture/system-overview.md) and
 [Azure resources](docs/reference/azure-resources.md)):
 
-- **Frontends:** the storefront on Azure Static Web Apps; the admin portal, manufacturing portal and
+- **Frontends:** the storefront on Azure Static Web Apps; the Business Management Portal, Manufacturing Portal and
   MCP Inspector on Azure Container Apps.
 - **Data API Builder (DAB)** on Container Apps — GraphQL, REST and an MCP endpoint over the
   AdventureWorks schema, with JWT role-based permissions.
-- **Azure Functions on Flex Consumption** — 260 .NET 10 isolated-worker functions (HTTP, queue, timer,
+- **Azure Functions on Flex Consumption** — .NET 10 isolated-worker functions (HTTP, queue, timer,
   Event Hubs and Durable) for business logic, AI calls and simulations. SQL change notifications and
   new-order processing arrive through Azure SQL Change Event Streaming and Event Hubs, so the app
   scales to zero when idle.
 - **api-mcp** on Container Apps — a self-contained OpenIddict OAuth authorization server that signs
-  in AdventureWorks database users and issues resource-bound tokens, plus the MCP server with 82 tools.
-- **Microsoft Foundry** — chat and embedding model deployments, 15 prompt agents and the hosted Manufacturing
-  and Finance agents.
+  in AdventureWorks database users and issues resource-bound tokens, plus the MCP tool server.
+- **Microsoft Foundry** — chat and embedding model deployments, prompt agents and five hosted
+  agents, including the Executive Advisor and its A2A specialist.
 - **Platform services** — Azure SQL Database (serverless, private endpoint only), Storage (queues,
   tables, blobs, file share), Web PubSub, Azure Communication Services email, Key Vault (OAuth signing
   certificate), Container Registry, Application Insights and Log Analytics.
@@ -136,12 +134,12 @@ Firewall) that a demo does not need.
 
 ## azd services
 
-`azure.yaml` defines nine services, all deployed by `azd up` / `azd deploy`:
+[`azure.yaml`](azure.yaml) defines these services for `azd up` / `azd deploy`:
 
 | Service | Folder | Azure host | Purpose |
 | --- | --- | --- | --- |
 | `app` | [`app/`](app/README.md) | Static Web App | Public storefront (React + Vite) |
-| `app-admin` | [`app-admin/`](app-admin/README.md) | Container App | Back-office admin portal, including Finance |
+| `app-admin` | [`app-admin/`](app-admin/README.md) | Container App | AdventureWorks Business Management Portal |
 | `app-manufacturing` | [`app-manufacturing/`](app-manufacturing/README.md) | Container App | Manufacturing and supply-chain portal |
 | `mcp-inspector` | [`mcp-inspector/`](mcp-inspector/README.md) | Container App | Browser MCP Inspector for api-mcp and DAB MCP |
 | `api` | [`api/`](api/README.md) | Container App | Data API Builder (GraphQL / REST / MCP) |
@@ -149,6 +147,9 @@ Firewall) that a demo does not need.
 | `api-mcp` | [`api-mcp/`](api-mcp/README.md) | Container App | OAuth authorization server and MCP tools |
 | `manufacturing-agent` | [`manufacturing-agent/mcp-tools/`](manufacturing-agent/mcp-tools/README.md) | Foundry hosted agent | Autonomous manufacturing agent |
 | `finance-agent` | [`finance-agent/`](finance-agent/README.md) | Foundry hosted agent | AI Finance Manager (cash review and finance actions) |
+| `people-agent` | [`people-agent/`](people-agent/README.md) | Foundry hosted agent | AI HR Assistant (staffing and timecard review) |
+| `executive-agent` | [`Executive.Host/`](executive-agent/Executive.Host/README.md) | Foundry hosted agent | Executive Advisor (review plans and synthesis over Responses) |
+| `review-specialist` | [`Review.Specialist/`](executive-agent/Review.Specialist/) | Foundry hosted agent | Read-only departmental analysis over A2A |
 
 The [seed job](seed-job/README.md) is provisioned by Bicep and started by a deployment hook; it is not
 an azd service.
@@ -164,6 +165,8 @@ an azd service.
 | `api-mcp/` | OAuth server, MCP tools and tests |
 | `manufacturing-agent/` | Hosted Manufacturing agent (Foundry `azure.ai.agent`) |
 | `finance-agent/` | Hosted AI Finance Manager agent (Foundry `azure.ai.agent`) |
+| `people-agent/` | Hosted AI HR Assistant |
+| `executive-agent/` | Executive Advisor, A2A specialist, Agent Framework review workflow and tests |
 | `seed-job/` | Database seed container, SQL scripts and CSV data |
 | `infra/` | Bicep modules and the least-privilege deployer role |
 | `scripts/` | azd hooks, Foundry agent creation, utilities, data-management exports and data generators |
@@ -200,10 +203,10 @@ hourly cost. Run
 | --- | --- |
 | [Quickstart](QUICKSTART.md) | Deploy, sign in and explore |
 | [Demo walkthrough](docs/overview/demo-walkthrough.md) | A scripted 15–30 minute demo |
-| [What it demonstrates](docs/overview/what-it-demonstrates.md) | Azure patterns shown and demo simplifications |
+| [What it demonstrates](docs/overview/what-it-demonstrates.md) | Azure patterns and application behavior |
 | [Feature catalog](docs/overview/feature-catalog.md) | Every feature, route and backend |
 | [System overview](docs/architecture/system-overview.md) | Components and how they connect |
-| [Storefront](docs/apps/storefront.md) · [Admin portal](docs/apps/admin-portal.md) · [Manufacturing portal](docs/apps/manufacturing-portal.md) · [MCP Inspector](docs/apps/mcp-inspector.md) | The four user interfaces |
+| [Storefront](docs/apps/storefront.md) · [Business Management Portal](docs/apps/admin-portal.md) · [Manufacturing Portal](docs/apps/manufacturing-portal.md) · [MCP Inspector](docs/apps/mcp-inspector.md) | The four user interfaces |
 | [Documentation hub](docs/README.md) | All documentation by topic |
 | [Glossary](docs/glossary.md) | Terms used across the docs |
 | [llms.txt](llms.txt) | Machine-readable index for AI agents |

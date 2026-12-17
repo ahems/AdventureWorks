@@ -6,7 +6,7 @@ components: [api-mcp, api-functions, app, app-admin, app-manufacturing, mcp-insp
 related: [../authentication/END_TO_END_AUTHENTICATION.md, ../../architecture/identity-and-auth.md, TOOL_SCOPE_MATRIX.md, ../functions-oauth/README.md, ../../testing/AZURE_AUTHENTICATED_SCRIPTS.md]
 ---
 
-# MCP OAuth Authorization (Self-Contained Demo)
+# MCP OAuth authorization
 
 See [end-to-end authentication assurance](../authentication/END_TO_END_AUTHENTICATION.md)
 for the complete user/workload trust model, executable validation and exception
@@ -14,18 +14,10 @@ boundaries, and [identity and authentication](../../architecture/identity-and-au
 for a short architecture overview.
 
 This feature turns the existing **`api-mcp`** service into an **OAuth 2.0-protected
-MCP resource** *and* the **authorization server that protects it** — entirely
-self-contained, provisioned automatically by `azd up`, and backed by the demo's
-existing **AdventureWorks database users**.
-
-> [!IMPORTANT]
-> **This is a demonstration, not an enterprise identity system.** The seeded-user
-> selection screens and the e-shop account-creation / password flows are the demo's
-> *authentication* mechanism. The self-contained OAuth server **extends those existing
-> AdventureWorks database-backed users** into OAuth subjects, scopes and policies. It is
-> **not** Entra ID, it is **not** an external IdP, and it deliberately requires **no**
-> manual app registrations, Keycloak, or post-deployment identity configuration. The
-> `azd auth login → azd up → test → azd down` experience is fully preserved.
+MCP resource** and the **authorization server that protects it**. Deployment wires
+the first-party clients, and api-mcp maps AdventureWorks database users to OAuth
+subjects, scopes and policies. Application sign-in is distinct from Entra
+authentication for Azure resources and does not require external app registrations.
 
 ## Contents
 
@@ -48,7 +40,7 @@ existing **AdventureWorks database users**.
 - [Testing](#testing)
 - [Infrastructure and deployment](#infrastructure-and-deployment)
 - [Security review](#security-review)
-- [Accepted demo limitations](#accepted-demo-limitations)
+- [Authentication and lifecycle limitations](#authentication-and-lifecycle-limitations)
 - [Troubleshooting](#troubleshooting)
 
 ## What this demonstrates
@@ -72,14 +64,14 @@ existing **AdventureWorks database users**.
 
 ## Existing user model (preserved)
 
-The OAuth layer sits *on top of* each app's existing identity mechanism. Nothing about
-login, user selection, account creation, anonymous browsing, or purchasing changes.
+The apps use the same AdventureWorks user database. The login UIs differ by client;
+the authorization server, rather than a persona selector, determines permissions.
 
 | App | Population | How the active user is established | OAuth behavior added |
 | --- | ---------- | ---------------------------------- | -------------------- |
 | **E-shop** (`app/`) | External consumers | Browse **anonymously**; sign in or create an account with the existing AdventureWorks email/password. | Sign-in silently exchanges those credentials for audience-bound DAB and Functions tokens; no OAuth login page or Entra ID is involved. Anonymous browsing stays anonymous. |
-| **Admin** (`app-admin/`) | Internal employees | Selects an existing **seeded employee**. | Employee's **department → role → scopes** resolve to a user-bound token. Surfaces the **authorization-inspection** view (see [below](#authorization-inspection)). |
-| **Manufacturing** (`app-manufacturing/`) | Manufacturing engineers | Selects an existing **seeded manufacturing user**. | Resolves to **manufacturing** scopes only — demonstrably **no** customer/admin/sales rights. |
+| **Business Management Portal** (`app-admin/`) | Employees in the `employee` category | Sign in with email and password; seven seeded persona tiles fill test credentials. | Authorizes by current **department → role → scopes**. Unmapped employee departments get `operations-admin`. |
+| **Manufacturing Portal** (`app-manufacturing/`) | Employees in the `manufacturing` category | Sign in with manufacturing credentials; Peter is the seeded walkthrough account. | Production and Production Control map to `manufacturing-engineer`: products, inventory, manufacturing and scoped review collaboration, but no customer, sales or `admin.*` access. |
 
 There is **no** universal "persona selector" and **no** second user store. The
 AdventureWorks database (`Person.Person`, `Sales.Customer`,
@@ -220,15 +212,15 @@ assigned Business Reviews. Role and review-level authorization still apply.
 
 The storefront also offers **Sign in as a random user**. Its
 `urn:adventureworks:params:oauth:grant-type:eshop-random-demo` grant at `POST /token`
-deliberately allows passwordless access to an existing consumer in this disposable
-demo. It issues normal signed, resource-bound tokens and refresh tokens; it does
+allows passwordless access to a randomly selected consumer account. It issues
+normal signed, resource-bound tokens and refresh tokens; it does
 **not** verify, reveal or reset a password.
 
 Only `adventureworks-eshop` is registered for this grant. This is a public client
 ID, not a secret: anyone can request a random consumer session. Eligible accounts
 include original, generated and signup consumers with a customer record and usable
-email; employees and other contacts are excluded. Do not put private data in this
-demo. All normal resource, scope and ownership restrictions still apply after
+email; employees and other contacts are excluded. Use only synthetic consumer
+data when this grant is exposed. All normal resource, scope and ownership restrictions still apply after
 sign-in. There is no target-user parameter or public candidate-list endpoint.
 
 The `locale` parameter uses the storefront's supported language codes. The existing
@@ -567,7 +559,7 @@ node --experimental-vm-modules --test tests/scripts/test-route-auth.mjs
 
 ### Token acquisition
 
-The admin portal reads its data (customers, orders, dashboard KPIs) from DAB, which
+The Business Management Portal reads its data (customers, orders, dashboard KPIs) from DAB, which
 requires an `api-mcp`-issued JWT. Authorization happens once, at sign-in, and is silent
 afterwards; there is no separate authorization page.
 
@@ -670,14 +662,14 @@ restricted to the e-shop client and consumer accounts.
    the mismatch is logged. You cannot read another consumer's order.
 
 ### 4. Admin allow/deny **and switching** (the key demo)
-1. Sign in to the **admin app** as Jean Trenary (`jean0@adventure-works.com`, `it-admin`),
+1. Sign in to the **Business Management Portal** as Jean Trenary (`jean0@adventure-works.com`, `it-admin`),
    the regular administrator.
 2. Review the **authorization decisions** in the server-side decision log (Application
    Insights): employee, category, role, app, subject, granted scopes, the requested tool,
    its required scopes, the ownership result, and the allow/deny decision (**raw tokens
    are not logged**).
 3. Request `search_customers` → **allowed** (`customers.read`). Request
-   `get_finance_overview` (`finance.read`) → **denied** for `it-admin`; the admin portal
+   `get_finance_overview` (`finance.read`) → **denied** for `it-admin`; the portal
    also shows **Finance** locked. Opening `/finance` offers **Sign in as Wendy**.
 4. **Sign out and sign in** (user menu → **Sign out**) as Wendy Kahn (`wendy0@adventure-works.com`, `finance-admin`)
    or Ken Sánchez (`ken0@adventure-works.com`, `executive-admin`) and repeat
@@ -754,7 +746,7 @@ be stored in the ignored local azd environment as described in the assurance gui
 
 ## Security review
 
-Reviewed before completion (see also [Accepted demo limitations](#accepted-demo-limitations)):
+See also [Authentication and lifecycle limitations](#authentication-and-lifecycle-limitations):
 
 - **Open redirects:** only exact, registered redirect URIs accepted; wildcards rejected.
 - **PKCE/state:** `S256` required and advertised; `plain` removed; `state` validated.
@@ -774,15 +766,15 @@ Reviewed before completion (see also [Accepted demo limitations](#accepted-demo-
   portals keep their session in `localStorage` so it survives new tabs.
 - **Health probes:** remain open; discovery/JWKS/authorize/token/login remain accessible.
 
-## Accepted demo limitations
+## Authentication and lifecycle limitations
 
-- **Seeded-user selection and account creation are demonstration authentication**, not
-  enterprise identity. They stand in for a real IdP so the demo is self-contained.
-- The OpenIddict store is **in-memory and deterministic** (re-seeded every boot), which is
-  ideal for a single-user demo but not for horizontal multi-instance token state.
+- Sign-in uses AdventureWorks accounts; the seeded persona tiles are test-account
+  shortcuts, not an enterprise identity provider.
+- The OpenIddict store is **in-memory** (re-seeded every boot). Replicas do not
+  share its token state.
 - Key Vault **purge protection is intentionally disabled** so `azd down` can remove the
-  vault. The user-owned disposable-environment recreation uses a new environment
-  name and purges the old environment.
+  vault. User-run recreation uses a new environment name and permanently deletes
+  the old environment and its data.
 - The signing certificate is **self-signed** (adequate for JWT signing via JWKS; no PKI
   chain is needed).
 
@@ -795,7 +787,7 @@ Reviewed before completion (see also [Accepted demo limitations](#accepted-demo-
 | `403`/`AuthorizationFailed` reading the certificate | The provider retries bounded RBAC propagation. If it persists, inspect the selected runtime identity's vault-scoped `Key Vault Secrets User` assignment read-only and fix reproducible provisioning rather than changing the deployed assignment. |
 | `401` on `/mcp` with a valid-looking token | Missing `mcp.access`, wrong `aud`/resource, or expired token. Re-authorize; check the `resource` parameter matches the canonical MCP resource. |
 | `invalid_request` at `/authorize` | Missing/`plain` PKCE, bad `state`, or a redirect URI that is not exactly registered. Confirm the `postdeploy` hook wired the app's URL. |
-| Vault name already exists after re-deploy | The prior vault may still be soft-deleted. Follow the user-owned disposable-environment recreation process instead of manually purging or repairing it. |
+| Vault name already exists after re-deploy | The prior vault may still be soft-deleted. Follow the [user-run recreation process](../../operations/deployment.md) rather than manually purging or repairing it. |
 | Tool denied unexpectedly | Check the user's role→scope grant and the tool's row in [TOOL_SCOPE_MATRIX.md](TOOL_SCOPE_MATRIX.md); confirm category for `InternalOnly` tools. |
 
 ## Source map

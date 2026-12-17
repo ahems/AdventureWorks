@@ -35,7 +35,7 @@ AdventureWorks data only through api-mcp MCP tools.
 
 ## Try it
 
-**UI:** sign in to the Admin portal as **Wendy Kahn** (Finance Manager, `finance-admin`) or Ken
+**UI:** sign in to the Business Management Portal as **Wendy Kahn** (Finance Manager, `finance-admin`) or Ken
 (`executive-admin`), open **Finance** and choose the **AI Finance Manager** tab. Pick a mode and an
 auto-shutoff, set the cash floor, minimum runway and cooldown, then select **Run financial review**.
 Steps, findings and proposals appear live. Signed in as Jean (`it-admin`), the Finance link is
@@ -73,7 +73,7 @@ sequenceDiagram
     participant W as "Finance agent queue trigger"
     participant A as "Hosted finance-agent"
     participant M as "api-mcp finance tools"
-    participant UI as "Admin portal (Finance)"
+    participant UI as "Business Management Portal (Finance)"
     SQL->>T: Finance.Account change
     T->>T: Mode not Off, cooldown elapsed, cash below floor or runway short
     T->>Q: Claim trigger (ETag) and enqueue review

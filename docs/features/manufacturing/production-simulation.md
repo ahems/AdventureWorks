@@ -168,7 +168,7 @@ The simulation keeps an audit trail in `Production.TransactionHistory`:
 | `P` | Purchase order received | positive | `SupplyChainService` |
 | `S` | Store (B2B) sales order | negative | `OrderGenerationService` |
 
-The admin portal shows the ledger on **Inv. Transactions** and on each product page. A weekly timer archives rows older than one year; see [simulator controls](../simulators/simulator-controls.md#transaction-archive).
+The Business Management Portal shows the ledger under **Insights → Inventory Transactions** and on each product page. See [simulator controls](../simulators/simulator-controls.md#transaction-archive) for archiving.
 
 ### Control routes
 

@@ -28,7 +28,7 @@ AdventureWorks runs several cooperating simulations. This page collects the cont
 
 ## Try it
 
-**UI:** stop controls are on the Manufacturing portal's **Production**, **Manufacturing Agent** and **Settings** pages and the Admin portal's **Shopping Simulator** page.
+**UI:** stop controls are on the Manufacturing Portal's **Production**, **AI Agent** and **Settings** pages and on **Operations → Shopping Simulator** in the Business Management Portal.
 
 **API (full reset):**
 
@@ -70,7 +70,7 @@ Production and warehouse activity writes many `Production.TransactionHistory` ro
 - **Timer:** every Sunday at 02:00 UTC (`0 0 2 * * 0`).
 - **On demand:** `POST /api/archive/trigger` (`admin.write`) runs the archive immediately and returns `recordsArchived`.
 
-In the Admin portal, **Inventory Transactions** has a **Show Archive** toggle to browse archived rows.
+In the Business Management Portal, **Insights → Inventory Transactions** has a **Show Archive** toggle to browse archived rows.
 
 ## Data & storage
 

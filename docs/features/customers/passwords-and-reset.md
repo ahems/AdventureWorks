@@ -1,6 +1,6 @@
 ---
 title: Customer passwords and password reset
-summary: How AdventureWorks stores customer passwords with PBKDF2-SHA256, how customers change or verify a password, and how the emailed password-reset flow works in the storefront and admin portal.
+summary: How AdventureWorks stores customer passwords with PBKDF2-SHA256, how customers change or verify a password, and how the emailed password-reset flow works in the storefront and Business Management Portal.
 audience: [developer, security-reviewer, demo-presenter]
 components: [app, app-admin, api-functions, api-mcp]
 related:
@@ -19,7 +19,7 @@ Passwords for AdventureWorks people are hashed with PBKDF2-SHA256 and stored in 
 - **Set or change a password** for the signed-in customer (or, for internal staff, for a customer).
 - **Verify a password** for the signed-in customer, for example before a sensitive change.
 - **Forgot password:** a storefront customer requests a reset, receives an email with a one-time link, and chooses a new password on the storefront `/reset-password` page. The current password keeps working until the reset is completed.
-- **Admin reset:** on the admin **Customers** page, staff can send a reset email or set a new password for a customer. Reset emails go only to individual storefront customers (`PersonType = 'IN'`) that already have a login. The admin portal uses a staff-only route that reports the outcome, so staff see when a customer is not eligible (for example a store contact or a person without a storefront login) or when the email was not delivered.
+- **Staff reset:** in the Business Management Portal, open **Sales → Customers** to send a reset email or set a new password. Reset emails go only to individual storefront customers (`PersonType = 'IN'`) that already have a login. The staff-only route reports ineligible customers and unsuccessful delivery.
 
 ## Try it
 

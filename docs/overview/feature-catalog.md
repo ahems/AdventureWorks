@@ -1,6 +1,6 @@
 ---
 title: AdventureWorks feature catalog
-summary: Every user-visible feature of the AdventureWorks demo — storefront, admin portal, manufacturing portal, MCP Inspector and platform capabilities — with the app route that shows it, the backend that powers it and the page that documents it.
+summary: AdventureWorks features across the storefront, Business Management Portal, Manufacturing Portal and MCP Inspector, with routes, backends and guides.
 audience: [demo-presenter, developer, ai-agent]
 components: [app, app-admin, app-manufacturing, api, api-functions, api-mcp, mcp-inspector, manufacturing-agent]
 related: [what-it-demonstrates.md, demo-walkthrough.md, ../apps/storefront.md, ../apps/admin-portal.md, ../apps/manufacturing-portal.md, ../reference/functions-routes.md]
@@ -12,7 +12,7 @@ This catalog lists every user-visible feature in the AdventureWorks demo, groupe
 in the same order as [`docs/features/`](../README.md#5-features-by-domain). Each row names the app and
 route where you see it, the backend that implements it and the page that explains it.
 
-**Apps:** **Store** = storefront ([docs](../apps/storefront.md)); **Admin** = admin portal
+**Apps:** **Store** = storefront ([docs](../apps/storefront.md)); **Admin** = Business Management Portal
 ([docs](../apps/admin-portal.md)); **Mfg** = manufacturing portal ([docs](../apps/manufacturing-portal.md)).
 **Backends:** **DAB** = Data API builder GraphQL/REST; **Fn** = Azure Functions (`/api/...`);
 **MCP** = api-mcp tools; **Foundry** = Microsoft Foundry agents. Full route lists are in
@@ -30,7 +30,7 @@ route where you see it, the backend that implements it and the page that explain
 | Guest cart that merges into the account on sign-in | Store `/cart` | Fn `cart/session`, `cart/items`, `cart/merge` | [Cart and checkout](../features/commerce/cart-and-checkout.md) |
 | Checkout: address, shipping, tax, currency, discount code | Store `/checkout`, `/order-confirmation` | Fn `orders/checkout`, `orders/checkout/quote`, `addresses`; DAB rates | [Cart and checkout](../features/commerce/cart-and-checkout.md) |
 | Order history and tracking | Store `/account`, `/order-tracking/:orderId` | DAB orders; Fn `orders/details` | [Order lifecycle](../features/commerce/order-lifecycle.md) |
-| Simulated order pipeline (Pending → Approved → Shipped → Delivered) | Event-driven + user-initiated | SQL Change Event Streaming → Functions Event Hubs trigger, `sales-order-status` queue; delivery promotion is an explicit action | [Order lifecycle](../features/commerce/order-lifecycle.md) |
+| Simulated order pipeline (Pending → Approved → Shipped → Delivered) | Event-driven through shipping; delivery promotion is user-triggered | SQL Change Event Streaming → Functions Event Hubs trigger, `sales-order-status` queue and `POST /api/orders/delivery/trigger` | [Order lifecycle](../features/commerce/order-lifecycle.md) |
 | Order list, detail, ship, begin processing, cancel | Admin `/orders`, `/orders/:orderId` | DAB; Fn `orders/{id}/ship`, `orders/{id}/cancel`, `orders/begin-processing-order` | [Order lifecycle](../features/commerce/order-lifecycle.md) |
 | Order pipeline timing and manual promotion | Admin `/order-pipeline` | Fn `orders/pipeline/*` | [Order lifecycle](../features/commerce/order-lifecycle.md) |
 | B2B store accounts and reseller orders | Admin `/stores` | Fn `stores`, `store-orders` | [Order lifecycle](../features/commerce/order-lifecycle.md) |
@@ -50,7 +50,7 @@ route where you see it, the backend that implements it and the page that explain
 | Profile, addresses and payment methods | Store `/account` | DAB; Fn `addresses`, `payment-methods` | [Accounts and sign-in](../features/customers/accounts-and-sign-in.md) |
 | Change password and reset a forgotten password | Store `/account`, `/reset-password` | Fn `password`, `password/reset/*` | [Passwords and reset](../features/customers/passwords-and-reset.md) |
 | Employee sign-in with OAuth + PKCE | Admin `/login`; Mfg `/login` | api-mcp | [Accounts and sign-in](../features/customers/accounts-and-sign-in.md) |
-| Customer list, detail, addresses, payment methods, password reset | Admin `/customers`, `/customers/:customerId` | DAB; Fn `person-addresses`, `addresses`, `password`, `password/reset/admin-request` | [Admin portal](../apps/admin-portal.md) |
+| Customer list, detail, addresses, payment methods, password reset | Admin `/customers`, `/customers/:customerId` | DAB; Fn `person-addresses`, `addresses`, `password`, `password/reset/admin-request` | [Business Management Portal](../apps/admin-portal.md) |
 | Customer statistics by country, region and month | Admin `/customer-stats` | Fn `customer-stats`, breakdowns | [Reporting](../features/finance/reporting.md) |
 | Order confirmation email with PDF receipt | Background after checkout | Fn email queue; Azure Communication Services | [Email notifications](../features/email/email-notifications.md) |
 | Shipped and delivered emails (off by default) | Background | Fn order pipeline | [Email notifications](../features/email/email-notifications.md) |
@@ -67,7 +67,7 @@ route where you see it, the backend that implements it and the page that explain
 | AI business assistant chat | Admin `/` | Fn `agent/chat`; Foundry `admin-chat-agent` + MCP | [AI chat](../features/ai/ai-chat.md) |
 | Semantic product search and suggestions | Store `/search`, header search | Fn `search/semantic`, `search/suggestions`; SQL vectors | [Semantic search](../features/search/semantic-search.md) |
 | "Help me choose" product wizard | Store `/help-me-choose` | Fn `helpme/*`; Foundry + MCP | [Help me choose](../features/search/help-me-choose.md) |
-| Admin product search | Admin `/search` | DAB | [Admin portal](../apps/admin-portal.md) |
+| Business Management Portal product search | Admin `/search` | DAB | [Business Management Portal](../apps/admin-portal.md) |
 | Product reviews and helpful votes | Store `/product/:productId` | DAB; Fn `reviews/{id}/vote` | [Product reviews](../features/reviews/product-reviews.md) |
 | Review moderation with AI analysis and replies | Admin `/reviews` | DAB; Fn `reviews/*`; Foundry | [Product reviews](../features/reviews/product-reviews.md) |
 | AI verified-purchaser review generation | Admin `/reviews?wizard=generate`, `/product/:productId` | Fn `generate-verified-reviews/*`; Foundry | [Product reviews](../features/reviews/product-reviews.md) |
@@ -100,7 +100,7 @@ route where you see it, the backend that implements it and the page that explain
 | Receive: inventory, reorder and build dialogs | Mfg `/receive`, `/receive/inventory/:productId` | DAB; Fn `supply/*`, `manufacturing/begin` | [Supply chain](../features/supply-chain/supply-chain.md) |
 | Cost analysis and cost-versus-price history | Mfg `/receive/costing`, `/receive/costing/:productId` | DAB; Fn `plan/cost/{id}/current` | [Planning and feasibility](../features/manufacturing/planning-and-feasibility.md) |
 | Warehouse dashboard, live floor, workforce and configuration | Mfg `/warehouse`, `/warehouse/floor`, `/warehouse/workforce`, `/warehouse/config` | Fn `warehouse/*` | [Warehouse operations](../features/warehouse/warehouse-operations.md) |
-| Warehouse monitor and inventory transactions | Admin `/warehouse`, `/inventory-transactions` | Fn `warehouse/*`; DAB | [Warehouse operations](../features/warehouse/warehouse-operations.md) |
+| Commerce fulfilment status and stock movement history | Admin `/warehouse`, `/inventory-transactions` | Fn `warehouse/*`; DAB | [Business Management Portal](../apps/admin-portal.md) |
 | Manufacturing AI agent: modes, auto-shutoff, queue, proposals, activity | Mfg `/manufacturing-agent` | Fn `manufacturing/agent-*`, `proposals/*`; hosted agent + MCP | [Manufacturing agent](../features/manufacturing/manufacturing-agent.md) |
 
 ## Simulators and finance
@@ -115,12 +115,23 @@ route where you see it, the backend that implements it and the page that explain
 | Sales, category, territory and inventory reports | Admin `/reports` | Fn `reporting/*` | [Reporting](../features/finance/reporting.md) |
 | Product profitability, loss makers and slow movers | Admin `/product-profitability`, `/loss-makers`, `/slow-movers` | Fn `reporting/*`; DAB price updates | [Reporting](../features/finance/reporting.md) |
 
+## People and executive reviews
+
+| Feature | App / route | Backend | Doc |
+| --- | --- | --- | --- |
+| Directory, employee profiles, departments, shifts and recruiting | Admin `/people`, `/people/departments`, `/people/recruiting` | Fn `people/*` | [People](../features/people/README.md) |
+| Timecards, leave, staffing, compensation and payroll | Admin `/people/time`, `/people/staffing`, `/people/compensation`; Mfg `/execute/workforce` for operational workforce | Fn `people/*` and `manufacturing/workforce` | [People privacy](../features/people/privacy.md) |
+| AI HR Assistant and receiver-controlled operational hand-offs | Admin `/people/assistant` and Finance; Mfg agent and workforce views | Fn `people/*` and departmental agent workflows; hosted agent + MCP | [AI HR Assistant](../features/people/ai-hr-assistant.md) |
+| Governed review creation, scope approval and progress | Admin `/executive/advisor`, `/executive/reviews` | Fn review workflow; hosted Executive Advisor and A2A specialist | [Business reviews](../features/executive/business-reviews.md) |
+| Department consultations, receiver consent and diagnostics | Admin `/executive/collaboration`; Mfg `/business-reviews` | Fn collaboration policies, scoped cases and decisions | [Business reviews](../features/executive/business-reviews.md) |
+| Recommendations, outcomes and approved procedural lessons | Admin `/executive/recommendations`, `/executive/memory` | Fn review state and Foundry Memory Store | [Business reviews](../features/executive/business-reviews.md) |
+
 ## Platform
 
 | Feature | App / route | Backend | Doc |
 | --- | --- | --- | --- |
 | Live updates in all apps, with "live updates unavailable" notice | All apps | Fn `webpubsub/negotiate`; Web PubSub | [Real-time eventing](../architecture/realtime-eventing.md) |
 | Health diagnostics and seed status | Store `/health` | Fn `health`, `health/readiness`, `seed/status`; api-mcp `/ready` | [Health diagnostics](../features/monitoring/HEALTH_DIAGNOSTICS.md) |
-| Six-section navigation, Quick Find and persona sign-in | Admin header, `/login` | — | [Business Management Portal](../apps/admin-portal.md#navigation) |
+| Role-aware navigation, Quick Find and persona sign-in | Admin header, `/login` | — | [Business Management Portal](../apps/admin-portal.md#navigation) |
 | OpenAPI document and Swagger UI for Functions | Fn `/api/openapi.json`, `/api/swagger/ui` | Fn | [Azure Functions](../services/functions.md) |
 | Telemetry and distributed tracing | All apps and services | Application Insights | [Monitoring](../operations/monitoring.md) |

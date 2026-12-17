@@ -14,7 +14,7 @@ related:
 
 ## What it does
 
-The Admin portal can grow and refresh the AdventureWorks catalog with AI:
+The Business Management Portal can grow and refresh the AdventureWorks catalog with AI:
 
 | Content | Agent or model | Route (`/api/...`) |
 |---|---|---|
@@ -36,7 +36,7 @@ Manufacturing instructions and diagrams are covered in [manufacturing content](.
 
 ## Try it
 
-**UI:** in the Admin portal, the dashboard's **AI generators** card and **Quick Find** (<kbd>Ctrl</kbd>+<kbd>K</kbd>) list every generator. Each opens its wizard on the page it belongs to: `/products?wizard=generate` (copy and images), `/categories?wizard=generate`, `/customers?wizard=generate`, `/promotions?wizard=generate` and `/reviews?wizard=generate`. **Sales → Generate Order** and **Operations → Shopping Simulator** create orders; see the [shopping simulator](../simulators/shopping-simulator.md).
+**UI:** use the Business Management Portal dashboard's **AI generators** card or **Quick Find** (<kbd>Ctrl</kbd>+<kbd>K</kbd>). Each shortcut opens its wizard: `/products?wizard=generate` (copy and images), `/categories?wizard=generate`, `/customers?wizard=generate`, `/promotions?wizard=generate` and `/reviews?wizard=generate`. **Sales → Generate Order** and **Operations → Shopping Simulator** create orders; see the [shopping simulator](../simulators/shopping-simulator.md).
 
 **API:**
 
@@ -121,4 +121,4 @@ Generation routes need `admin.write`; status and helper reads need `admin.read`.
 - `api-functions/Functions/GenerateProductContentFunction.cs`, `GenerateProductImages.cs`, `GenerateProductThumbnails.cs`, `AIJobProcessorFunction.cs`
 - `api-functions/Services/AIService.cs`, `FoundryAgentClient.cs`
 - `app-admin/src/navigation/navConfig.ts` (`NAV_ACTIONS`), `app-admin/src/services/utilityService.ts`, `app-admin/src/components/GenerateProductsWizardDialog.tsx`
-- [Foundry agents](foundry-agents.md) · [Admin portal](../../apps/admin-portal.md)
+- [Foundry agents](foundry-agents.md) · [Business Management Portal](../../apps/admin-portal.md)

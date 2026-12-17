@@ -1,6 +1,6 @@
 ---
 title: Azure resources reference
-summary: Every Azure resource that azd provisions for the demo, with its Bicep module, SKU and sizing, purpose and identity configuration.
+summary: Azure resources deployed for AdventureWorks, with their Bicep module, SKU and sizing, purpose and identity configuration.
 audience: [developer, operator, architect, ai-agent]
 components: [infra]
 related:
@@ -14,11 +14,11 @@ related:
 
 # Azure resources reference
 
-This page lists the Azure resources in one deployed demo environment. Everything is created by `azd up` from [`infra/main.bicep`](../../infra/main.bicep), except the Foundry account, which `preup.sh` creates first, and the hosted Manufacturing agent, which azd deploys as a service.
+[`infra/main.bicep`](../../infra/main.bicep) declares the Azure infrastructure. The `preup.sh` hook creates the Foundry account for Bicep to adopt; lifecycle hooks configure the prompt agents, and azd deploys the hosted agents as services.
 
 **How this page was derived.** Resources, SKUs and sizes come from the `module` declarations in [`infra/main.bicep`](../../infra/main.bicep) (including the parameter values it passes, which override module defaults) and the resource definitions in [`infra/modules/`](../../infra/modules/). The hosted agent comes from [`azure.yaml`](../../azure.yaml) and [`manufacturing-agent/`](../../manufacturing-agent/). Resource names use the prefix shown plus a token that is unique to the environment.
 
-The environment is a disposable demo. To change a resource, edit the Bicep and ask the environment owner to recreate the environment; do not change resources in place. See [deployment](../operations/deployment.md).
+Make resource changes in Bicep and apply them through the documented [deployment lifecycle](../operations/deployment.md), not through one-off edits in Azure.
 
 ## Identity and security
 
@@ -54,7 +54,7 @@ See [storage resources](storage-resources.md) for every queue, table and contain
 | Container Apps environment `av-env-*` | [`aca.bicep`](../../infra/modules/aca.bicep) | Consumption, VNet-injected, external ingress | Hosts the container apps and the seed job; includes the managed Aspire Dashboard component | Runtime identity |
 | Container app `av-api-*` (DAB) | [`aca-api.bicep`](../../infra/modules/aca-api.bicep) | 2 CPU, 4 Gi, 0–3 replicas | GraphQL and REST API | Runtime identity to SQL; validates api-mcp JWTs |
 | Container app `av-mcp-*` (api-mcp) | [`aca-api-mcp.bicep`](../../infra/modules/aca-api-mcp.bicep) | 1 CPU, 2 Gi, 0–1 replicas | OAuth authorization server and MCP tools | Runtime identity; signing certificate from Key Vault |
-| Container app `av-app-admin-*` | [`aca-app-admin.bicep`](../../infra/modules/aca-app-admin.bicep) | 0.25 CPU, 0.5 Gi, 0–3 replicas | Admin portal | Runtime identity |
+| Container app `av-app-admin-*` | [`aca-app-admin.bicep`](../../infra/modules/aca-app-admin.bicep) | 0.25 CPU, 0.5 Gi, 0–3 replicas | Business Management Portal | Runtime identity |
 | Container app `av-app-manufactur-*` | [`aca-app-manufacturing.bicep`](../../infra/modules/aca-app-manufacturing.bicep) | 0.25 CPU, 0.5 Gi, 0–3 replicas | Manufacturing portal | Runtime identity |
 | Container app `av-mcp-inspector-*` | [`aca-mcp-inspector.bicep`](../../infra/modules/aca-mcp-inspector.bicep) | 0.25 CPU, 0.5 Gi, 0–1 replicas | MCP Inspector | Runtime identity |
 | Container Apps job `av-seed-job-*` | [`aca-seed-job.bicep`](../../infra/modules/aca-seed-job.bicep) | 2 CPU, 4 Gi, manual trigger, 2,000-second timeout, no retries | Creates and loads the database | Seed identity |
@@ -77,10 +77,12 @@ Container apps scale to zero, so the first request after an idle period is slow.
 | Resource | Module | SKU / tier | Purpose | Identity and access |
 |---|---|---|---|---|
 | Foundry account (AIServices) | [`aiservices.bicep`](../../infra/modules/aiservices.bicep); created first by `preup.sh` | S0 in `FOUNDRY_LOCATION` | Models and agents | Local auth off; system and user-assigned identities |
-| Foundry project `av-aiproject-*` | `aiservices.bicep` | — | Prompt agents, the api-mcp connection and the hosted agent | Runtime identity has Azure AI Developer and data roles |
+| Foundry project `av-aiproject-*` | `aiservices.bicep` | — | Prompt agents, the api-mcp connection and hosted agents | Runtime identity has Azure AI Developer and data roles |
 | Model deployments `chat`, `embedding` and an optional image deployment (`gpt-image-2`) | `aiservices.bicep` | Model, SKU and capacity selected by `preup.sh` | Chat, embeddings and image generation | Entra authentication |
 | Responsible AI policy and blocklist | [`eshop-chat-guardrails.bicep`](../../infra/modules/eshop-chat-guardrails.bicep) | — | Guardrails for storefront chat | — |
-| Hosted agent `manufacturing-agent` | `azure.yaml` (`host: azure.ai.agent`) | 0.5 CPU, 1 Gi | Manufacturing Responses agent | Agent identity trusted by api-mcp |
+| Hosted agents `manufacturing-agent`, `finance-agent`, `people-agent` | `azure.yaml` (`host: azure.ai.agent`) | 0.5 CPU, 1 Gi each | Manufacturing, AI Finance Manager and AI HR Assistant Responses agents | Individual agent identities trusted by api-mcp |
+| Hosted agent `executive-agent` | `azure.yaml` (`host: azure.ai.agent`) | 0.5 CPU, 1 Gi | Executive Advisor Responses agent; plans and synthesizes reviews from supplied evidence | Functions invokes it with the runtime managed identity |
+| Hosted agent `review-specialist` | `azure.yaml` (`host: azure.ai.agent`) | 0.5 CPU, 1 Gi | Business Review Specialist; native A2A for aggregate analysis | Functions dispatches approved tasks with the runtime managed identity |
 
 See [AI architecture](../architecture/ai-architecture.md) and [Foundry agents](../features/ai/foundry-agents.md).
 
@@ -89,7 +91,7 @@ See [AI architecture](../architecture/ai-architecture.md) and [Foundry agents](.
 | Resource | Module | SKU / tier | Purpose |
 |---|---|---|---|
 | Log Analytics workspace | [`applicationinsights.bicep`](../../infra/modules/applicationinsights.bicep) | PerGB2018, 30-day retention, 1 GB daily cap | Logs for Container Apps and Application Insights |
-| Application Insights | `applicationinsights.bicep` | Workspace-based | Telemetry from every service |
+| Application Insights | `applicationinsights.bicep` | Workspace-based | Shared telemetry resource; see [service coverage](../operations/monitoring.md#resources) |
 | Azure Monitor health model `aw-health-*` (preview) | [`healthmodel.bicep`](../../infra/modules/healthmodel.bicep) | `Microsoft.CloudHealth/healthmodels`; deployed when `ENABLE_HEALTH_MODEL` is not `false`; uses Sweden Central when the deployment region does not support health models | Rolls Resource Health, metric and log signals (including Event Hubs and browser API failure rates) into storefront, admin and manufacturing journey health, with a Sev2 alert per unhealthy journey; system-assigned identity has Monitoring Reader on the resource group |
 
 See [monitoring](../operations/monitoring.md).

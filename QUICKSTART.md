@@ -13,9 +13,6 @@ server, Microsoft Foundry agents and all supporting Azure resources — into you
 one Azure Developer CLI (azd) command, then shows you how to sign in and explore it. You do not need to
 run anything locally.
 
-> **Demo / proof-of-concept only.** Each environment is disposable. Change the source or Bicep and
-> redeploy rather than repairing resources by hand, and delete the environment when you are done.
-
 For the full hook-by-hook explanation, see [Deployment](docs/operations/deployment.md). If your
 subscription only allows deployment from GitHub, the optional
 [GitHub Actions service-principal workflow](.github/workflows/README.md#azd-up-service-principalyml)
@@ -27,10 +24,10 @@ runs the same `azd up` hooks after administrator setup.
 | --- | --- |
 | Azure subscription | With quota for Azure SQL, Container Apps, Flex Consumption Functions and Foundry models in your chosen regions |
 | Deployer permissions | Contributor plus a conditioned role-assignment role — see [Deployer permissions](docs/AZD_DEPLOYER_PERMISSIONS.md) and [infra/README.md](infra/README.md) |
-| Azure Developer CLI (azd) 1.39.1 or later | Plus the `azure.ai.agents` extension (`azd extension install azure.ai.agents`), used to deploy the hosted Manufacturing agent |
+| Azure Developer CLI (azd) 1.39.1 or later | Plus the `azure.ai.agents` extension (`azd extension install azure.ai.agents`), used to deploy the hosted agents |
 | Azure CLI (`az`) | Used by the deployment hooks |
 | Node.js and npm | Builds the storefront |
-| .NET 10 SDK | Publishes the Functions app and hosted agent |
+| .NET 10 SDK | Publishes the Functions app and hosted agents |
 | Git LFS | Pulls the seed data and product images used by the seed job |
 | Docker | Optional; container images are built remotely in Azure Container Registry |
 
@@ -82,10 +79,11 @@ azd up --no-prompt
 Always pass `--no-prompt` so the run is unattended. Deployment time varies with region and quota;
 infrastructure provisioning alone takes around 20 minutes.
 
-`azd up` provisions the Bicep templates in `infra/` and deploys nine services defined in `azure.yaml`:
+`azd up` provisions the Bicep templates in `infra/` and deploys the services defined in [`azure.yaml`](azure.yaml):
 `app` (Static Web App), `app-admin`, `app-manufacturing`, `mcp-inspector`, `api` (Data API Builder) and
-`api-mcp` (Container Apps), `api-functions` (Flex Consumption), and `manufacturing-agent` and
-`finance-agent` (Foundry hosted agents). Bash lifecycle hooks in `scripts/hooks/` run around those steps:
+`api-mcp` (Container Apps), `api-functions` (Flex Consumption), and the Foundry-hosted
+`manufacturing-agent`, `finance-agent`, `people-agent`, `executive-agent` and `review-specialist`.
+Bash lifecycle hooks in `scripts/hooks/` run around those steps:
 
 ```mermaid
 sequenceDiagram
@@ -101,7 +99,7 @@ sequenceDiagram
     Hooks->>Azure: RBAC, signing certificate, start seed job (async), create Foundry agents
     azd->>Hooks: predeploy.sh
     Hooks->>Hooks: Generate storefront build configuration
-    azd->>Azure: deploy 9 services (remote builds, publish, SWA, hosted agents)
+    azd->>Azure: Deploy services (remote builds, publish, SWA, hosted agents)
     azd->>Hooks: postdeploy.sh
     Hooks->>Azure: OAuth redirects, hosted-agent trust, Functions agent settings
     azd->>Hooks: postup.sh
@@ -115,8 +113,8 @@ sequenceDiagram
 | `postprovision.sh` | Reports legacy runtime role assignments, creates the OAuth signing certificate in Key Vault, builds the seed-job image and starts the seed job asynchronously, grants Foundry permissions and creates the Foundry agents. |
 | `predeploy.sh` | Writes `app/.env.production` (API, Functions, MCP and Application Insights URLs) and renders the Static Web App configuration. |
 | Service hooks | Configure DAB, Functions and the storefront after each deploys. |
-| `postdeploy.sh` | Publishes the hosted Manufacturing agent endpoint, trusts its identity in api-mcp, configures OAuth redirect URIs and refreshes Functions agent settings. |
-| `postup.sh` | Ensures the hosted agent exists, disables public network access to Azure SQL and removes the temporary client firewall rule, then prints the URLs. |
+| `postdeploy.sh` | Resolves hosted-agent endpoints, configures trusted identities and OAuth redirect URIs in api-mcp, and refreshes Functions agent settings. |
+| `postup.sh` | Ensures hosted agents are deployed, disables public network access to Azure SQL, removes any temporary client firewall rule and prints the URLs. |
 
 Database users and permissions for the runtime identity are created by the seed job, which connects
 over the private network. Details: [Deployment](docs/operations/deployment.md).
@@ -155,13 +153,13 @@ bash scripts/utilities/list-app-urls.sh
 | App | Who signs in | Demo identity |
 | --- | --- | --- |
 | Storefront | Shoppers — browse anonymously or create an account with **Sign up** | Your own new consumer account |
-| Admin portal | Employees | Jean Trenary, `jean0@adventure-works.com` (role `it-admin`, regular admin with Finance greyed out); Wendy Kahn, `wendy0@adventure-works.com` (role `finance-admin`, Finance Manager); Ken Sánchez, `ken0@adventure-works.com` (role `executive-admin`, everything including Finance) |
+| Business Management Portal | Employees | Brian (Sales), David (Marketing), Sheela (Purchasing), Wendy (Finance), Paula (Human Resources), Jean (IT Administration) and Ken (Executive). See the [persona guide](docs/apps/admin-portal.md) for access by role. |
 | Manufacturing portal | Manufacturing staff | Peter Krebs, `peter0@adventure-works.com` (role `manufacturing-engineer`) |
 | MCP Inspector | Developers exploring MCP tools | Signs in through api-mcp OAuth with a demo identity |
 
-Jean, Wendy, Ken and Peter are the seeded demo sign-ins; the admin and manufacturing login pages offer them as
-click-to-fill demo identities. Container Apps scale to zero, so the first request after an idle period
-can take a few seconds.
+The portal login pages offer seeded personas as click-to-fill choices. To switch roles, sign out and
+select another persona on the login page. Container Apps scale to zero, so the first request after
+an idle period can take a few seconds.
 
 Next steps:
 
@@ -176,10 +174,9 @@ Next steps:
 
 - **Deploy code changes** to the existing environment with `azd deploy --no-prompt` (optionally naming
   a service, for example `azd deploy api-functions --no-prompt`).
-- **Recreate the environment** when a change needs new infrastructure or a fresh database. This is a
-  user-run operation that permanently deletes the current environment and its data; the exact command
-  is in [.github/copilot-instructions.md](.github/copilot-instructions.md#azure-environment-policy-demopoc-only).
-  AI coding agents must not run it.
+- **Recreate the environment** when a change needs new infrastructure or a fresh database. Follow the
+  [deployment guide](docs/operations/deployment.md); removal permanently deletes the current
+  resources and their data.
 - **Idle cost:** resources are not shut down automatically. Functions scales to zero and the
   serverless database auto-pauses after 15 idle minutes, but other resources, such as the Event
   Hubs Standard namespace, have a fixed hourly cost. Remove everything when finished:

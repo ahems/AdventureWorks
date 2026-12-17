@@ -17,16 +17,16 @@ The `api-functions` service holds the business logic that does not fit plain tab
 
 ## What it contains
 
-The app defines **260 functions**:
+The app contains these trigger types:
 
-| Trigger | Count | Examples |
-|---|---|---|
-| HTTP | 231 | `PlaceCheckoutOrder`, `SemanticSearch`, `ManufacturingBegin` |
-| Queue | 17 | `ProcessSalesOrderStatus_QueueTrigger`, `ManufacturingAgentQueue_QueueTrigger`, `WorkOrderOperationProcessor` |
-| Timer | 3 | see below |
-| Event Hubs trigger | 1 | `DatabaseChanges` on the `sql-changes` hub (Azure SQL Change Event Streaming); also starts new-order processing |
-| Durable orchestrator | 2 | `TranslateLanguageFile_Orchestrator`, `GenerateProductNameEmbeddings_Orchestrator` |
-| Durable activity | 6 | `TranslateSectionActivity`, `SaveNameEmbeddingsActivity` |
+| Trigger | Examples |
+|---|---|
+| HTTP | `PlaceCheckoutOrder`, `SemanticSearch`, `ManufacturingBegin` |
+| Queue | `ProcessSalesOrderStatus_QueueTrigger`, `ManufacturingAgentQueue_QueueTrigger`, `WorkOrderOperationProcessor` |
+| Timer | See below |
+| Event Hubs trigger | `DatabaseChanges` on the `sql-changes` hub (Azure SQL Change Event Streaming); also starts new-order processing |
+| Durable orchestrator | `TranslateLanguageFile_Orchestrator`, `GenerateProductNameEmbeddings_Orchestrator` |
+| Durable activity | `TranslateSectionActivity`, `SaveNameEmbeddingsActivity` |
 
 Every function, with its route, authorization tier, scope and Web PubSub event, is listed in the [Functions routes reference](../reference/functions-routes.md). Queues and tables are in [storage resources](../reference/storage-resources.md).
 
@@ -35,8 +35,10 @@ Every function, with its route, authorization tier, scope and Web PubSub event, 
 | Function | Schedule (UTC) | Does |
 |---|---|---|
 | `ShoppingSimulator_Timer` | every minute | Runs simulator ticks and stops the simulator after its configured duration |
-| `SimulationMaintenance_Timer` | every minute and on host start | Table-backed auto-shutoff and proposal expiry for the Manufacturing and Finance agents only |
+| `SimulationMaintenance_Timer` | every minute and on host start | Auto-shutoff, proposal expiry and scheduled maintenance |
 | `ExpireAbandonedReviewJobs` | every minute | Marks abandoned review generation jobs as expired |
+| `PeopleTimekeeping_Timer` | daily at 02:00 | Creates timecards and checks for exceptions |
+| `BusinessReviewMaintenance` | every two minutes | Expires reviews, requeues due work and removes expired or retired lessons |
 
 Guest-cart cleanup runs in bounded batches during guest-session creation. Delivery promotion
 and transaction-history archival are user-initiated through their explicit `POST` routes;
@@ -69,7 +71,7 @@ Queue triggers decode one Base64 layer. A sender whose `QueueClient` uses `Queue
 | Identity | Runtime user-assigned managed identity for SQL, storage, Event Hubs, Web PubSub, email and Foundry |
 | Deployment | `azd deploy api-functions --no-prompt` publishes the project directly (`host: function`); there is no container image |
 
-[`api-functions-postdeploy.sh`](../../scripts/hooks/api-functions-postdeploy.sh), called once per deploy by the root `postdeploy.sh`, writes Foundry agent IDs, `MCP_SERVICE_URL` and `MANUFACTURING_AGENT_ENDPOINT` to the app settings.
+[`api-functions-postdeploy.sh`](../../scripts/hooks/api-functions-postdeploy.sh), called by the root `postdeploy.sh`, writes prompt-agent IDs, `MCP_SERVICE_URL` and hosted-agent endpoints to the app settings.
 
 ## Request pipeline and authorization
 
@@ -85,7 +87,7 @@ flowchart LR
     C -->|"Missing scope or wrong category"| E2["403"]
 ```
 
-- [`FunctionAuthorizationRegistry.cs`](../../api-functions/Auth/FunctionAuthorizationRegistry.cs) classifies every HTTP function: **Public** (20), **Authenticated** (1, `NegotiateWebPubSub`), **Consumer** (20, the caller's own data) and **Internal** (190, staff roles). In enforced mode an unclassified function is denied. `FunctionAuthorizationRegistryTests` in `api-functions.Tests` checks that every function is classified.
+- [`FunctionAuthorizationRegistry.cs`](../../api-functions/Auth/FunctionAuthorizationRegistry.cs) classifies HTTP functions as **Public**, **Authenticated** (Web PubSub negotiation), **Consumer** (ownership applies) or **Internal** (staff scopes apply). In enforced mode an unclassified function is denied. `FunctionAuthorizationRegistryTests` checks that every HTTP function is classified.
 - `FUNCTIONS_OAUTH_MODE` selects `disabled` (the code default), `audit` (log decisions, do not block) or `enforced`. Bicep sets `enforced`.
 - Tokens are api-mcp JWTs with audience `<issuer>/functions` (`FUNCTIONS_JWT_ISSUER`, `FUNCTIONS_JWT_AUDIENCE`). The OpenID metadata address defaults to `<issuer>/.well-known/openid-configuration`.
 - Internal routes require an internal user category plus the route's scope; consumer routes check ownership against the token's `business_entity_id` or `customer_id`.
@@ -104,6 +106,11 @@ Use `--identity admin` for orders, customers and reporting routes. See [authenti
 ### GET routes are read-only
 
 HTTP `GET` routes never change state. On-demand jobs use `POST`: `POST /api/orders/delivery/trigger` (promote shipped orders to delivered), `POST /api/archive/trigger` (transaction history archive), `POST /api/TranslateLanguageFile_Terminate?instanceId=…`, and explicit simulator initialization routes such as `POST /api/warehouse/initialize` and `POST /api/manufacturing/workforce/initialize`.
+
+Functions owns the [business review](../features/executive/business-reviews.md) workflow,
+including approval, private checkpoints, aggregate SQL reads and dispatch. It calls
+the hosted Executive Advisor over Responses and a separate read-only specialist over
+native A2A; the operational Manufacturing, Finance and People agents are not review targets.
 
 SQL-backed simulators initialize on explicit user operations rather than from a timer:
 warehouse and supply-chain writes can initialize their state, workforce has an explicit

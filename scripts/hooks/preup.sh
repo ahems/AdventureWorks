@@ -582,7 +582,7 @@ sorted=$(echo "$all_quota" | jq -c 'sort_by(-.AvailableCapacity)')
 # Set CHAT_MODEL_COST_TIER to economy, balanced (default), or premium.
 # CHAT_MODEL_EXCLUDE_REGEX removes models that the catalog advertises for Responses
 # but that return empty output through the Foundry project endpoint used by agents.
-# gpt-6.2-astra (2026-11-17) did so in testing. Set the value to '^$' to exclude nothing.
+# gpt-6.2-astra exhibits this behavior. Set the value to '^$' to exclude nothing.
 chat_model_name_regex=$(get_azd_value "CHAT_MODEL_NAME_REGEX" "")
 chat_model_exclude_regex=$(get_azd_value "CHAT_MODEL_EXCLUDE_REGEX" '^gpt-6\.2-astra$')
 chat_model_cost_tier=$(get_azd_value "CHAT_MODEL_COST_TIER" "balanced")

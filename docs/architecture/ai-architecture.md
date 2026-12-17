@@ -1,6 +1,6 @@
 ---
 title: "AI architecture: Microsoft Foundry, agents, MCP tools and models"
-summary: How AdventureWorks uses one Microsoft Foundry account, quota-selected model deployments, 15 Foundry prompt agents plus hosted Manufacturing and Finance agents, delegated MCP tokens, Foundry guardrails and SQL vector search.
+summary: Model deployments, prompt and hosted agents, delegated MCP tokens, Foundry guardrails, SQL vector search, and governed reviews using Agent Framework, A2A and Memory Stores.
 audience: [developer, security-reviewer, demo-presenter, ai-agent]
 components: [api-functions, api-mcp, manufacturing-agent, finance-agent, app, app-admin, app-manufacturing, seed-job, infra]
 related: [../features/ai/foundry-agents.md, ../features/manufacturing/manufacturing-agent.md, ../services/manufacturing-agent.md, ../services/finance-agent.md, ../features/finance/ai-finance-manager.md, ../services/api-mcp.md, identity-and-auth.md, request-flows.md]
@@ -8,13 +8,11 @@ related: [../features/ai/foundry-agents.md, ../features/manufacturing/manufactur
 
 # AI architecture: Microsoft Foundry, agents, MCP tools and models
 
-AdventureWorks uses AI for the storefront shopping assistant, the admin assistant, the
-"Help Me Choose" wizard, semantic search, content and data generation, and an
-autonomous manufacturing agent. All models and agents live in **one Microsoft Foundry
-account**. Conversational and planning agents read and act on business data through the
-**82 MCP tools** in api-mcp, and every tool call is authorized as a real user or an
-allow-listed service identity. Content-generation agents (for example promotions) instead
-receive the SQL-derived data they need in the prompt from Azure Functions.
+AdventureWorks uses AI for shopping, business chat, semantic search, content generation,
+operational assistance and cross-department reviews. The models and agents share one
+Microsoft Foundry account and project. MCP-enabled agents access business data using a
+delegated user token or an allow-listed service identity. Other agents receive the data
+they need from Azure Functions rather than calling business tools.
 
 ## Components
 
@@ -22,9 +20,11 @@ receive the SQL-derived data they need in the prompt from Azure Functions.
 flowchart LR
   subgraph apps["Apps"]
     sf["Storefront chat,<br/>Help Me Choose, search"]
-    adm["Admin chat,<br/>AI generation"]
+    adm["Business chat,<br/>AI generation"]
     mfg["Manufacturing agent control"]
     finui["AI Finance Manager control"]
+    hrui["AI HR Assistant control"]
+    exui["Business Reviews"]
   end
 
   subgraph fn["Azure Functions"]
@@ -34,6 +34,8 @@ flowchart LR
     srch["Semantic search"]
     mq["ManufacturingAgentQueueTrigger"]
     fq["Finance agent queue trigger"]
+    pq["People agent queue trigger"]
+    review["Review worker<br/>policy + Agent Framework workflow"]
   end
 
   subgraph foundry["Microsoft Foundry account + project"]
@@ -43,9 +45,13 @@ flowchart LR
     rai["RAI policy AdventureWorks-Eshop"]
     hosted["Hosted manufacturing-agent<br/>(Agent Framework, .NET 10)"]
     hostedFin["Hosted finance-agent<br/>(Agent Framework, .NET 10)"]
+    hostedPeople["Hosted people-agent"]
+    advisor["Hosted Executive Advisor"]
+    specialist["Hosted Business Review Specialist"]
+    memory["Memory Store<br/>approved procedural lessons"]
   end
 
-  mcp["api-mcp /mcp<br/>82 tools"]
+  mcp["api-mcp /mcp"]
   sql[("Azure SQL<br/>VECTOR(1536)")]
 
   sf --> chat
@@ -54,6 +60,8 @@ flowchart LR
   sf --> srch
   mfg -->|"mode config"| mq
   finui -->|"mode config, manual review"| fq
+  hrui --> pq
+  exui --> review
   chat --> fac
   gen --> fac
   fac -->|"GET definition"| defs
@@ -69,6 +77,15 @@ flowchart LR
   fq --> hostedFin
   hostedFin --> dep
   hostedFin -->|"managed-identity token"| mcp
+  pq --> hostedPeople
+  hostedPeople --> dep
+  hostedPeople -->|"managed-identity token"| mcp
+  review -->|"Responses: plan and synthesize"| advisor
+  review -->|"A2A: approved aggregates"| specialist
+  review -->|"Store and recall vetted lessons"| memory
+  review -->|"Read scoped aggregates"| sql
+  advisor --> dep
+  specialist --> dep
   mcp --> sql
 ```
 
@@ -203,10 +220,40 @@ authentication and deployment as the Manufacturing agent.
   FullyAutonomous mode with an unexpired auto-shutoff time.
 - The agent separates timing effects from structural losses and returns root causes with
   evidence. In Guided mode a Decision model triages each proposal before a finance user
-  approves it in the admin portal.
+  approves it in the Business Management Portal.
 
 See [AI Finance Manager feature](../features/finance/ai-finance-manager.md) and
 [hosted agent service](../services/finance-agent.md).
+
+## Hosted AI HR Assistant
+
+The `people-agent` service reviews staffing coverage and timecard exceptions. A
+manual review, scheduled roster, exception or accepted departmental hand-off can
+queue a run. Read-only mode reports findings, proposal mode requires a person to
+approve actions, and bounded autonomous mode permits approved staffing and clean
+timecard workflows. It cannot change pay. Manufacturing sees permitted staffing
+information, not compensation or HR records. See the [AI HR Assistant service](../services/people-agent.md)
+and [department-owned hand-offs](../features/people/governed-collaboration.md).
+
+## Executive Advisor and native A2A reviews
+
+Functions hosts the checkpointed Microsoft Agent Framework graph. It validates the
+initiator's scope, records executive authorization and receiver decisions, and sends
+no departmental request before the required decisions. For each authorized branch,
+it reads SQL aggregates and invokes the corresponding skill on the Foundry-hosted
+`review-specialist` through agent-card discovery and A2A JSON-RPC `SendMessage`.
+This is not a call to the operational Manufacturing, Finance or People agent.
+
+The separate `executive-agent` uses Responses for planning and synthesis. It receives
+only scoped context and findings. Functions reconciles costs, authorizes a local
+sensitivity calculation and owns all business workflow state. Endorsements and
+departmental acceptance do not change operational records. The Foundry Memory Store
+holds approved procedural lessons; Functions' source index controls recall and
+retirement. There is no shared chat transcript, Foundry-managed approval, or visual
+Foundry workflow in the dispatch path.
+
+See [governed business reviews](../features/executive/business-reviews.md) for role
+boundaries, missing evidence and a walkthrough.
 
 ## Embeddings and vector search
 

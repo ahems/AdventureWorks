@@ -24,7 +24,7 @@ Shoppers browse the AdventureWorks bike and gear catalog without signing in. The
 - **Quick view** opens a product summary in a modal without leaving the list.
 - **Compare** places up to 3 products side by side (`/compare`).
 - **Recently viewed** remembers the last 8 products you opened.
-- **Notify when available** lets you register interest in an out-of-stock product. This is a browser-only demo feature.
+- **Notify when available** saves an out-of-stock subscription in this browser only. It does not enroll the shopper in an email service or send an email when stock changes.
 - **Localization**: product names, descriptions, currency and units follow the selected language. See [Localization](../i18n/localization.md).
 
 ## Try it
@@ -69,7 +69,7 @@ DAB GraphQL list queries return `{ items: [] }`; see [DAB naming conventions](..
 
 ## Events (Web PubSub)
 
-The catalog has no dedicated push events. React Query's normal window-focus refetch keeps catalog data fresh. Promotion changes are pushed to the admin app only; see [Promotions](../promotions/promotions.md).
+The catalog has no dedicated push events. React Query's normal window-focus refetch keeps catalog data fresh. Promotion changes are pushed to the Business Management Portal only; see [Promotions](../promotions/promotions.md).
 
 ## Security
 

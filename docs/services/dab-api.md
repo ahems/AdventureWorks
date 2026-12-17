@@ -21,7 +21,7 @@ All three endpoints run in one Azure Container App (`av-api-*`) on port 80 behin
 
 | Endpoint | Path | Used by |
 |---|---|---|
-| GraphQL | `/graphql` (introspection on) | Storefront and admin portal |
+| GraphQL | `/graphql` (introspection on) | Storefront and [Business Management Portal](../apps/admin-portal.md) |
 | REST | `/api/{Entity}` and `/api/{Entity}/{key}/{value}` | Manufacturing portal, scripts |
 | MCP | `/mcp` | The MCP Inspector (Foundry agents use the api-mcp tools instead) |
 

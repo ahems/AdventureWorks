@@ -13,7 +13,7 @@ related:
 
 # Database seed job
 
-The seed job builds and loads the AdventureWorks database for each new demo environment. It is an Azure Container Apps job (`av-seed-job-*`) that runs the PowerShell script [`seed-job/seed-database.ps1`](../../seed-job/seed-database.ps1). It is not an azd service; the `postprovision` hook builds and starts it.
+The seed job builds and loads the AdventureWorks database on fresh provisioning. It is an Azure Container Apps job (`av-seed-job-*`) that runs the PowerShell script [`seed-job/seed-database.ps1`](../../seed-job/seed-database.ps1). It is not an azd service; the `postprovision` hook builds and starts it.
 
 For full operator detail, including overlay imports and verification commands, see the [seed job README](../../seed-job/README.md).
 

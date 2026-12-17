@@ -1,6 +1,6 @@
 ---
 title: Cash ledger and finance drill-downs
-summary: SQL cash ledger that records every simulator cash movement once with full attribution, plus the Admin portal Finance page, drill-down analytics and audited finance actions that let a Finance Manager discover why cash is falling.
+summary: SQL cash ledger that records simulator cash movements with attribution, plus the Business Management Portal Finance page, drill-down analytics and audited finance actions.
 audience: [developer, demo-presenter]
 components: [api-functions, api-mcp, app-admin, seed-job]
 related:
@@ -41,7 +41,7 @@ separate the two.
 
 ## Try it
 
-**UI:** sign in to the Admin portal as **Wendy** (`wendy0@adventure-works.com`, finance-admin) or
+**UI:** sign in to the Business Management Portal as **Wendy** (`wendy0@adventure-works.com`, finance-admin) or
 Ken, then open **Finance** (header, between Stores and Reports). Jean (it-admin) sees the link greyed
 out. The page shows the cash position, a cash-flow chart, breakdowns by any dimension, working
 capital, a searchable ledger, analysis drill-downs and the AI Finance Manager tab.
@@ -146,7 +146,7 @@ which the seed job runs after the OOB load and date-shift.
 
 `Finance.Account` is in Change Event Streaming, so every posting sends the generic
 `{"event":"finance-changed"}` signal to the `finance` group; finance actions also send it. Signals
-carry no amounts or identifiers. The Admin portal invalidates its finance queries.
+carry no amounts or identifiers. The Business Management Portal invalidates its finance queries.
 
 ## Security
 

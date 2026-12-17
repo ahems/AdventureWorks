@@ -14,7 +14,7 @@ the data that changed. No page polls on a timer and no page has a manual refresh
 for live data.
 
 The push channel is **Azure Web PubSub** (Free tier, hub `adventureworks`). Azure
-Functions is the only publisher. The storefront, admin portal and manufacturing portal
+Functions is the only publisher. The storefront, Business Management Portal and Manufacturing Portal
 are subscribers. The complete list of event names and payloads is in the
 [Web PubSub event reference](../reference/webpubsub-events.md).
 
@@ -24,8 +24,8 @@ are subscribers. The complete list of event names and payloads is in the
 flowchart LR
   subgraph producers["Producers (Azure Functions)"]
     explicit["Explicit sends<br/>SendToGroupAsync"]
-    notify["NotifyingTableClient<br/>state-changed (11 tables)"]
-    ces["DatabaseChanges Event Hubs trigger<br/>database-changed (29 tables)<br/>+ new-order processing"]
+    notify["NotifyingTableClient<br/>state-changed"]
+    ces["DatabaseChanges Event Hubs trigger<br/>database-changed<br/>+ new-order processing"]
     util["Utility lifecycle observer<br/>utility-status-changed"]
   end
 
@@ -36,27 +36,32 @@ flowchart LR
     g2["manufacturing-ops · manufacturing-agent"]
     g3["warehouse · supply-chain · finance"]
     g4["shopping-simulator · reviews · promotions · utilities"]
+    g5["people · people-agent"]
+    g6["business-reviews"]
   end
 
   subgraph consumers["Consumers"]
     sf["Storefront<br/>orders → cart + order history refresh"]
-    ad["Admin portal<br/>6 groups, 250 ms batch"]
-    mf["Manufacturing portal<br/>7 groups, 2 s batch"]
+    ad["Business Management Portal<br/>250 ms batch"]
+    mf["Manufacturing Portal<br/>2 s batch"]
   end
 
   explicit --> wps
   notify --> wps
   ces --> wps
   util --> wps
-  wps --> g1 & g2 & g3 & g4
+  wps --> g1 & g2 & g3 & g4 & g5 & g6
   g1 --> sf
   g1 --> ad
   g1 --> mf
   g2 --> mf
   g3 --> mf
-  g3 -.->|"warehouse only"| ad
+  g2 --> ad
+  g3 --> ad
   g4 -.->|"shopping-simulator"| mf
   g4 --> ad
+  g5 --> ad
+  g6 --> ad & mf
 ```
 
 ## Connecting: the negotiate endpoint
@@ -98,6 +103,9 @@ sequenceDiagram
 | `supply-chain` | `inventory.read`, `manufacturing.read` | Yes | Admin (Monitoring page), manufacturing |
 | `finance` | `finance.read` | Yes | Admin |
 | `finance-agent` | `finance.read` | Yes | Admin |
+| `people` | `people.read` | Yes | Business Management Portal |
+| `people-agent` | `people.read` | Yes | Business Management Portal |
+| `business-reviews` | `collaboration.read` | Yes | Business Management Portal, Manufacturing Portal |
 | `shopping-simulator` | `admin.read`, `manufacturing.read` | Yes | Admin, manufacturing |
 | `reviews` | `admin.read` | Yes | Admin |
 | `promotions` | `admin.read` | Yes | Admin |
@@ -234,10 +242,11 @@ every 3 seconds and sends `utilities: utility-status-changed`
 
 ### Payload sanitizing
 
-Events in `orders` and `finance` can reach users who must not see other people's data.
-Before sending, `SanitizePayloadForGroup` replaces any payload in those groups with a
-generic signal: `{"event":"orders-changed"}` or `{"event":"finance-changed"}`. No event in
-any group carries tokens, private records or Durable management URLs.
+Before sending to `orders`, `finance`, `people`, `people-agent` or `business-reviews`,
+`SanitizePayloadForGroup` replaces the payload with a generic invalidation signal
+such as `{"event":"business-reviews-changed"}`. The subsequent API read applies the
+caller's permissions and ownership checks. No event carries tokens, private records
+or Durable management URLs.
 
 ## Consumers
 
@@ -247,8 +256,8 @@ Each app mounts a `useRealTimeUpdates` dispatcher at its root, built on a shared
 | App | Groups | Behaviour |
 | --- | ------ | --------- |
 | Storefront | `orders` | Any event (and every connect) triggers one batched invalidation of the `["shoppingCart"]` and `["orders"]` (prefix, covers order history) queries after 250 ms. The socket re-negotiates after storefront sign-in and sign-out so the server re-selects groups for the new token |
-| Admin portal | `orders`, `warehouse`, `shopping-simulator`, `reviews`, `promotions`, `utilities`, `finance`, `finance-agent`, `manufacturing-agent`, `manufacturing-ops`, `supply-chain` | Invalidates the mapped React Query keys and dispatches a `webpubsub` DOM event; status pages use `useLiveUpdates` |
-| Manufacturing portal | `manufacturing-agent`, `manufacturing-ops`, `warehouse`, `supply-chain`, `orders`, `shopping-simulator` | Collects events for a fixed 2-second window, then invalidates the mapped query keys once |
+| Business Management Portal | `orders`, `warehouse`, `shopping-simulator`, `reviews`, `promotions`, `utilities`, `finance`, `finance-agent`, `manufacturing-agent`, `manufacturing-ops`, `supply-chain`, `people`, `people-agent`, `business-reviews` | Invalidates the mapped React Query keys and dispatches a `webpubsub` DOM event; status pages use `useLiveUpdates` |
+| Manufacturing Portal | `manufacturing-agent`, `manufacturing-ops`, `warehouse`, `supply-chain`, `orders`, `shopping-simulator`, `business-reviews` | Collects events for a fixed 2-second window, then invalidates the mapped query keys once |
 
 ### Batching rules
 
@@ -288,7 +297,7 @@ simulations can still reach the daily limit.
    `DatabaseChangeNotifications.cs`.
 2. **Subscribe.** Register the query key under that group in
    `app/src/hooks/useRealTimeUpdates.ts` or
-   `app-manufacturing/src/hooks/useRealTimeUpdates.ts`. In the admin portal, add the key
+   `app-manufacturing/src/hooks/useRealTimeUpdates.ts`. In the Business Management Portal, add the key
    to the dispatcher or handle the `webpubsub` DOM event with `useLiveUpdates`.
 3. **Do not poll.** Never add `refetchInterval` or a manual refresh button. Run the
    regression test:
@@ -305,5 +314,5 @@ simulations can still reach the daily limit.
 - [Web PubSub event reference](../reference/webpubsub-events.md)
 - [Data stores](data-stores.md) — Change Event Streaming and Event Hubs
 - [Identity and authentication](identity-and-auth.md) — scopes behind group grants
-- [Storefront](../apps/storefront.md), [Admin portal](../apps/admin-portal.md),
+- [Storefront](../apps/storefront.md), [Business Management Portal](../apps/admin-portal.md),
   [Manufacturing portal](../apps/manufacturing-portal.md)

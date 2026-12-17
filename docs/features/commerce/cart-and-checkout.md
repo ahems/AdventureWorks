@@ -145,7 +145,7 @@ DAB exposes `ShoppingCartItem` read-only to its owner. Full matrix: [Functions r
 
 - Up to 10,000 live guest sessions; each lasts 1 day.
 - Discount codes are demo codes stored in `Sales.DiscountCode`; they are separate from special offers. Adding a code requires a seed change and a fresh environment.
-- No real payment is taken; saved cards are AdventureWorks sample data or masked public test cards.
+- Checkout persists a server-priced order; it does not authorize or capture a payment. Use only seeded methods or public test cards, never a real card number.
 
 ## Related code & docs
 

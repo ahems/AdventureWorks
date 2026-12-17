@@ -1,6 +1,6 @@
 ---
 title: AI and MCP testing guide
-summary: How to test the api-mcp server and the Foundry-backed AI endpoints against a deployed demo with audience-bound OAuth tokens, including direct MCP JSON-RPC calls, delegated chat and opt-in billable canaries.
+summary: How to test the api-mcp server and the deployed Foundry-backed AI endpoints with audience-bound OAuth tokens, including direct MCP JSON-RPC calls, delegated chat and opt-in billable canaries.
 audience: [developer, operator, ai-agent]
 components: [api-mcp, api-functions, foundry, manufacturing-agent]
 related:
@@ -30,6 +30,7 @@ flowchart LR
 - api-mcp serves **Streamable HTTP at `/mcp` only**; there is no separate SSE transport endpoint. Clients must accept both `application/json` and `text/event-stream`.
 - Without a token, `POST /mcp` returns `401` with a `WWW-Authenticate` header whose `resource_metadata` points to the protected-resource metadata document.
 - `tools/list` returns all 82 tools to every authenticated caller. Authorization happens on each `tools/call`, based on the token's scopes, user category and record ownership. See the [tool scope matrix](../features/mcp-oauth/TOOL_SCOPE_MATRIX.md).
+- The Executive Advisor and Business Review Specialist are not MCP tools. See [business reviews](../features/executive/business-reviews.md) for governed approval and A2A checks, or [AI Quality](ai-quality.md) for direct Advisor evaluation.
 - Tool names are snake_case, for example `search_products`, `get_customer_orders` and `get_business_stats`.
 - Functions reaches Foundry agents through the Responses API (`FoundryAgentClient`). For agent definitions, see [Foundry agents](../features/ai/foundry-agents.md).
 

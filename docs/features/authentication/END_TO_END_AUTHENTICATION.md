@@ -380,7 +380,7 @@ expansion requires review. Exceptions with an ID are emitted as
 | Alternate chat enforcement | Middleware classifies chat as public; the handler requires a validated MCP token | Not anonymous chat. A request without that token must receive 401. |
 | Web PubSub capability | Negotiation requires `realtime.connect` plus mapped scopes and category | Not anonymous; see [Web PubSub capability authorization](#web-pubsub-capability-authorization). |
 | Demo user identity and state | Database login, in-memory OAuth state, Key Vault signing certificate | Documented demo design, not enterprise SSO or multi-instance session persistence. |
-| Same-portal distinct-user switch (`exception:session:deployed-distinct-user-switch`) | Admin and Manufacturing each have one seeded demo login | Test-coverage exception only; see [Internal session-transition matrix](#internal-session-transition-matrix). |
+| Same-portal distinct-user switch (`exception:session:deployed-distinct-user-switch`) | The deployed assurance suite does not exercise a second same-portal identity | Test-coverage exception only; the Business Management Portal has seven seeded personas. See [Internal session-transition matrix](#internal-session-transition-matrix). |
 | Azure Files SMB managed-identity mount | ACA environment UAMI with Storage File Data SMB MI Admin at account scope | Platform-required for SMB OAuth with Shared Key disabled. Verified by `test-seed-log-mount.py`. |
 | Web PubSub runtime data role (`infra:runtime-broad-builtin:webpubsub`) | Built-in Web PubSub Service Owner at the single Web PubSub resource | Exactly one assignment and the reviewed data-action-only definition shape (`infra:runtime-builtin-shape:webpubsub`). Browser group authorization remains server-selected. |
 | Communication email role (`infra:runtime-sensitive-management:*`) | Built-in Communication and Email Service Owner at the single Communication resource | Exact role ID/name, scope, principal and unconditional assignment; the infrastructure profile separately checks `disableLocalAuth`. |
@@ -394,7 +394,7 @@ expansion requires review. Exceptions with an ID are emitted as
 
 DAB `create` database policies (Customer and review creation) are verified by
 cross-owner denial with independent unchanged-state SQL evidence in the
-[mutation profile](#disposable-demo-mutation-profile), because DAB documentation
+[mutation profile](#mutation-test-profile), because DAB documentation
 and runtime behavior for create predicates have differed across releases.
 
 ### Deployer permissions and the built-in role compromise
@@ -629,7 +629,7 @@ Execution modes are mutually exclusive:
 | --- | --- |
 | `--preflight` | Read-only discovery; no image, job or fixture |
 | *(none)* | Full private suite |
-| `--mutations` | [Disposable-demo mutation profile](#disposable-demo-mutation-profile) |
+| `--mutations` | [Mutation test profile](#mutation-test-profile) |
 | `--sql-only` | [SQL-only effective permissions](#sql-only-effective-permissions) |
 | `--browser-only` | All-site Chromium scenarios with isolated cart mutations |
 | `--address-only` | API-created private address fixtures, owner denials and verified cleanup |
@@ -646,10 +646,10 @@ assertion with `ManagedIdentityCredential` for the runtime UAMI only, exchanges 
 for `mcp.access products.read`, and checks the issued service claims, a catalog
 positive, scope denials, a non-profile tool denial and cross-audience denials.
 
-#### Disposable-demo mutation profile
+#### Mutation test profile
 
-The deployed demo is disposable business data, not a production environment.
-Mutation tests may create and update records and intentionally leave audit/history
+Run the mutation suite with synthetic test accounts and run-owned records only.
+It may create and update records and intentionally leave audit/history
 or run-owned fixtures. They must still verify authorization, persisted state and
 denied-write side effects. Permission to change data is not permission to change
 Azure networking, grants, infrastructure or authentication settings.
@@ -797,7 +797,7 @@ below automatically.
 | Local node races and request sessions (TAP titles) | `required:internal-session-transition-local` | Per portal: account-switch token reads, stale portal state across a different user, stale profile attachment, superseded callback, stale refresh 200/400, Functions 200/401 and MCP 200/401 (where exported), and DAB/Functions/agent requests across account switches |
 | Local real-browser two-tab switches | `browser:internal:cross-tab-local` | One case per exported exchange after cross-tab logout and a different user's sign-in, plus the route-removal guard |
 | Deployed portals | `browser:internal:complete` and its per-scenario checks | Concurrent success/rejected races for every exported exchange, same-user new generation, stale-tab no-adoption, logout/cross-tab sign-out and wrong-category distinct-user denial |
-| Accepted exception | `exception:session:deployed-distinct-user-switch` | Deployed same-portal distinct-user switching (one seeded identity per portal) |
+| Accepted exception | `exception:session:deployed-distinct-user-switch` | Deployed same-portal distinct-user switching is outside the assurance suite's exercised coverage |
 
 Any `FAIL` fails the requirement. A missing deployed cell, local title or the
 exception record leaves it `BLOCKED`.
@@ -989,7 +989,7 @@ Filter literals follow the owner column's declared SQL type in
 `nvarchar`, so its value is quoted; an unclassified column type fails the gate
 before any request. An empty own read proves nothing; the foreign filter is the
 isolation evidence. Values are never reported. Cross-owner DAB *writes* are
-exercised by the [mutation suite](#disposable-demo-mutation-profile).
+exercised by the [mutation suite](#mutation-test-profile).
 
 The retained consumers have no Customer rows, so their `customer_id` cells (today
 only `SalesOrderHeader`) are `BLOCKED` with "Both fixtures need distinct non-empty

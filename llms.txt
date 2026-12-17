@@ -1,6 +1,6 @@
 # AdventureWorks
 
-> End-to-end Azure demo built on the AdventureWorks sample database: a React storefront, admin portal and manufacturing portal backed by Data API builder (GraphQL/REST/MCP), .NET Azure Functions on Flex Consumption, a self-contained OAuth 2.1 + MCP server (api-mcp, 82 tools), Microsoft Foundry agents plus hosted Manufacturing and Finance agents, Azure SQL over private networking and Web PubSub real-time push, deployed with `azd up`. Demo/POC only; environments are disposable.
+> End-to-end Azure demo built on the AdventureWorks sample database: a React storefront, Business Management Portal and Manufacturing Portal, Data API Builder, .NET Azure Functions, OAuth and MCP, private Azure SQL and real-time Web PubSub. Microsoft Foundry hosts prompt agents, the Manufacturing Agent, AI Finance Manager, AI HR Assistant, Executive Advisor and a native A2A Business Review Specialist.
 
 Start with README.md and QUICKSTART.md. Use docs/glossary.md for terminology. Agents editing the repository must follow .github/copilot-instructions.md.
 
@@ -34,7 +34,7 @@ Start with README.md and QUICKSTART.md. Use docs/glossary.md for terminology. Ag
 ## Apps
 
 - [Storefront](docs/apps/storefront.md): Public React SPA on Static Web Apps — catalog, cart, checkout, AI search and chat.
-- [Business Management Portal](docs/apps/admin-portal.md): Admin React app on Container Apps where employees run the shop, sales, finance and system pages; six demo personas.
+- [Business Management Portal](docs/apps/admin-portal.md): Employee portal for commerce, finance, people, executive reviews and operator tooling.
 - [Manufacturing portal](docs/apps/manufacturing-portal.md): Seven-stage production and supply-chain React app for manufacturing staff.
 - [MCP Inspector](docs/apps/mcp-inspector.md): Hosted MCP Inspector for exploring api-mcp and DAB MCP tools.
 
@@ -103,10 +103,12 @@ Start with README.md and QUICKSTART.md. Use docs/glossary.md for terminology. Ag
 
 - [Data API builder](docs/services/dab-api.md): DAB GraphQL, REST and MCP over Azure SQL with role permissions.
 - [Azure Functions](docs/services/functions.md): Flex Consumption app — triggers, scaling, configuration and structure.
-- [api-mcp](docs/services/api-mcp.md): OAuth authorization server and MCP server with 82 tools.
+- [api-mcp](docs/services/api-mcp.md): OAuth authorization server and scoped MCP tools.
 - [Hosted Manufacturing agent](docs/services/manufacturing-agent.md): Foundry hosted agent, identity and MCP tool access.
 - [Hosted AI Finance Manager](docs/services/finance-agent.md): Cash root-cause agent, modes, finance MCP tools and response contract.
 - [Hosted AI HR Assistant](docs/services/people-agent.md): Staffing agent, modes, People MCP tools and response contract.
+- [Executive Advisor and Business Review Specialist](executive-agent/Executive.Host/README.md): Hosted Responses and native A2A services for governed reviews.
+- [Executive business reviews](docs/features/executive/business-reviews.md): Scope approvals, receiver decisions, Agent Framework checkpoints and procedural memory.
 - [Seed job](docs/services/seed-job.md): Container Apps job that loads data, images and demo extensions.
 
 ## Operations

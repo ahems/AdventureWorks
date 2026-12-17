@@ -1,6 +1,6 @@
 ---
 title: Deploying from Windows with WSL
-summary: Prepare Ubuntu in WSL on a Windows laptop with the tools needed to clone the LFS-enabled repository and run azd for the AdventureWorks demo.
+summary: Prepare Ubuntu in WSL on a Windows laptop with the tools needed to clone the LFS-enabled repository and deploy AdventureWorks with azd.
 audience: [developer, operator]
 components: [azd, infra, scripts]
 related:
@@ -169,7 +169,7 @@ Use `--no-prompt` when running `azd up`:
 azd up --no-prompt
 ```
 
-The repository's `azure.yaml` requires the Foundry agents extension (`azure.ai.agents`). With `--no-prompt`, AZD automatically installs required extensions and their dependencies rather than waiting for interactive confirmation.
+The five hosted Foundry services in `azure.yaml` require the `azure.ai.agents` extension. With `--no-prompt`, azd can install required extensions and their dependencies without interactive confirmation. If the extension is missing or incompatible, check the [CI version pins](ci-cd.md#deploy-workflow).
 
 The repository runs from Ubuntu/WSL. Bash scripts execute under Linux, and any PowerShell-based deployment steps use the Linux `pwsh` installation. Container images build remotely in Azure Container Registry and the Functions app is published directly, so Docker is not required locally for this workflow. Only the storefront is built locally with Node.js.
 

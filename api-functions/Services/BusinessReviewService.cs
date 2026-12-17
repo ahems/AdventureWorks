@@ -13,6 +13,7 @@ using Microsoft.Extensions.Logging;
 
 namespace api_functions.Services;
 
+/// <summary>Owns review admission, receiver policies, persisted decisions and caller-specific views.</summary>
 public sealed partial class BusinessReviewService
 {
     private readonly TableClient reviews, tasks, policies, lessons;
@@ -27,6 +28,7 @@ public sealed partial class BusinessReviewService
     private readonly ModelCapacityBackoff backoff;
     public const string QueueName = "business-review-queue";
 
+    /// <summary>Connects the review workflow to its preprovisioned queues, tables and checkpoint storage.</summary>
     public BusinessReviewService(IConfiguration config, DefaultAzureCredential credential, WebPubSubService push,
         BusinessReviewMemory memory, BusinessReviewEvidence evidence, ReviewAgentClient agents,
         PeopleAgentConfigService people, ILogger<BusinessReviewService> logger)
@@ -113,6 +115,7 @@ public sealed partial class BusinessReviewService
         return policy;
     }
 
+    /// <summary>Updates the policy for one sender and receiver pair on behalf of the receiving department.</summary>
     public async Task SetPolicy(ReviewActor actor, ReviewPolicy policy)
     {
         if (!actor.Write || actor.Name != policy.Target || !BusinessReview.Specialists.Contains(policy.Target))
@@ -126,6 +129,7 @@ public sealed partial class BusinessReviewService
         await Notify();
     }
 
+    /// <summary>Admits a bounded review, reserves its daily budget and persists its approval checkpoint.</summary>
     public async Task<Guid> Start(ReviewActor actor, StartReview scope, Guid? automaticId = null)
     {
         var now = DateTimeOffset.UtcNow;
@@ -157,6 +161,7 @@ public sealed partial class BusinessReviewService
         return review.Id;
     }
 
+    /// <summary>Refers staffing or purchasing shortfalls to receivers that allow automatic consultations.</summary>
     public async Task ReferManufacturing(string runId, List<ManufacturingAttentionItem> attention)
     {
         foreach (var target in attention.Where(a => a.Shortfall > 0)
@@ -180,6 +185,7 @@ public sealed partial class BusinessReviewService
         }
     }
 
+    /// <summary>Applies an authorized case action and rejects concurrent changes through the row version.</summary>
     public async Task Decide(ReviewActor actor, Guid id, ReviewAction action, CancellationToken ct)
     {
         var row = await Load(id);
@@ -222,6 +228,7 @@ public sealed partial class BusinessReviewService
         return result;
     }
 
+    /// <summary>Approves a catalog lesson from an eligible executive case or retires its lesson before remote deletion.</summary>
     public async Task ManageLesson(ReviewActor actor, Guid id, LessonAction action, CancellationToken ct)
     {
         if (!actor.MemoryManage || !actor.MemoryRead) throw ReviewActor.Denied();
@@ -253,6 +260,7 @@ public sealed partial class BusinessReviewService
         await Notify();
     }
 
+    /// <summary>Projects review progress, receiver policies and approved lessons through the caller's permissions.</summary>
     public async Task<object> Dashboard(ReviewActor actor)
     {
         var items = new List<BusinessReview>();

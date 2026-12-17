@@ -43,14 +43,14 @@ A caller picks a role with the `X-MS-API-ROLE` header. The role must be in the `
 | `anonymous` | Storefront visitors who are not signed in | 33 | 0 |
 | `authenticated` | Any signed-in caller with no role header (same permissions as `consumer`) | 42 | 7 |
 | `consumer` | Signed-in shoppers | 42 | 7 |
-| `sales-admin` | Admin portal sales staff | 62 | 10 |
-| `marketing-admin` | Admin portal marketing staff | 62 | 49 |
-| `inventory-admin` | Admin portal inventory staff (read-only) | 65 | 0 |
-| `operations-admin` | Admin portal operations staff | 66 | 10 |
-| `executive-admin` | Admin portal executives (every entity except `EmployeeSensitive`) | 69 | 59 |
-| `it-admin` | Admin portal regular administrator (Information Services) | 67 | 52 |
-| `finance-admin` | Admin portal finance staff (read-only through DAB; no individual pay history) | 66 | 0 |
-| `hr-admin` | Admin portal Human Resources staff (Paula) | 40 | 4 |
+| `sales-admin` | Sales staff | 62 | 10 |
+| `marketing-admin` | Marketing staff | 62 | 49 |
+| `inventory-admin` | Inventory staff (read-only) | 65 | 0 |
+| `operations-admin` | Operations staff | 66 | 10 |
+| `executive-admin` | Executives (every entity except `EmployeeSensitive`) | 69 | 59 |
+| `it-admin` | Information Services | 67 | 52 |
+| `finance-admin` | Finance staff (read-only through DAB; no individual pay history) | 66 | 0 |
+| `hr-admin` | Human Resources staff (Paula) | 40 | 4 |
 | `manufacturing-engineer` | Manufacturing portal users | 46 | 8 |
 
 Consumer and authenticated writes are limited to their own rows on `BusinessEntity`, `Customer`, `EmailAddress`, `Person`, `PersonCreditCard`, `PersonPhone` and `ProductReview`. Manufacturing engineers can write `BillOfMaterials`, `Location`, `Product`, `ProductInventory`, `ProductModel`, `ScrapReason`, `WorkOrder` and `WorkOrderRouting`.

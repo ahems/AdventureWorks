@@ -445,6 +445,8 @@ public class OrderService
     /// <summary>
     /// Updates the status of a sales order in Sales.SalesOrderHeader.
     /// </summary>
+    /// <param name="salesOrderId">Order to update.</param>
+    /// <param name="status">New order status.</param>
     /// <returns>Number of rows affected (0 or 1).</returns>
     /// <param name="expectedCurrentStatuses">
     /// When supplied, the update only applies if the order is currently in one of these
@@ -471,11 +473,8 @@ public class OrderService
                 Expected = expectedCurrentStatuses.Select(s => (int)s).ToArray(),
             });
         }
-        // Guard: do not overwrite a terminal status (Rejected=4, Cancelled=6, Delivered=7).
-        // Shipped (5) is no longer guarded here — the delivery timer must be able to
-        // transition 5→7.  Rejected, Cancelled, and Delivered are true terminals.
-        // Also sets ShipDate when transitioning to Shipped (5) so the delivery timer
-        // has a reliable timestamp to base the delivery window on.
+        // Preserve terminal statuses. Stamp ShipDate on shipment so delivery
+        // processing can calculate when the order is eligible.
         const string sql = @"
             UPDATE Sales.SalesOrderHeader
             SET    Status       = @Status,

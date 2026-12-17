@@ -32,6 +32,7 @@ These suites need no Azure access. The last column shows whether the
 | Suite | Proves | Command | In offline profile |
 | --- | --- | --- | --- |
 | [`api-functions.Tests`](../../api-functions.Tests/) (xUnit) | Functions services, OAuth middleware, route policies and ownership handlers | `dotnet test api-functions.Tests/api-functions.Tests.csproj` | Yes |
+| Executive Advisor and review workflow (xUnit) | Advisor and specialist host contracts; workflow graph, human decision and checkpoint/resume without a deployed agent | `dotnet test executive-agent/Executive.Workflow.Tests` and `dotnet test executive-agent/Executive.Host/Tests` | No |
 | [`api-mcp/AdventureWorks.Tests`](../../api-mcp/AdventureWorks.Tests/) (xUnit) | OAuth server, MCP tool dispatch and task ownership, SQL principal telemetry | `dotnet test api-mcp/AdventureWorks.Tests/AdventureWorks.Tests.csproj` | Yes |
 | `app-manufacturing` (Vitest) | Manufacturing UI components, pages (including loading skeletons), hooks and API client | `npm --prefix app-manufacturing test` | Three files (Web PubSub hook, DAB fetch, shortages panel) |
 | `app-admin` (Vitest) | Authenticated DAB fetch, DAB REST hooks and scope-based UI gating | `npm --prefix app-admin test` | No |
@@ -82,6 +83,12 @@ These checks run against the selected azd environment. Protected endpoints need 
 
 Functions `GET` routes are read-only; on-demand jobs such as `orders/delivery/trigger`, `archive/trigger` and `TranslateLanguageFile_Terminate` are `POST`. The reviewed read routes are `safeFunctionReadRoutes` in [`tests/auth/contracts.json`](../../tests/auth/contracts.json).
 
+For business reviews, `GET /api/business-reviews` verifies a caller's workspace,
+not hosted-agent execution. An end-to-end check of the
+[governed workflow](../features/executive/business-reviews.md) is a separate,
+intentional state-changing and potentially billable test. Direct Advisor
+[evaluations](ai-quality.md) do not exercise that workflow's approval or A2A dispatch.
+
 | Check | Command | Side effects |
 | --- | --- | --- |
 | Health and readiness | `bash tests/scripts/test-health-diagnostics.sh` | Read-only |
@@ -114,9 +121,10 @@ AI canaries make potentially billable Foundry calls and are always explicit flag
 
 ## What CI covers
 
-The [Build-Checker workflow](../operations/ci-cd.md#build-check) runs manually and weekly. Its offline authentication assurance job runs the `--offline` profile, so it covers every suite marked "Yes" in the [unit suites](#unit-suites) table. Its `offline-tests` job runs the three frontend typechecks, both Vitest suites, the storefront and `mcp-inspector` `node --test` suites, the offline frontend harnesses in `tests/scripts`, `pytest tests/scripts`, the seed-job Python tests, the offline AI quality script tests and a `manufacturing-agent` build. It also builds every container, publishes Functions and builds the storefront. It does **not** run:
+The [Build-Checker workflow](../operations/ci-cd.md#build-check) runs manually and weekly. Its offline authentication assurance job runs the `--offline` profile, so it covers every suite marked "Yes" in the [unit suites](#unit-suites) table. Its `offline-tests` job runs the three frontend typechecks, both Vitest suites, the storefront and `mcp-inspector` `node --test` suites, the offline frontend harnesses in `tests/scripts`, `pytest tests/scripts`, the seed-job and AI Quality Python tests, and builds the Manufacturing, Finance and People agents. Other jobs build the listed containers, publish Functions and build the storefront. The workflow does **not** run:
 
 - the seed PowerShell tests, docs link checker or preup model-selection script
+- the standalone Executive Advisor host and workflow test projects
 - the linters
 - any deployed check
 
@@ -126,7 +134,7 @@ The deployment workflow does not run authentication assurance. If needed, run th
 
 - Never print tokens, refresh sessions or passwords, and never enable shell tracing while a token is in scope.
 - Prefer read-only checks. Mutations, simulator starts and AI calls need a clear purpose and a cleanup step.
-- Tests that need temporary persistent state may create a randomly named Azure Table in the demo storage account and must delete it in a `finally` path. Never touch provisioned application tables.
+- Tests that need temporary persistent state may create a randomly named Azure Table in the designated test deployment's storage account and must delete it in a `finally` path. Never touch provisioned application tables.
 - Never repair a deployed environment to make a test pass. Fix the source and redeploy, or ask the user to recreate the environment.
 
 ## Related

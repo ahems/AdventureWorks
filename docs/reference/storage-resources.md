@@ -53,13 +53,14 @@ Each queue also has a `<name>-poison` queue. Queue triggers use the `host.json` 
 | `verified-reviews-queue` | Verified-review generation, one message per product | `StartBatchVerifiedReviews` | `VerifiedReviews_QueueTrigger` |
 | `manufacturing-agent-queue` | Manufacturing AI agent runs triggered by new sales orders | `OrderPlacedProcessor` (new orders via `DatabaseChanges`), `ManufacturingAgentRunService`, the consumer itself (retry) | `ManufacturingAgentQueue_QueueTrigger` |
 | `finance-agent-queue` | AI Finance Manager reviews | `DatabaseChanges` (cash-floor/runway breach on `Finance.Account`), manual `POST finance/agent-runs`, the consumer itself (capacity deferral) | `FinanceAgentQueue_QueueTrigger` |
-| `business-review-queue` | Approved review IDs only | `BusinessReviewService`, maintenance | `BusinessReviewQueue` |
+| `people-agent-queue` | AI HR Assistant runs from manual requests, timecard exceptions, coverage gaps, hand-offs or weekly roster | People agent trigger and run services | `PeopleAgentQueue_QueueTrigger` |
+| `business-review-queue` | Review workflow starts and resumptions; payloads are review IDs and revisions, not review evidence | `BusinessReviewService`, maintenance | `BusinessReviewQueue` |
 | `auto-promotion-queue` | Automatic AI promotions triggered by order-volume thresholds | `OrderPlacedProcessor` (new orders via `DatabaseChanges`) | `AutoPromotion_QueueTrigger` |
 | `utility-status-queue` | Observe Durable utility jobs until they finish | `RegisterUtilityLifecycle`, the consumer itself (3-second re-queue) | `ObserveUtilityLifecycle` |
 
 ## Tables
 
-| Table | Owner | Contents | Web PubSub group (`state-changed`) |
+| Table | Owner | Contents | Web PubSub group (normally `state-changed`) |
 |---|---|---|---|
 | `shoppingSimulator` | `ShoppingSimulatorService` | Shopping simulator configuration, state and results | `shopping-simulator` |
 | `awOrderPipelineConfig` | `OrderPipelineConfigService` | Order pipeline delays and delivery windows | `orders` (sanitized) |
@@ -68,10 +69,15 @@ Each queue also has a `<name>-poison` queue. Queue triggers use the `host.json` 
 | `awFinanceAgentConfig` | `FinanceAgentConfigService` | AI Finance Manager mode, auto-shutoff, cash-floor/runway trigger and cooldown | `finance-agent` |
 | `awFinanceAgentRuns` | `FinanceAgentRunService` | AI Finance Manager run history, steps and evidence | `finance-agent` |
 | `awFinanceProposals` | `FinanceProposalService` | AI Finance Manager proposals (24h expiry) | `finance-agent` |
-| `awBusinessReviews` | `BusinessReviewService` | Budgets, continuation, audit, findings and reported outcomes | `business-reviews` |
-| `awReviewTasks` | `BusinessReviewService` | Specialist claims and results | `business-reviews` |
-| `awAgentCollaborationPolicies` | `BusinessReviewService` | Per-receiver controls and model backoff | `business-reviews` |
-| `awOrganizationalMemoryIndex` | `BusinessReviewService` | Lesson approval, source and retirement | `business-reviews` |
+| `awPeopleAgentConfig` | `PeopleAgentConfigService` | AI HR Assistant mode and trigger settings | `people-agent` (sanitized) |
+| `awPeopleAgentRuns` | `PeopleAgentRunService` | AI HR Assistant run history and progress | `people-agent` (sanitized) |
+| `awPeopleProposals` | `PeopleProposalService` | AI HR Assistant proposals | `people-agent` (sanitized) |
+| `awAgentHandoffs` | `AgentHandoffService` | Cross-agent hand-off ledger for deduplication and loop prevention | `people-agent` (sanitized) |
+| `awBusinessReviews` | `BusinessReviewService` | Budgets, continuation, audit, findings and reported outcomes | `business-reviews` (sanitized) |
+| `awReviewTasks` | `BusinessReviewService` | Specialist claims and results | `business-reviews` (sanitized) |
+| `awAgentCollaborationPolicies` | `BusinessReviewService` | Per-receiver controls and model backoff | `business-reviews` (sanitized) |
+| `awOrganizationalMemoryIndex` | `BusinessReviewService` | Lesson approval, source and retirement | `business-reviews` (sanitized) |
+| `awMonitoringCapture` | `MonitoringCaptureService` | Bounded monitoring capture grants and admissions | `utilities` (`monitoring-capture-changed`) |
 | `awWarehouse` | `WarehouseService` | Warehouse simulation state and subcategory configuration | `warehouse` |
 | `awManufacturingAgentConfig` | `ManufacturingAgentConfigService` | Manufacturing agent mode | `manufacturing-agent` |
 | `awManufacturingAgentRuns` | `ManufacturingAgentRunService` | Manufacturing agent run history and steps | `manufacturing-agent` |
@@ -126,7 +132,7 @@ A missing resource logs a warning in Application Insights; startup does not fail
 2. **Table:** add it to `tableServices.tables` in `storage.bicep` and to `DependencyHealthService.ApplicationTables`.
 3. **Blob container:** add it to `blobServices.containers` in `storage.bicep` and to `DependencyHealthService.ApplicationContainers`.
 4. Never call `CreateIfNotExists`, `CreateIfNotExistsAsync` or `CreateTableIfNotExistsAsync` from application code.
-5. New resources need infrastructure provisioning. On the demo environment, ask the environment owner to recreate it rather than creating the resource by hand.
+5. New resources need infrastructure provisioning. Have the environment owner follow the [deployment lifecycle](../operations/deployment.md#recreating-the-environment), not create the resource by hand.
 6. Update this page.
 
 **Test-only exception:** an automated test may create a temporary table in the existing storage account with a recognizable random test prefix, using the test's approved identity (no account keys). It must delete only that table during cleanup, including on failure. Do not add test tables to `storage.bicep` or the health-check lists.

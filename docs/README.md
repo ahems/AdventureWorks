@@ -21,18 +21,18 @@ Unfamiliar terms are defined in the [glossary](glossary.md).
 
 ## 2. Overview
 
-- [What the demo demonstrates](overview/what-it-demonstrates.md) — Azure patterns shown and simplifications accepted for a demo.
+- [What the demo demonstrates](overview/what-it-demonstrates.md) — Azure patterns and application behavior.
 - [Feature catalog](overview/feature-catalog.md) — every user-visible feature with app route, backend and doc link.
 - [Glossary](glossary.md) — definitions of DAB, OAuth, MCP, agent, manufacturing and deployment terms.
 
 ## 3. Architecture
 
 - [System overview](architecture/system-overview.md) — components, hosting and how they connect end to end.
-- [Request flows](architecture/request-flows.md) — sequence diagrams for sign-in, checkout, order processing and agent runs.
+- [Request flows](architecture/request-flows.md) — sequence diagrams for sign-in, checkout, agent runs and governed executive reviews.
 - [Real-time eventing](architecture/realtime-eventing.md) — Web PubSub push, SQL Change Event Streaming through Event Hubs and polling-free frontends.
 - [Data stores](architecture/data-stores.md) — Azure SQL schema, Storage queues/tables/blobs and Durable Functions state.
 - [Identity and authentication](architecture/identity-and-auth.md) — managed identities, OAuth tokens, scopes, roles and categories.
-- [AI architecture](architecture/ai-architecture.md) — Foundry models, prompt agents, hosted agent and MCP tools.
+- [AI architecture](architecture/ai-architecture.md) — Foundry models, prompt agents, hosted agents, MCP, native A2A and review memory.
 - [Networking](architecture/networking.md) — virtual network, subnets, private endpoints and public ingress.
 - [Transport security and PQC readiness](architecture/transport-and-crypto.md) — TLS settings per service and the post-quantum cryptography roadmap.
 - [DAB naming conventions](architecture/dab-naming-conventions.md) — how database tables map to GraphQL and REST names.
@@ -46,7 +46,7 @@ live in this folder.
 ## 4. Apps
 
 - [Storefront](apps/storefront.md) — public React shop on Static Web Apps: catalog, cart, checkout, AI.
-- [Admin portal](apps/admin-portal.md) — back-office React app on Container Apps for employees.
+- [Business Management Portal](apps/admin-portal.md) — commerce operations and role-gated Finance, People and Executive workspaces.
 - [Manufacturing portal](apps/manufacturing-portal.md) — seven-stage production and supply-chain app for manufacturing staff.
 - [MCP Inspector](apps/mcp-inspector.md) — hosted MCP Inspector for exploring api-mcp and DAB MCP tools.
 
@@ -69,8 +69,6 @@ live in this folder.
 - [Localization](features/i18n/localization.md) — 23 storefront languages, AI translation and currencies.
 
 ### Content and AI
-
-- [Executive Advisor and governed business reviews](features/executive/business-reviews.md) — phased delivery plan, platform evidence and demo acceptance criteria.
 
 - [Foundry agents](features/ai/foundry-agents.md) — catalog of Foundry agents, their tools and callers.
 - [AI chat](features/ai/ai-chat.md) — storefront shopping assistant and admin business assistant.
@@ -106,6 +104,11 @@ live in this folder.
 - [Staffing plan](features/people/staffing-plan.md) — coverage grid, roster rules and publishing to the Manufacturing workforce.
 - [AI HR Assistant](features/people/ai-hr-assistant.md) — hosted agent modes, triggers, proposals and hand-offs with Finance and Manufacturing.
 - [People privacy and access](features/people/privacy.md) — scopes, DAB restrictions, masking, suppression and protected-attribute guards.
+- [Governed operational hand-offs](features/people/governed-collaboration.md) — receiver policies for Finance, People and Manufacturing.
+
+### Executive and collaboration
+
+- [Executive Advisor and governed business reviews](features/executive/business-reviews.md) — scope approval, departmental consent, specialist evidence, recommendations and organizational memory.
 
 ## 6. Security and identity
 
@@ -121,10 +124,11 @@ live in this folder.
 
 - [Data API builder](services/dab-api.md) — DAB GraphQL, REST and MCP over Azure SQL with role permissions.
 - [Azure Functions](services/functions.md) — Flex Consumption app: triggers, scaling, configuration and structure.
-- [api-mcp](services/api-mcp.md) — OAuth authorization server and MCP server with 82 tools.
+- [api-mcp](services/api-mcp.md) — OAuth authorization server and scoped MCP tools.
 - [Hosted Manufacturing agent](services/manufacturing-agent.md) — Foundry hosted agent, identity and MCP tool access.
 - [Hosted AI Finance Manager](services/finance-agent.md) — cash root-cause agent, modes, finance MCP tools and response contract.
 - [Hosted AI HR Assistant](services/people-agent.md) — staffing agent, modes, People MCP tools and response contract.
+- [Hosted Executive Advisor and Business Review Specialist](../executive-agent/Executive.Host/README.md) — Responses planner and synthesizer, native A2A adapter, and protocol evidence.
 - [Seed job](services/seed-job.md) — Container Apps job that loads data, images and demo extensions.
 
 ## 8. Operations

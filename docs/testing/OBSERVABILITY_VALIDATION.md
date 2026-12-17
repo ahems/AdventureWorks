@@ -55,9 +55,9 @@ time, but it must not make network requests.
 ## Deployment prerequisites
 
 Provisioning is user-run. Agents do not create or repair Azure resources in
-place. For a new demo, use the normal deployment instructions and wait for the
+place. For a new environment, use the normal deployment instructions and wait for the
 asynchronous seed job to succeed before validating data-dependent telemetry.
-For infrastructure changes to an existing disposable environment, follow the
+For infrastructure changes to an existing environment, follow the
 [deployment policy](../operations/deployment.md).
 
 Read only the selected azd outputs needed for each check. Use

@@ -253,7 +253,7 @@ python3 tests/scripts/run-auth-assurance-job.py --environment NAME --preflight
 `--include-orders` is rejected before any Azure change. Exit codes: `0` pass, `1`
 fail, `2` incomplete, `3` execution, upload or cleanup failure. See the
 [standalone runner](../../docs/features/authentication/END_TO_END_AUTHENTICATION.md#standalone-private-network-suite-runner)
-and the [disposable mutation profile](../../docs/features/authentication/END_TO_END_AUTHENTICATION.md#disposable-demo-mutation-profile).
+and the [mutation test profile](../../docs/features/authentication/END_TO_END_AUTHENTICATION.md#mutation-test-profile).
 
 `python3 -B tests/auth/mutation_suite.py --environment NAME [--output DIR]` runs
 the same disposable mutations directly: fresh consumers, password rotation,

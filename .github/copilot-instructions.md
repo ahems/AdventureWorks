@@ -44,12 +44,11 @@ re-read the selected azd environment outputs and validate the new deployment.
 This is a **3-tier Azure application** demonstrating enterprise patterns with passwordless authentication:
 
 - **Frontend** (`app/`): React + TypeScript + Vite SPA deployed as Azure Static Web App
-- **Internal frontends** (`app-admin/`, `app-manufacturing/`): React + TypeScript + Vite SPAs served from Azure Container Apps
+- **Internal frontends**: Business Management Portal (`app-admin/`) and Manufacturing Portal (`app-manufacturing/`), React + TypeScript + Vite SPAs served from Azure Container Apps
 - **Backend API** (`api/`): Microsoft Data API Builder (DAB) providing GraphQL + REST (plus DAB's native `/mcp` endpoint), running in Azure Container Apps
 - **Serverless Functions** (`api-functions/`): .NET 10 isolated Azure Functions on Flex Consumption for custom business logic, provisioned by `infra/modules/flex-api-functions.bicep`; published directly without a container image
 - **OAuth + MCP** (`api-mcp/`): Self-contained OpenIddict authorization server and protected MCP tools, running in Azure Container Apps
-- **AI**: Microsoft Foundry agent definitions plus the hosted `manufacturing-agent/`, `finance-agent/` (AI Finance Manager) and `people-agent/`
-  (AI HR Assistant), deployed with `host: azure.ai.agent`
+- **AI**: Microsoft Foundry prompt agents and five hosted services: Manufacturing Agent, AI Finance Manager, AI HR Assistant, Executive Advisor and native A2A Business Review Specialist. Functions owns the Agent Framework review workflow, approval and dispatch; the Executive Advisor and specialist have no operational tools.
 - **MCP Inspector** (`mcp-inspector/`): Container App for exploring the api-mcp tools interactively
 - **Database**: Azure SQL with AdventureWorks schema, Entra ID authentication and private networking
 - **Infrastructure** (`infra/`): Bicep modules with modular service definitions
@@ -59,11 +58,12 @@ Details: [system overview](../docs/architecture/system-overview.md).
 ### Data Flow Pattern
 
 ```
-User → Storefront / Admin / Manufacturing → GraphQL or REST (DAB) → Azure SQL
+User → Storefront / Business Management / Manufacturing → GraphQL or REST (DAB) → Azure SQL
                                          ↘ Azure Functions → Azure SQL / Foundry agents
                                          ↕ Web PubSub (real-time push)
 User → api-mcp OAuth → resource-bound user tokens for DAB / Functions / MCP
-Azure Functions → api-mcp tools / hosted Manufacturing and Finance agents
+Azure Functions → api-mcp tools / hosted operational agents
+Azure Functions → Executive Advisor (Responses) / Review Specialist (A2A) / Foundry Memory Store
 Azure SQL → Change Event Streaming → Event Hubs (sql-changes) → Functions DatabaseChanges → Web PubSub
 ```
 
@@ -171,7 +171,7 @@ warning is automatically accepted. Deployment and seed durations vary.
    normal private deployments the seed job grants runtime database access
 4. `scripts/hooks/predeploy.sh` - Generates storefront build/runtime configuration
 5. `azd deploy` - Remote-builds Container Apps, publishes Functions, builds/deploys
-   the Static Web App and deploys the hosted Manufacturing and Finance agents; service hooks
+   the Static Web App and deploys the hosted agents; service hooks
    (`app-postdeploy.sh`) apply their configuration
 6. `scripts/hooks/postdeploy.sh` - Wires OAuth redirects and the hosted-agent endpoints,
    then applies Functions agent settings once (`api-functions-postdeploy.sh`)
@@ -607,7 +607,7 @@ and [monitoring](../docs/operations/monitoring.md).
 9. **Missing env vars**: DAB reads `@env()` placeholders from container configuration; azd state is not automatically exported into a local shell. Read only required azd values.
 10. **Shopping Simulator AI requirement**: `OrderGenerationAgentService` requires `AI_AGENT_ORDER_ID` for all modes; no random-order fallback is implemented. Structured planning failures are saved as failed simulator results with failure codes; unhandled queue exceptions are rethrown for runtime retry/poison handling.
 11. **Shopping Simulator auto-stop**: The simulator always auto-stops after the configured `durationHours` (default 24h, max 72h). It never runs forever — this is a cost protection feature checked every timer tick (1 minute).
-12. **Order Status=7 is "Delivered"**: Orders are automatically promoted from Shipped (5) to Delivered (7) by the hourly `OrderDelivery_Timer` function. Terminal statuses are now 4 (Rejected), 6 (Cancelled), and 7 (Delivered) — Status=5 (Shipped) is no longer a terminal state. Delivery windows are configurable per order type via `PUT /api/orders/pipeline/config`.
+12. **Order Status=7 is "Delivered"**: Eligible Shipped (5) orders move to Delivered (7) when an authorized operator calls `POST /api/orders/delivery/trigger`. Rejected (4), Cancelled (6) and Delivered (7) are terminal. Delivery windows are configurable per order type via `PUT /api/orders/pipeline/config`.
 13. **Order notification emails disabled by default**: `ORDER_NOTIFICATIONS_EMAIL_ENABLED` must be explicitly set to `"true"` to send Shipped/Delivered emails via Azure Communication Services. When unset or `"false"`, the intended email content is logged at Info level instead (look for `[EmailNotifications disabled]` in Application Insights). This prevents the Shopping Simulator from generating email spam. The Flex Consumption template does not enable the flag; enabling it requires an explicit Function App setting via Azure Portal or CLI. See [order notifications](../docs/features/email/email-notifications.md).
 14. **Web PubSub Free tier limits**: 20 concurrent connections, 20K messages/day across all three apps. High-rate simulations can exhaust this; do not assume the Free tier is sufficient for sustained workloads. Failed negotiation reports live updates unavailable; it does not automatically install polling. Preserve the no-polling policy above.
 15. **No runtime infra creation**: Application code must not call `CreateIfNotExistsAsync` or `CreateIfNotExists` on storage resources (queues, tables, containers). All storage infrastructure is provisioned by `infra/modules/storage.bicep` via `azd up`. If you need a new queue or table, add it to the Bicep file. A startup health check in `Program.cs` logs App Insights warnings for any missing resources.

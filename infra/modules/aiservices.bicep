@@ -164,7 +164,7 @@ resource azidentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31
 }
 
 // Microsoft Foundry resource (AIServices kind enables access to broader model catalog, agents, and Foundry Tools)
-// Uses latest 2025-06-01 API with allowProjectManagement for full Foundry capabilities
+// Project management enables Foundry projects on this account.
 // defaultProject enables the "New Foundry" portal experience by designating the default project
 // SystemAssigned identity is required alongside UserAssigned so Foundry can manage its internal
 // Key Vault workspace identity — needed for ApiKey-type project connections (e.g. AppInsights tracing).

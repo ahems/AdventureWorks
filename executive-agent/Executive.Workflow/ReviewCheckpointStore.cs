@@ -6,11 +6,13 @@ using Microsoft.Agents.AI.Workflows.Checkpointing;
 
 namespace AdventureWorks.Executive;
 
+/// <summary>Persists private Agent Framework checkpoints by review, revision and session.</summary>
 public sealed class ReviewCheckpointStore : ICheckpointStore<JsonElement>
 {
     private readonly BlobContainerClient container;
     private readonly string prefix;
 
+    /// <summary>Opens the checkpoint namespace for an existing review revision.</summary>
     public ReviewCheckpointStore(BlobServiceClient storage, Guid reviewId, int revision)
     {
         if (reviewId == Guid.Empty || revision < 1)
@@ -32,6 +34,7 @@ public sealed class ReviewCheckpointStore : ICheckpointStore<JsonElement>
         return id.ToString("N");
     }
 
+    /// <summary>Writes an immutable checkpoint with its optional parent in the same session.</summary>
     public async ValueTask<CheckpointInfo> CreateCheckpointAsync(string sessionId, JsonElement value, CheckpointInfo? parent)
     {
         var id = Guid.NewGuid().ToString("N");
@@ -41,9 +44,11 @@ public sealed class ReviewCheckpointStore : ICheckpointStore<JsonElement>
         return new CheckpointInfo(sessionId, id);
     }
 
+    /// <summary>Reads the payload of a checkpoint from the specified session.</summary>
     public async ValueTask<JsonElement> RetrieveCheckpointAsync(string sessionId, CheckpointInfo key)
         => (await ReadAsync(Session(sessionId) + Key(sessionId, key))).Value;
 
+    /// <summary>Lists session checkpoints, optionally restricted to the direct children of a parent.</summary>
     public async ValueTask<IEnumerable<CheckpointInfo>> RetrieveIndexAsync(string sessionId, CheckpointInfo? withParent)
     {
         var path = Session(sessionId);

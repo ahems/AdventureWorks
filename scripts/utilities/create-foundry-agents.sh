@@ -58,8 +58,4 @@ for agent_script in "${agent_scripts[@]}"; do
     fi
 done
 
-# NOTE: manufacturing-agent is a Foundry Hosted Agent deployed via:
-#   cd manufacturing-agent/mcp-tools && azd deploy
-# It is no longer a kind:prompt agent managed by this script.
-
 success "Configured ${#agent_scripts[@]} Azure AI agents."

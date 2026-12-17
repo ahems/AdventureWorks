@@ -20,7 +20,7 @@ The simulator always stops after its configured duration.
 
 ## Try it
 
-**UI:** in the Admin portal open **Operations → Shopping Simulator** (`/shopping-simulator`). Set the rate, duration and customer mix, then select **Start**. Live statistics and the results feed update as orders are placed.
+**UI:** in the Business Management Portal open **Operations → Shopping Simulator** (`/shopping-simulator`). Set the rate, duration and customer mix, then select **Start**. This creates orders in the application, not just in a preview. Live statistics and results update as orders are placed.
 
 **API:**
 
@@ -98,7 +98,7 @@ AI-suggested prices are labeled as part of the plan, not the final checkout pric
 
 Records and detail chunks share the existing `shoppingSimulator` table, in
 `results`, `activity-details` and `activity-manifests` partitions. They survive
-Stop, Start and global simulator resets for the lifetime of the demo environment.
+Stop, Start and global simulator resets; deleting the backing environment deletes this history.
 No new infrastructure or runtime resource creation is needed. Large evidence is
 split into separate rows rather than clipped by Table Storage property limits.
 Legacy results remain visible but cannot gain evidence that was never recorded.
@@ -143,7 +143,7 @@ Unhandled queue exceptions are rethrown so the Functions runtime retries them an
 
 ## Events
 
-Group `shopping-simulator`: `simulator-started`, `simulator-stopped`, `queue-cleared`, `model-backoff` and `state-changed`. The Admin portal refreshes the simulator page and invalidates orders, customers, dashboard statistics and customer statistics. Placed orders also raise `orders` events through the order pipeline.
+Group `shopping-simulator`: `simulator-started`, `simulator-stopped`, `queue-cleared`, `model-backoff` and `state-changed`. The Business Management Portal refreshes the simulator page and invalidates orders, customers, dashboard statistics and customer statistics. Placed orders also raise `orders` events through the order pipeline.
 
 ## Security
 

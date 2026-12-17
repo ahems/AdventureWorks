@@ -12,7 +12,7 @@ related:
 
 # Dev container and tooling
 
-The repository's dev container provides every CLI and SDK used to build, test and deploy the demo. The solution is deploy-only: no service runs locally. Edit code in the container, deploy with `azd deploy --no-prompt` (or the GitHub runner workflow), then test against the deployment with the scripts in [`tests/`](../../tests/). SQL is private after deployment, so call the deployed DAB and Functions APIs instead of connecting directly.
+The repository's dev container provides the core CLI and SDK tools used to build, test and deploy AdventureWorks. Use the container for source edits and offline checks, and use the deployed endpoints for integration checks with [`tests/`](../../tests/). SQL is private after deployment, so call the deployed DAB and Functions APIs instead of connecting directly.
 
 ## What the container provides
 
@@ -31,19 +31,19 @@ When the container is created, `postCreateCommand` runs these steps in order:
 3. `npm ci` in the repository root, `app/`, `app-admin/` and `app-manufacturing/`
 4. `dotnet restore` for `api-functions` and `api-mcp/ServiceDefaults`
 
-The root `package.json` contains only `typescript` and `@types/node`; the seed-data scripts described in [Seed data generation](seed-data-generation.md) need no root npm packages. [`AdventureWorks.sln`](../../AdventureWorks.sln) contains `api-functions`, the `api-mcp` projects and both .NET test projects.
+The root `package.json` contains only `typescript` and `@types/node`; the seed-data scripts described in [Seed data generation](seed-data-generation.md) need no root npm packages. [`AdventureWorks.sln`](../../AdventureWorks.sln) includes Functions, api-mcp, the Executive Advisor and Business Review Specialist projects, and their test projects.
 
 ## Workflow
 
-1. Build and run the offline tests locally: `dotnet build AdventureWorks.sln`, `dotnet test AdventureWorks.sln`, `npm run typecheck` and `npx vite build` in each frontend, `npm test` in `app-admin/` and `app-manufacturing/`, `node --test scripts/*.test.mjs` in `app/` and `bash tests/scripts/validate-auth.sh --offline`. The offline auth gate starts its own Functions host and Azurite; nothing else runs locally.
+1. Build and run the offline tests locally: `dotnet build AdventureWorks.sln`, `dotnet test AdventureWorks.sln`, `npm run typecheck` and `npx vite build` in each frontend, `npm test` in `app-admin/` and `app-manufacturing/`, `node --test scripts/*.test.mjs` in `app/` and `bash tests/scripts/validate-auth.sh --offline`. Only the optional `--functions-host` profile adds the isolated Functions worker and Azurite probe; see [Testing strategy](../testing/testing-strategy.md#offline-authentication-assurance).
 2. Deploy the changed services with `azd deploy <service> --no-prompt`. Infrastructure or seed changes need the user to recreate the environment, as described in [Deployment lifecycle](deployment.md#recreating-the-environment).
 3. Test the deployment with [`tests/scripts`](../../tests/scripts/README.md) and the [authenticated helper](../testing/AZURE_AUTHENTICATED_SCRIPTS.md).
 
-There are no VS Code run or debug tasks. Demo logins are reseeded only by the seed job during a normal deployment or recreation.
+VS Code includes Functions build, publish and attach tasks; they do not start a local AdventureWorks stack. Seeded logins are created by the seed job, not by editor tasks.
 
 ## MCP configuration
 
-[`.vscode/mcp.json`](../../.vscode/mcp.json) registers the Azure AI Foundry MCP server, run with `uvx` from its Git repository. VS Code prompts for its inputs, and password-type inputs are not stored in the file.
+[`.vscode/mcp.json`](../../.vscode/mcp.json) registers no workspace MCP servers. The deployed AdventureWorks MCP endpoints and the separately hosted Inspector are described in [AI and MCP testing](../testing/AI_AND_MCP_TESTING_GUIDE.md).
 
 ## Running dev containers on Windows 11 without Docker Desktop
 

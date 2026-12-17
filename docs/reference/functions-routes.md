@@ -70,7 +70,7 @@ Non-HTTP triggers have no tier or scope: they run inside the Functions host with
 ## Legend
 
 - **Method and route / source**: for HTTP, the method(s) and the full path including the `/api` prefix. Routes shown as `/api/<FunctionName>` use the default route (no `Route` set). For other triggers: queue name, timer CRON (six-field, seconds first, UTC), SQL table, Event Hub, or the Durable function type.
-- **Web PubSub push**: `group:event`. Every event in the `orders` group is sent on the wire as `{"event":"orders-changed"}` and every event in the `finance` group as `{"event":"finance-changed"}`; the original event name is shown for traceability. `*` marks a conditional push. `state-changed` events come from `NotifyingTableClient` and are coalesced in a 5-second window. See [Web PubSub events](webpubsub-events.md).
+- **Web PubSub push**: `group:event`. On the wire, `orders`, `finance`, `people`, `people-agent` and `business-reviews` carry only generic invalidation events; the original producer event name may be shown for traceability. `*` marks a conditional push. `state-changed` events come from `NotifyingTableClient` and are coalesced in a 5-second window. See [Web PubSub events](webpubsub-events.md).
 - **Notes**: ownership checks, default routes and other behaviour worth knowing. Every HTTP `GET` is a pure read; see [GET routes are read-only](../services/functions.md#get-routes-are-read-only).
 
 ## Functions by feature area
@@ -78,7 +78,10 @@ Non-HTTP triggers have no tier or scope: they run inside the Functions host with
 ### Executive and departmental reviews
 
 See the [authorization matrix](../features/functions-oauth/ROUTE_SCOPE_MATRIX.md#business-reviews-5)
-for handler-level restrictions. All state changes publish `business-reviews:business-reviews-changed`.
+for handler-level restrictions. Changes send `business-reviews:business-reviews-changed`
+to both internal portals, which then reread their role-scoped view. Functions calls
+the Executive Advisor over Responses for planning and synthesis. It dispatches only
+approved tasks to the Business Review Specialist's native A2A endpoint.
 
 | Function | Method and route / source | Purpose |
 |---|---|---|
@@ -550,7 +553,7 @@ Source file: `AiQualityFunctions.cs`. 2 functions. Both are executive-admin only
 
 ### Monitoring
 
-Source file: `MonitoringFunctions.cs`. 5 functions. All are executive-admin only and back the admin portal's `/monitoring` page; they read observed telemetry with the runtime managed identity. See [monitoring](../operations/monitoring.md).
+Source file: `MonitoringFunctions.cs`. These routes back the Business Management Portal's `/monitoring` page and read observed telemetry with the runtime managed identity. See [monitoring](../operations/monitoring.md).
 
 | Function | Trigger | Method and route / source | Tier | Scope | Web PubSub push | Notes |
 |---|---|---|---|---|---|---|

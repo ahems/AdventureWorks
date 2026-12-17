@@ -1,6 +1,6 @@
 ---
 title: Functions API OAuth resource server
-summary: How the api-functions worker middleware validates api-mcp-issued, Functions-audience JWTs and applies per-route tier, scope, category and ownership policy to all 231 HTTP functions, with FUNCTIONS_OAUTH_MODE=enforced.
+summary: How the api-functions worker middleware validates api-mcp-issued, Functions-audience JWTs and applies per-route tier, scope, category and ownership policy.
 audience: [developer, security-reviewer, ai-agent]
 components: [api-functions, api-mcp, app, app-admin, app-manufacturing, infra]
 related: [../authentication/END_TO_END_AUTHENTICATION.md, ../../architecture/identity-and-auth.md, ROUTE_SCOPE_MATRIX.md, ../mcp-oauth/README.md, ../../testing/AZURE_AUTHENTICATED_SCRIPTS.md]
@@ -13,7 +13,7 @@ For cross-solution coverage and executable validation, see
 for a short overview see [identity and authentication](../../architecture/identity-and-auth.md).
 Use the assurance runner's reflected inventory to detect route changes.
 
-> Extends the self-contained AdventureWorks OAuth demo — which also protects the **MCP**
+> Extends the self-contained AdventureWorks OAuth server — which also protects the **MCP**
 > server ([`docs/features/mcp-oauth`](../mcp-oauth/README.md)) and the **DAB** GraphQL/REST
 > API (JWT config in [`api/dab-config.json`](../../../api/dab-config.json), see
 > [`api/README.md`](../../../api/README.md)) — to the **`api-functions`** HTTP surface.
@@ -93,8 +93,8 @@ valid-token ownership and side effects.
 
 `api-functions` is the .NET-isolated Azure Functions app (running on Flex Consumption) that
 provides custom business logic for the e-shop, admin, and manufacturing frontends, plus AI
-agent hosting and simulators. Every one of its **231 HTTP-triggered Functions is declared
-`AuthorizationLevel.Anonymous`** at the platform level; authorization is applied by the OAuth
+agent orchestration and simulators. Every HTTP-triggered function is declared
+`AuthorizationLevel.Anonymous` at the platform level; authorization is applied by the OAuth
 middleware instead. Each route is either explicitly public or an OAuth-protected resource with
 a scope and access mode, using the same authorization server, scope catalog and validation
 approach as MCP and DAB.
@@ -104,13 +104,10 @@ reachable; their Azure dependency identities still require separate assurance.
 
 ## Trigger inventory
 
-| Trigger kind | Count | In scope for OAuth? |
-| ------------ | ----- | ------------------- |
-| HTTP (`HttpTrigger`) | 231 | **Yes** — classified in the matrix |
-| Queue (`QueueTrigger`) | 17 | No — internal |
-| Event Hubs (`EventHubTrigger`) | 1 | No — internal |
-| Timer (`TimerTrigger`) | 3 | No — internal |
-| Durable activity / orchestration | 6 / 2 | No — internal |
+| Trigger kind | In scope for OAuth? |
+| ------------ | ------------------- |
+| HTTP (`HttpTrigger`) | **Yes** — classified in the matrix |
+| Queue, Event Hubs, timer and Durable | No — internal |
 
 `Program.cs` uses `ConfigureFunctionsWebApplication()` (ASP.NET Core integration), so a
 JWT-validation **middleware** (`IFunctionsWorkerMiddleware`,
@@ -142,7 +139,7 @@ flowchart LR
     MFG[app-manufacturing<br/>manufacturing staff only]
   end
   MCP[api-mcp<br/>MCP tools]
-  FUNC[api-functions<br/>231 HTTP Functions]
+  FUNC[api-functions<br/>HTTP Functions]
 
   ESHOP -->|catalog, addresses, receipts,<br/>agent/chat, pre-auth| FUNC
   ADMIN -->|reporting, finance, simulators, reviews,<br/>B2B store, AI generation| FUNC
@@ -170,8 +167,8 @@ Every route is assigned exactly one tier (full list in
 | **P** | Anonymous | No token. Public catalog, discovery, health, password-reset pre-auth, consumer signup, and bounded cart capability handlers. | 20 |
 | **A** | Authenticated (group-scoped) | Valid Functions token + `realtime.connect`; group grants also require the mapped domain scope/category. | 1 |
 | **C** | Consumer (ownership) | Valid token + business scope; consumers are restricted to their **own** records. Some handlers also constrain internal callers. | 20 |
-| **I** | Internal-only | Valid token + business scope + **non-consumer category** (defense-in-depth). Includes the 46 MCP-proxied routes. | 190 |
-| | | **Total** | **231** |
+| **I** | Internal-only | Valid token + business scope + **non-consumer category** (defense-in-depth). Includes the 46 MCP-proxied routes. | 238 |
+| | | **Total** | **279** |
 
 ## MCP-proxied routes — api-mcp service token
 
@@ -295,7 +292,7 @@ read-only host requests.
 
 ## Route-to-scope matrix
 
-The complete, authoritative source classification of all 231 HTTP Functions is in
+The complete source classification of the HTTP Functions is in
 **[`ROUTE_SCOPE_MATRIX.md`](./ROUTE_SCOPE_MATRIX.md)** — grouped by functional area, with method,
 route, tier, required scope, access mode, and ownership key for every endpoint. It is the source of
 truth the resource server enforces. Completeness is checked by a reflection test
@@ -373,7 +370,7 @@ inside its handler; it is not an anonymous business endpoint.
 
 | Path | Role |
 | ---- | ---- |
-| [`ROUTE_SCOPE_MATRIX.md`](./ROUTE_SCOPE_MATRIX.md) | Complete source route → tier/scope/mode/ownership matrix (all 231 HTTP Functions) |
+| [`ROUTE_SCOPE_MATRIX.md`](./ROUTE_SCOPE_MATRIX.md) | Complete source route → tier/scope/mode/ownership matrix |
 | [`api-mcp/AdventureWorks/Auth/OAuthScopes.cs`](../../../api-mcp/AdventureWorks/Auth/OAuthScopes.cs) | Shared business-domain scope catalog (reused) |
 | [`api-mcp/AdventureWorks/Auth/ApplicationRoles.cs`](../../../api-mcp/AdventureWorks/Auth/ApplicationRoles.cs) | Role → scope mapping (reused) |
 | [`api-mcp/AdventureWorks/Auth/AuthorizationServerOptions.cs`](../../../api-mcp/AdventureWorks/Auth/AuthorizationServerOptions.cs) | Resource identifiers / `AllowedResources()` (includes `functions`) |

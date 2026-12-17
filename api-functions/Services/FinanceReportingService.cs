@@ -418,6 +418,8 @@ public class FinanceReportingService
         return new LedgerEntryDetail(entry, related);
     }
 
+    /// <summary>Builds a parameterized filter for the selected ledger source.</summary>
+    /// <param name="f">Ledger filters to apply.</param>
     /// <param name="allocated">
     /// True when the source is <see cref="LineAllocatedLedgerSql"/>, whose rows already carry the
     /// line product. Otherwise the source must be aliased <c>d</c>, and product filters also match

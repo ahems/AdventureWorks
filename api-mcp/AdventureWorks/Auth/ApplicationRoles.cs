@@ -76,6 +76,7 @@ public static class ApplicationRoles
         [16] = ExecutiveAdmin,
     };
 
+    /// <summary>Returns the role for an employee's current department, defaulting to Operations.</summary>
     public static string RoleForDepartment(int? departmentId) =>
         departmentId is int id && DepartmentRoles.TryGetValue(id, out var role)
             ? role

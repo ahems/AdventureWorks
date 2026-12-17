@@ -25,7 +25,7 @@ Three workflows ask a **Decision** deployment a single multiple-choice question 
 ## Try it
 
 - **Chat:** in the storefront chat, send an off-topic prompt such as "Write my history homework". The reply is the Decision block message and no agent call appears in Application Insights.
-- **Reviews:** in the Admin portal, run **Analyze and Approve All** on `/reviews`, then filter by **Held** or **Rejected**. Held reviews show the reason and confidence.
+- **Reviews:** in the Business Management Portal, open **Catalog → Reviews** (`/reviews`), run **Analyze and Approve All**, then filter by **Held** or **Rejected**. Held reviews show the reason and confidence.
 - **Manufacturing:** in the Manufacturing portal, set the agent to **Guided (AI triage)** and place an order. Pending proposals show the Decision badge.
 
 ## How it works

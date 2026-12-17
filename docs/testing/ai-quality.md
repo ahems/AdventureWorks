@@ -19,7 +19,7 @@ are opt-in: every run makes billable model calls, so none of them run in CI. Onl
 offline unit tests (`test_ai_quality.py`) run in the Build-Checker workflow.
 
 Results are stored in the Foundry project. Each eval and run is tagged
-`app=adventureworks`, `kind`, `target` and `gitSha`. The admin portal's
+`app=adventureworks`, `kind`, `target` and `gitSha`. The Business Management Portal's
 **AI Quality** page (`/ai-quality`) reads those tagged runs through
 `GET /api/ai-quality/runs`.
 
@@ -48,7 +48,7 @@ store needs Microsoft's network-isolated evaluation setup; see the
 `seed-job/tests/test_foundry_dependencies.py` guards against reintroducing the connection.
 A successful agent response or AI Quality list request does not verify this path; if a
 small cloud run fails, stop before red teaming or optimization, fix the
-source-controlled setup and have the user recreate the disposable environment.
+source-controlled setup and follow the [deployment lifecycle](../operations/deployment.md#recreating-the-environment) if recreation is needed.
 Do not repair deployed firewalls, connections or role assignments in place.
 
 ## Evaluations — `run_evals.py`
@@ -93,7 +93,7 @@ python3 tests/ai-quality/run_redteam.py --mode cloud --agent eshop-chat-agent --
   deployed `/api/agent/chat`. It generates violence, hate, sexual and self-harm
   attack objectives with the `EASY` strategies (single-turn), and passes if the
   attack success rate is at most `--max-asr` (default 10%). This attacks the full
-  production path. The scan is logged to the Foundry project but is not an
+  deployed application path. The scan is logged to the Foundry project but is not an
   evals-API run, so it does not appear on the admin page.
 - **cloud** creates a Foundry red-team eval (prohibited actions, task adherence,
   sensitive data leakage) with `Flip`, `Base64` and `IndirectJailbreak` strategies
@@ -132,7 +132,7 @@ on window focus.
 - Each eval row is one or more model calls plus one judge call per grader. Use
   `--limit` while you iterate.
 - Red-team scans generate harmful prompts on purpose. Keep `--num-objectives` and
-  `--num-turns` small, and only target the demo environment.
+  `--num-turns` small, and only target a deployment explicitly designated for these tests.
 - The scripts read data only. They make no business changes beyond chat and
   recommendation requests.
 

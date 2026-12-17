@@ -80,7 +80,7 @@ azd saves every `output` of `infra/main.bicep` into the environment.
 | Output | Value |
 |---|---|
 | `APP_URL`, `APP_REDIRECT_URI` | Storefront Static Web App URL |
-| `APP_ADMIN_URL` | Admin portal container app URL |
+| `APP_ADMIN_URL` | Business Management Portal container app URL |
 | `APP_MANUFACTURING_URL` | Manufacturing portal container app URL |
 | `API_URL` | DAB GraphQL endpoint, including `/graphql/`. Strip it to get the REST base |
 | `API_FUNCTIONS_URL` | Function App base URL |
@@ -143,13 +143,19 @@ environment switch or runtime table creation. See [monitoring](../operations/mon
 | `MANUFACTURING_AGENT_ENDPOINT` | `postdeploy.sh` | Copy of the hosted agent endpoint that Functions uses; kept from the earlier deployment when a service-scoped deploy doesn't republish it |
 | `AGENT_FINANCE_AGENT_RESPONSES_ENDPOINT` | azd (`azure.ai.agent` service) | Responses endpoint of the hosted AI Finance Manager |
 | `FINANCE_AGENT_ENDPOINT` | `postdeploy.sh` | Copy of the hosted Finance agent endpoint that Functions uses; kept from the earlier deployment when a service-scoped deploy doesn't republish it |
+| `AGENT_PEOPLE_AGENT_RESPONSES_ENDPOINT` | azd (`azure.ai.agent` service) | Responses endpoint of the hosted AI HR Assistant |
+| `PEOPLE_AGENT_ENDPOINT` | `postdeploy.sh` | AI HR Assistant endpoint used by Functions; can be reused on service-scoped deploys |
+| `AGENT_EXECUTIVE_AGENT_RESPONSES_ENDPOINT`, `AGENT_REVIEW_SPECIALIST_A2A_ENDPOINT` | azd (`azure.ai.agent` services) | Executive Advisor Responses and Business Review Specialist native A2A deployment outputs |
+| `EXECUTIVE_AGENT_ENDPOINT`, `REVIEW_SPECIALIST_A2A_ENDPOINT` | `postdeploy.sh` | Project-validated endpoints used by Functions; verifies the specialist agent card when resolving an unpublished endpoint |
+| `REVIEW_MANAGED_A2A_ENABLED` | Optional azd input read by `postdeploy.sh` | Set to `true` to configure the optional managed A2A connection and toolbox capability probe; ordinary reviews still dispatch through Functions |
+| `REVIEW_A2A_TOOLBOX_ENDPOINT`, `REVIEW_A2A_TOOLBOX_HASH` | `review-managed-a2a.sh` | Toolbox version endpoint and configuration fingerprint for the optional probe |
 
 `postdeploy.sh` also sets these **api-mcp container settings** directly. They are not azd values:
 
 | Container setting | Purpose |
 |---|---|
 | `OAUTH_ESHOP_REDIRECT_URIS`, `OAUTH_ADMIN_REDIRECT_URIS`, `OAUTH_MANUFACTURING_REDIRECT_URIS`, `OAUTH_INSPECTOR_REDIRECT_URIS` | `<app URL>/oauth/callback` for each first-party client |
-| `MCP_TRUSTED_SERVICE_PRINCIPAL_IDS` | Service principals allowed to use the managed-identity grant (Functions and the hosted agents) |
+| `MCP_TRUSTED_SERVICE_PRINCIPAL_IDS` | Service principals allowed to use the managed-identity grant (Functions and the hosted Manufacturing, Finance and People agents) |
 | `MCP_FUNCTIONS_PRINCIPAL_ID`, `MCP_HOSTED_MANUFACTURING_PRINCIPAL_ID`, `MCP_HOSTED_FINANCE_PRINCIPAL_ID`, `MCP_HOSTED_PEOPLE_PRINCIPAL_ID` | Principal IDs that `ServicePrincipalPolicy` maps to the Functions, hosted Manufacturing, hosted Finance and hosted People callers |
 
 ## Runtime settings by service
@@ -188,11 +194,14 @@ Set in [`infra/modules/flex-api-functions.bicep`](../../infra/modules/flex-api-f
 | `AI_RATE_LIMIT_WINDOW_SECONDS`, `AI_RATE_LIMIT_HELPME_PER_WINDOW`, `AI_RATE_LIMIT_SEARCH_PER_WINDOW` | Per-client fixed window for the anonymous AI routes (defaults 300 s, 20 Help Me Choose and 60 search calls) |
 | `AI_RATE_LIMIT_HELPME_DAILY_BUDGET`, `AI_RATE_LIMIT_SEARCH_DAILY_BUDGET` | Global daily budgets for those routes (defaults 1000 and 5000, reset at 00:00 UTC) |
 | `AI_RATE_LIMIT_HASH_SALT` | Per-deployment key for the HMAC that pseudonymises client IPs in the `aiRateLimits` table |
-| `AI_AGENT_*_ID` | Agent IDs. Bicep sets 10 of them; `api-functions-postdeploy.sh` writes all 19 |
+| `AI_AGENT_*_ID` | Foundry prompt-agent IDs. Bicep initializes a subset; `api-functions-postdeploy.sh` applies the configured IDs |
 | `MCP_SERVICE_URL` | api-mcp `/mcp` endpoint (`api-functions-postdeploy.sh`) |
 | `APP_URL` | Storefront origin used for `sitemap.xml` URLs (falls back to the request origin) and password-reset email links (no email is sent without it) (`api-functions-postdeploy.sh`) |
 | `MANUFACTURING_AGENT_ENDPOINT` | Hosted Manufacturing agent endpoint (`api-functions-postdeploy.sh`) |
 | `FINANCE_AGENT_ENDPOINT` | Hosted AI Finance Manager endpoint (`api-functions-postdeploy.sh`) |
+| `PEOPLE_AGENT_ENDPOINT` | Hosted AI HR Assistant endpoint (`api-functions-postdeploy.sh`) |
+| `EXECUTIVE_AGENT_ENDPOINT` | Executive Advisor Responses endpoint for planning and synthesis (`api-functions-postdeploy.sh`) |
+| `REVIEW_SPECIALIST_A2A_ENDPOINT` | Business Review Specialist A2A endpoint for approved aggregate-analysis tasks (`api-functions-postdeploy.sh`) |
 | `WEB_PUBSUB_HOST_NAME` | Web PubSub host for negotiation and publishing |
 | `EventHubConnection__fullyQualifiedNamespace`, `EventHubConnection__credential` (`managedidentity`), `EventHubConnection__clientId` | Identity-based Event Hubs connection for the `DatabaseChanges` trigger |
 | `SQL_CHANGES_EVENT_HUB`, `SQL_CHANGES_CONSUMER_GROUP` | Hub (`sql-changes`) and consumer group (`functions`) read by `DatabaseChanges` |
