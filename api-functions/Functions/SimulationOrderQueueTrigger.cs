@@ -23,8 +23,8 @@ namespace api_functions.Functions;
 /// or load-testing without going through the admin UI.
 ///
 /// Scale-out:
-///   KEDA watches the queue with <c>queueLength: 5</c>; the Container App scales out to
-///   <c>maxReplica</c> instances as the queue fills, processing each order in parallel.
+///   Azure Functions Flex Consumption scales queue-triggered processing with demand,
+///   subject to the Function App's configured maximum instance count.
 /// </summary>
 public class SimulationOrderQueueTrigger
 {
@@ -45,17 +45,20 @@ public class SimulationOrderQueueTrigger
     private readonly OrderGenerationAgentService _agentService;
     private readonly TelemetryClient _telemetryClient;
     private readonly ShoppingSimulatorService _simulator;
+    private readonly ActivityHistoryService _history;
 
     public SimulationOrderQueueTrigger(
         ILogger<SimulationOrderQueueTrigger> logger,
         OrderGenerationAgentService agentService,
         TelemetryClient telemetryClient,
-        ShoppingSimulatorService simulator)
+        ShoppingSimulatorService simulator,
+        ActivityHistoryService history)
     {
         _logger = logger;
         _agentService = agentService;
         _telemetryClient = telemetryClient;
         _simulator = simulator;
+        _history = history;
     }
 
     // ── Queue trigger ────────────────────────────────────────────────────────
@@ -69,6 +72,7 @@ public class SimulationOrderQueueTrigger
         [QueueTrigger(QUEUE_NAME, Connection = "AzureWebJobsStorage")] BinaryData queueMessage,
         FunctionContext executionContext)
     {
+        using var attempt = BackgroundWorkTelemetry.Begin("simulation-order", queueMessage.ToString());
         SimulationOrderMessage? msg = null;
         try
         {
@@ -78,12 +82,14 @@ public class SimulationOrderQueueTrigger
         }
         catch (Exception ex)
         {
+            attempt.SetOutcome("rejected");
             _logger.LogError(ex, "[simulation-order-queue] Failed to deserialise message — dropping");
             return; // Poison message: let it dead-letter rather than retry indefinitely
         }
 
         if (msg == null)
         {
+            attempt.SetOutcome("rejected");
             _logger.LogWarning("[simulation-order-queue] Null message after deserialisation — dropping");
             return;
         }
@@ -147,15 +153,34 @@ public class SimulationOrderQueueTrigger
             ["StoreId"]        = (msg.StoreId?.ToString() ?? ""),
             ["QueueSource"]    = QUEUE_NAME
         };
+        var startedAt = DateTimeOffset.UtcNow;
 
         try
         {
+            var state = await _simulator.GetStateAsync();
+            var delay = await _simulator.Backoff.AcquireAsync(state.OrdersPerMinute);
+            if (delay > TimeSpan.Zero)
+            {
+                var queue = await _simulator.GetQueueClientAsync();
+                // Re-enqueue before acknowledging: intentional deferrals must not exhaust poison retries.
+                await queue.SendObservedMessageAsync(queueMessage.ToString(),
+                    visibilityTimeout: delay + TimeSpan.FromSeconds(Random.Shared.Next(1, 6)),
+                    timeToLive: TimeSpan.FromHours(24));
+                attempt.SetOutcome("skipped");
+                _logger.LogInformation("[simulation-order-queue] Deferred for model backoff ({Seconds}s)", delay.TotalSeconds);
+                return;
+            }
+
             var result = await _agentService.GenerateOrderAsync(
                 personaType,
                 customPersona: null,
                 seedCustomerId: seedCustomerId,
                 orderMode: orderMode,
-                storeId: msg.StoreId);
+                storeId: msg.StoreId,
+                retryThrottledResponses: false);
+
+            if (result.FailureCode == OrderPlanFailureCodes.ModelCapacity)
+                await _simulator.RecordModelThrottleAsync(result.RetryAfterSeconds);
 
             if (result.Success)
             {
@@ -170,7 +195,7 @@ public class SimulationOrderQueueTrigger
                     ["TotalDue"]      = result.TotalDue.ToString("F2")
                 });
 
-                await _simulator.SaveResultAsync(new Models.SimulationOrderResultEntity
+                await SaveActivityAsync(new Models.SimulationOrderResultEntity
                 {
                     RowKey = Models.SimulationOrderResultEntity.GenerateRowKey(DateTimeOffset.UtcNow),
                     Success = true,
@@ -180,40 +205,87 @@ public class SimulationOrderQueueTrigger
                     NewCustomerCreated = result.NewCustomerCreated,
                     TotalDue = (double)result.TotalDue,
                     PersonaType = personaType,
-                    AiReasoning = result.Log.FirstOrDefault(l => l.Type == "success")?.Message
-                        ?? result.Log.LastOrDefault()?.Message,
-                    ItemCount = result.Log.Count(l => l.Message.Contains("product", StringComparison.OrdinalIgnoreCase)),
+                    AiReasoning = result.Evidence.DecisionSummary,
+                    ItemCount = result.ItemCount,
+                    DurationMs = result.Evidence.DurationMs,
                     CompletedAt = DateTimeOffset.UtcNow,
                     OrderType = orderType,
-                });
+                }, result.Evidence);
+                attempt.Complete();
             }
             else
             {
+                attempt.SetOutcome("failed");
                 _logger.LogWarning("[simulation-order-queue] Order generation failed — {Error}", result.ErrorMessage);
                 _telemetryClient.TrackEvent("SimulationOrder.Failed", new Dictionary<string, string>(trackProps)
                 {
                     ["Error"] = result.ErrorMessage ?? "unknown"
                 });
 
-                await _simulator.SaveResultAsync(new Models.SimulationOrderResultEntity
+                await SaveActivityAsync(new Models.SimulationOrderResultEntity
                 {
                     RowKey = Models.SimulationOrderResultEntity.GenerateRowKey(DateTimeOffset.UtcNow),
                     Success = false,
                     FailureCode = result.FailureCode,
-                    ErrorMessage = result.ErrorMessage,
+                    ErrorMessage = ActivityEvidence.SafeText(result.ErrorMessage ?? "Order generation failed."),
+                    AiReasoning = result.Evidence.DecisionSummary,
+                    DurationMs = result.Evidence.DurationMs,
                     PersonaType = personaType,
                     CompletedAt = DateTimeOffset.UtcNow,
                     OrderType = orderType,
-                });
+                }, result.Evidence);
             }
         }
         catch (Exception ex)
         {
+            attempt.SetOutcome("retrying");
             _logger.LogError(ex, "[simulation-order-queue] Unhandled error for persona={Persona} customerId={CustomerId}",
                 personaType, seedCustomerId);
             _telemetryClient.TrackException(ex, trackProps);
+            await SaveActivityAsync(new Models.SimulationOrderResultEntity
+            {
+                RowKey = Models.SimulationOrderResultEntity.GenerateRowKey(DateTimeOffset.UtcNow),
+                Success = false,
+                FailureCode = "processing-exception",
+                ErrorMessage = ActivityEvidence.SafeText(ex.Message),
+                PersonaType = personaType,
+                CompletedAt = DateTimeOffset.UtcNow,
+                OrderType = orderType,
+                DurationMs = (DateTimeOffset.UtcNow - startedAt).TotalMilliseconds,
+            }, new { status = "retrying", failureCode = "processing-exception",
+                error = ActivityEvidence.SafeText(ex.Message), startedAt, completedAt = DateTimeOffset.UtcNow });
             throw; // Re-throw so the Functions runtime can retry / dead-letter
         }
+    }
+
+    private async Task SaveActivityAsync(SimulationOrderResultEntity entity, object evidence)
+    {
+        try
+        {
+            await _history.SaveDetailsAsync("shopping", entity.RowKey, new
+            {
+                entity.Success, entity.SalesOrderId, entity.ItemCount, entity.TotalDue,
+                entity.PersonaType, entity.OrderType, entity.FailureCode, entity.ErrorMessage,
+                entity.CompletedAt, evidence,
+            });
+            entity.HasDetails = true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "[ShoppingSimulator] Detailed activity evidence could not be saved.");
+        }
+        if (evidence is ActivityEvidence reported)
+        {
+            entity.Model = reported.Model;
+            entity.InputTokens = reported.InputTokens;
+            entity.OutputTokens = reported.OutputTokens;
+            entity.CachedTokens = reported.CachedTokens;
+            entity.ReasoningTokens = reported.ReasoningTokens;
+        }
+        // The recent index is deliberately compact; full text lives in chunk rows.
+        entity.AiReasoning = entity.AiReasoning is { Length: > 1000 } summary ? summary[..1000] : entity.AiReasoning;
+        entity.ErrorMessage = entity.ErrorMessage is { Length: > 1000 } error ? error[..1000] : entity.ErrorMessage;
+        await _simulator.SaveResultAsync(entity);
     }
 
     // ── HTTP trigger: batch enqueue ──────────────────────────────────────────
@@ -253,10 +325,12 @@ public class SimulationOrderQueueTrigger
                     CustomerId  = customerId,
                     PersonaHint = personaHint
                 };
-                await queueClient.SendMessageAsync(JsonSerializer.Serialize(msg));
+                await queueClient.SendObservedMessageAsync(JsonSerializer.Serialize(msg));
                 queued++;
             }
 
+            await _simulator.IncrementCountersAsync(
+                customerId == 0 ? queued : 0, customerId > 0 ? queued : 0);
             _telemetryClient.TrackEvent("SimulationOrder.Enqueued", new Dictionary<string, string>
             {
                 ["Count"]      = queued.ToString(),

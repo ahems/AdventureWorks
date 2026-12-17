@@ -1,5 +1,5 @@
 /**
- * Warehouse API service for the admin app (read-only).
+ * Warehouse API service for the admin app's read-only Fulfilment Status page.
  * Calls the Azure Functions backend warehouse endpoints.
  */
 
@@ -42,20 +42,6 @@ export interface WarehouseActiveOperation {
   sourceReferenceId: number | null;
 }
 
-export interface WarehouseDamageEvent {
-  operationId: string;
-  operationType: string;
-  productId: number;
-  productName: string;
-  quantity: number;
-  damagedUnits: number;
-  damageReasonId: number;
-  damageReasonName: string;
-  isTotalLoss: boolean;
-  writeOffValue: number;
-  occurredAtUtc: string;
-}
-
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 async function apiFetch<T>(path: string): Promise<T> {
@@ -73,6 +59,3 @@ export const fetchWarehouseStatus = (): Promise<WarehouseMetrics> =>
 
 export const fetchWarehouseActive = (): Promise<WarehouseActiveOperation[]> =>
   apiFetch<WarehouseActiveOperation[]>("api/warehouse/active");
-
-export const fetchWarehouseDamageEvents = (): Promise<WarehouseDamageEvent[]> =>
-  apiFetch<WarehouseDamageEvent[]>("api/warehouse/damage-events");

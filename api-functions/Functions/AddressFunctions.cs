@@ -3,6 +3,7 @@ using Microsoft.Azure.Functions.Worker.Http;
 using Microsoft.Extensions.Logging;
 using AddressFunctions.Models;
 using AddressFunctions.Services;
+using ApiFunctions.Auth;
 using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.WebUtilities;
@@ -12,12 +13,23 @@ namespace AddressFunctions.Functions;
 public class AddressFunctions
 {
     private readonly ILogger<AddressFunctions> _logger;
-    private readonly AddressService _addressService;
+    private readonly IAddressService _addressService;
 
-    public AddressFunctions(ILogger<AddressFunctions> logger, AddressService addressService)
+    public AddressFunctions(ILogger<AddressFunctions> logger, IAddressService addressService)
     {
         _logger = logger;
         _addressService = addressService;
+    }
+
+    /// <summary>
+    /// Writes a 403 for a consumer record-level ownership violation (callers may only act on their
+    /// own records). Internal users and anonymous/disabled-mode requests never reach this path.
+    /// </summary>
+    private static async Task<HttpResponseData> ForbiddenAsync(HttpRequestData req, string message)
+    {
+        var response = req.CreateResponse(HttpStatusCode.Forbidden);
+        await response.WriteAsJsonAsync(new { error = message });
+        return response;
     }
 
     /// <summary>
@@ -26,9 +38,11 @@ public class AddressFunctions
     /// </summary>
     /// <param name="req">HTTP request with required query param: businessEntityIds (comma-separated integers)</param>
     /// <returns>Array of PersonAddressResult</returns>
+    /// <param name="executionContext">Function execution context carrying the validated caller identity.</param>
     [Function("GetPersonAddresses")]
     public async Task<HttpResponseData> GetPersonAddresses(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "person-addresses")] HttpRequestData req)
+        [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "person-addresses")] HttpRequestData req,
+        FunctionContext executionContext)
     {
         _logger.LogInformation("GetPersonAddresses function processing request");
 
@@ -56,6 +70,20 @@ public class AddressFunctions
                 return badRequest;
             }
 
+            // Record-level ownership: a consumer may only query their own person-addresses, so the
+            // server-resolved owner id overrides any client-supplied businessEntityIds. Internal
+            // users (and anonymous/disabled-mode requests) are unrestricted.
+            var user = FunctionUser.Current(executionContext);
+            if (user.IsConsumer)
+            {
+                if (user.BusinessEntityId is not int ownerId || ownerId <= 0)
+                {
+                    return await ForbiddenAsync(req, "This token has no business entity id; cannot resolve owned records.");
+                }
+
+                ids = new List<int> { ownerId };
+            }
+
             var addresses = await _addressService.GetPersonAddressesAsync(ids);
             var response = req.CreateResponse(HttpStatusCode.OK);
             await response.WriteAsJsonAsync(addresses);
@@ -77,9 +105,11 @@ public class AddressFunctions
     /// <returns>Paginated list of addresses</returns>
     /// <response code="200">Successfully retrieved addresses</response>
     /// <response code="500">Internal server error</response>
+    /// <param name="executionContext">Function execution context carrying the validated caller identity.</param>
     [Function("GetAddresses")]
     public async Task<HttpResponseData> GetAddresses(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "addresses")] HttpRequestData req)
+        [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "addresses")] HttpRequestData req,
+        FunctionContext executionContext)
     {
         _logger.LogInformation("GetAddresses function processing request");
 
@@ -90,8 +120,18 @@ public class AddressFunctions
             var limit = queryParams.TryGetValue("limit", out var limitValue) && int.TryParse(limitValue, out var l) ? l : 100;
             var offset = queryParams.TryGetValue("offset", out var offsetValue) && int.TryParse(offsetValue, out var o) ? o : 0;
 
-            var addresses = await _addressService.GetAddressesAsync(limit, offset);
+            // Apply ownership before SQL pagination, not after fetching a global page.
+            var user = FunctionUser.Current(executionContext);
+            if (user.IsConsumer)
+            {
+                if (user.BusinessEntityId is not int ownerId || ownerId <= 0)
+                {
+                    return await ForbiddenAsync(req, "This token has no business entity id; cannot resolve owned records.");
+                }
+            }
 
+            var addresses = await _addressService.GetAddressesAsync(limit, offset,
+                user.IsConsumer ? user.BusinessEntityId : null);
             var response = req.CreateResponse(HttpStatusCode.OK);
             await response.WriteAsJsonAsync(addresses);
             return response;
@@ -106,6 +146,32 @@ public class AddressFunctions
     }
 
     /// <summary>
+    /// Enforces consumer record-level ownership for an id-addressed route. Returns a 403 response to
+    /// return when the signed-in consumer does not own the address; returns <c>null</c> when the
+    /// caller is allowed to proceed (consumer owns it, or caller is internal / anonymous).
+    /// </summary>
+    private async Task<HttpResponseData?> EnforceAddressOwnershipAsync(HttpRequestData req, FunctionContext executionContext, int addressId)
+    {
+        var user = FunctionUser.Current(executionContext);
+        if (!user.IsConsumer)
+        {
+            return null;
+        }
+
+        if (user.BusinessEntityId is not int ownerId || ownerId <= 0)
+        {
+            return await ForbiddenAsync(req, "This token has no business entity id; cannot resolve owned records.");
+        }
+
+        if (!await _addressService.IsAddressOwnedByAsync(addressId, ownerId))
+        {
+            return await ForbiddenAsync(req, $"Address {addressId} is not owned by the current user.");
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Get a specific address by ID
     /// </summary>
     /// <param name="req">HTTP request</param>
@@ -114,19 +180,28 @@ public class AddressFunctions
     /// <response code="200">Successfully retrieved address</response>
     /// <response code="404">Address not found</response>
     /// <response code="500">Internal server error</response>
+    /// <param name="executionContext">Function execution context carrying the validated caller identity.</param>
     [Function("GetAddressById")]
     public async Task<HttpResponseData> GetAddressById(
         [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "addresses/{id:int}")] HttpRequestData req,
-        int id)
+        int id,
+        FunctionContext executionContext)
     {
         _logger.LogInformation("GetAddressById function processing request for ID: {Id}", id);
 
         try
         {
-            var address = await _addressService.GetAddressByIdAsync(id);
+            var user = FunctionUser.Current(executionContext);
+            if (user.IsConsumer && (user.BusinessEntityId is not int ownerId || ownerId <= 0))
+                return await ForbiddenAsync(req, "This token has no business entity id; cannot resolve owned records.");
+
+            var address = await _addressService.GetAddressByIdAsync(id,
+                user.IsConsumer ? user.BusinessEntityId : null);
 
             if (address == null)
             {
+                if (user.IsConsumer)
+                    return await ForbiddenAsync(req, $"Address {id} is not owned by the current user.");
                 var notFoundResponse = req.CreateResponse(HttpStatusCode.NotFound);
                 await notFoundResponse.WriteAsJsonAsync(new { error = $"Address with ID {id} not found" });
                 return notFoundResponse;
@@ -153,9 +228,11 @@ public class AddressFunctions
     /// <response code="201">Address created successfully</response>
     /// <response code="400">Invalid request body or missing required fields</response>
     /// <response code="500">Internal server error</response>
+    /// <param name="executionContext">Function execution context carrying the validated caller identity.</param>
     [Function("CreateAddress")]
     public async Task<HttpResponseData> CreateAddress(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "addresses")] HttpRequestData req)
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "addresses")] HttpRequestData req,
+        FunctionContext executionContext)
     {
         _logger.LogInformation("CreateAddress function processing request");
 
@@ -169,6 +246,20 @@ public class AddressFunctions
                 var badRequest = req.CreateResponse(HttpStatusCode.BadRequest);
                 await badRequest.WriteAsJsonAsync(new { error = "Invalid request body" });
                 return badRequest;
+            }
+
+            // Record-level ownership: a consumer may only link a new address to their own identity,
+            // so the server-resolved owner id overrides any client-supplied BusinessEntityID.
+            // Internal users (and anonymous/disabled-mode requests) keep the supplied value.
+            var user = FunctionUser.Current(executionContext);
+            if (user.IsConsumer)
+            {
+                if (user.BusinessEntityId is not int ownerId || ownerId <= 0)
+                {
+                    return await ForbiddenAsync(req, "This token has no business entity id; cannot create an owned record.");
+                }
+
+                createRequest.BusinessEntityID = ownerId;
             }
 
             // Log the incoming request for debugging
@@ -220,17 +311,24 @@ public class AddressFunctions
     /// <returns>Updated address</returns>
     /// <response code="200">Address updated successfully</response>
     /// <response code="404">Address not found</response>
+    /// <response code="409">Address is shared with another owner or their order</response>
     /// <response code="400">Invalid request body</response>
     /// <response code="500">Internal server error</response>
+    /// <param name="executionContext">Function execution context carrying the validated caller identity.</param>
     [Function("UpdateAddress")]
     public async Task<HttpResponseData> UpdateAddress(
         [HttpTrigger(AuthorizationLevel.Anonymous, "put", Route = "addresses/{id:int}")] HttpRequestData req,
-        int id)
+        int id,
+        FunctionContext executionContext)
     {
         _logger.LogInformation("UpdateAddress function processing request for ID: {Id}", id);
 
         try
         {
+            var user = FunctionUser.Current(executionContext);
+            if (user.IsConsumer && (user.BusinessEntityId is not int ownerId || ownerId <= 0))
+                return await ForbiddenAsync(req, "This token has no business entity id; cannot resolve owned records.");
+
             var updateRequest = await req.ReadFromJsonAsync<UpdateAddressRequest>();
 
             if (updateRequest == null)
@@ -240,7 +338,26 @@ public class AddressFunctions
                 return badRequest;
             }
 
-            var address = await _addressService.UpdateAddressAsync(id, updateRequest);
+            Address? address;
+            if (user.IsConsumer)
+            {
+                var result = await _addressService.UpdateOwnedAddressAsync(
+                    id, user.BusinessEntityId.GetValueOrDefault(), updateRequest);
+                if (result.Status == OwnedAddressUpdateStatus.NotOwned)
+                    return await ForbiddenAsync(req, $"Address {id} is not owned by the current user.");
+                if (result.Status == OwnedAddressUpdateStatus.Shared)
+                {
+                    _logger.LogInformation("Consumer update denied for shared address {Id}", id);
+                    var conflict = req.CreateResponse(HttpStatusCode.Conflict);
+                    await conflict.WriteAsJsonAsync(new { error = "This address is shared. Add a new address instead." });
+                    return conflict;
+                }
+                address = result.Address;
+            }
+            else
+            {
+                address = await _addressService.UpdateAddressAsync(id, updateRequest);
+            }
 
             if (address == null)
             {
@@ -263,6 +380,74 @@ public class AddressFunctions
     }
 
     /// <summary>
+    /// Set how an address is linked to its owner. AddressTypeID 2 (Home) makes it the owner's single
+    /// default address; any previous default becomes Shipping.
+    /// </summary>
+    /// <param name="req">HTTP request with body <c>{ "AddressTypeID": 2 }</c>. Internal callers must also supply BusinessEntityID.</param>
+    /// <param name="id">The address ID</param>
+    /// <param name="executionContext">Function execution context carrying the validated caller identity.</param>
+    /// <response code="204">Address type updated</response>
+    /// <response code="400">Invalid request body</response>
+    /// <response code="404">Address is not linked to the owner</response>
+    /// <response code="409">The default address cannot be changed to another type</response>
+    [Function("SetAddressType")]
+    public async Task<HttpResponseData> SetAddressType(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "put", Route = "addresses/{id:int}/type")] HttpRequestData req,
+        int id,
+        FunctionContext executionContext)
+    {
+        _logger.LogInformation("SetAddressType function processing request for ID: {Id}", id);
+
+        try
+        {
+            var ownership = await EnforceAddressOwnershipAsync(req, executionContext, id);
+            if (ownership is not null)
+            {
+                return ownership;
+            }
+
+            var request = await req.ReadFromJsonAsync<SetAddressTypeRequest>();
+            if (request is null || request.AddressTypeID is < 1 or > 6)
+            {
+                var badRequest = req.CreateResponse(HttpStatusCode.BadRequest);
+                await badRequest.WriteAsJsonAsync(new { error = "AddressTypeID must be between 1 and 6" });
+                return badRequest;
+            }
+
+            var user = FunctionUser.Current(executionContext);
+            var businessEntityId = user.IsConsumer ? user.BusinessEntityId : request.BusinessEntityID;
+            if (businessEntityId is null)
+            {
+                var badRequest = req.CreateResponse(HttpStatusCode.BadRequest);
+                await badRequest.WriteAsJsonAsync(new { error = "BusinessEntityID is required" });
+                return badRequest;
+            }
+
+            var result = await _addressService.SetAddressTypeAsync(businessEntityId.Value, id, request.AddressTypeID);
+            switch (result)
+            {
+                case SetAddressTypeResult.NotLinked:
+                    var notFound = req.CreateResponse(HttpStatusCode.NotFound);
+                    await notFound.WriteAsJsonAsync(new { error = $"Address {id} is not linked to business entity {businessEntityId}" });
+                    return notFound;
+                case SetAddressTypeResult.DefaultRequired:
+                    var conflict = req.CreateResponse(HttpStatusCode.Conflict);
+                    await conflict.WriteAsJsonAsync(new { error = "This is the default address. Make another address the default first." });
+                    return conflict;
+                default:
+                    return req.CreateResponse(HttpStatusCode.NoContent);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error setting address type for {Id}", id);
+            var errorResponse = req.CreateResponse(HttpStatusCode.InternalServerError);
+            await errorResponse.WriteAsJsonAsync(new { error = "An error occurred while updating the address type" });
+            return errorResponse;
+        }
+    }
+
+    /// <summary>
     /// Delete an address
     /// </summary>
     /// <param name="req">HTTP request</param>
@@ -271,18 +456,30 @@ public class AddressFunctions
     /// <response code="204">Address deleted successfully</response>
     /// <response code="404">Address not found</response>
     /// <response code="500">Internal server error</response>
+    /// <param name="executionContext">Function execution context carrying the validated caller identity.</param>
     [Function("DeleteAddress")]
     public async Task<HttpResponseData> DeleteAddress(
         [HttpTrigger(AuthorizationLevel.Anonymous, "delete", Route = "addresses/{id:int}")] HttpRequestData req,
-        int id)
+        int id,
+        FunctionContext executionContext)
     {
         _logger.LogInformation("DeleteAddress function processing request for ID: {Id}", id);
 
         try
         {
-            var deleted = await _addressService.DeleteAddressAsync(id);
+            var user = FunctionUser.Current(executionContext);
+            if (user.IsConsumer)
+            {
+                if (user.BusinessEntityId is not int ownerId || ownerId <= 0)
+                    return await ForbiddenAsync(req, "This token has no business entity id; cannot resolve owned records.");
 
-            if (!deleted)
+                if (!await _addressService.DeleteOwnedAddressAsync(id, ownerId))
+                    return await ForbiddenAsync(req, $"Address {id} is not owned by the current user.");
+
+                return req.CreateResponse(HttpStatusCode.NoContent);
+            }
+
+            if (!await _addressService.DeleteAddressAsync(id))
             {
                 var notFoundResponse = req.CreateResponse(HttpStatusCode.NotFound);
                 await notFoundResponse.WriteAsJsonAsync(new { error = $"Address with ID {id} not found" });

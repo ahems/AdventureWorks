@@ -7,14 +7,15 @@ param kind string = 'AIServices'
 param restoreOpenAi bool = false
 param identityName string = 'av-identity-${uniqueString(resourceGroup().id)}'
 param aadAdminObjectId string
+@allowed([ 'User', 'ServicePrincipal' ])
+param deployerPrincipalType string = 'User'
 param skipLocalDevRoleAssignments bool = false
 param projectName string
 param appInsightsId string
+@secure()
 param appInsightConnectionString string
 param appInsightConnectionName string
 param aoaiConnectionName string
-param storageAccountName string
-param storageAccountConnectionName string
 
 @allowed([ 'Enabled', 'Disabled' ])
 param publicNetworkAccess string = 'Enabled'
@@ -40,6 +41,16 @@ param imageDeploymentVersion string = ''
 param imageDeploymentCapacity int = 0
 param imageSkuName string = ''
 param imageModelFormat string = 'OpenAI'
+@description('Model router version; empty skips the deployment (preup found no quota).')
+param modelRouterDeploymentVersion string = ''
+param modelRouterSkuName string = 'GlobalStandard'
+param modelRouterDeploymentName string = 'model-router'
+@description('gpt-6-luna version for the Decisions API; empty skips the deployment (preup found no quota).')
+param decisionDeploymentVersion string = ''
+param decisionSkuName string = 'GlobalStandard'
+param decisionDeploymentName string = 'decision'
+@description('RAI policy for the model router deployment; empty uses the account default.')
+param modelRouterRaiPolicyName string = ''
 var embedding = {
   modelName: !empty(embeddingModelName) ? embeddingModelName : 'text-embedding-ada-002'
   deploymentName: !empty(embeddingDeploymentName) ? embeddingDeploymentName : 'embedding'
@@ -111,18 +122,49 @@ var imageDeployment = !empty(imageModel.modelName) && !empty(imageModel.deployme
   }
 ] : []
 
-var allDeployments = concat(deployments, imageDeployment)
+var modelRouterDeployment = !empty(modelRouterDeploymentVersion) ? [
+  {
+    name: modelRouterDeploymentName
+    model: {
+      format: 'OpenAI'
+      name: 'model-router'
+      version: modelRouterDeploymentVersion
+    }
+    sku: {
+      name: modelRouterSkuName
+      capacity: 10
+    }
+    raiPolicyName: modelRouterRaiPolicyName
+    routing: {
+      mode: 'balanced'
+    }
+  }
+] : []
+
+var decisionDeployment = !empty(decisionDeploymentVersion) ? [
+  {
+    name: decisionDeploymentName
+    model: {
+      format: 'OpenAI'
+      name: 'gpt-6-luna'
+      version: decisionDeploymentVersion
+    }
+    sku: {
+      name: decisionSkuName
+      capacity: 10
+    }
+    raiPolicyName: ''
+  }
+] : []
+
+var allDeployments = concat(deployments, imageDeployment, modelRouterDeployment, decisionDeployment)
 
 resource azidentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' existing = {
   name: identityName
 }
 
-resource storageAccount 'Microsoft.Storage/storageAccounts@2022-09-01' existing = {
-  name: storageAccountName
-}
-
 // Microsoft Foundry resource (AIServices kind enables access to broader model catalog, agents, and Foundry Tools)
-// Uses latest 2025-06-01 API with allowProjectManagement for full Foundry capabilities
+// Project management enables Foundry projects on this account.
 // defaultProject enables the "New Foundry" portal experience by designating the default project
 // SystemAssigned identity is required alongside UserAssigned so Foundry can manage its internal
 // Key Vault workspace identity — needed for ApiKey-type project connections (e.g. AppInsights tracing).
@@ -151,6 +193,13 @@ resource account 'Microsoft.CognitiveServices/accounts@2025-06-01' = {
   sku: sku
 }
 
+module eshopChatGuardrails 'eshop-chat-guardrails.bicep' = {
+  name: 'eshop-chat-guardrails'
+  params: {
+    accountName: account.name
+  }
+}
+
 // Connections are scoped to the project so they are isolated per-project rather than shared at
 // the account level. Project-scoped connections are visible only within this project's context.
 resource aiServiceConnection 'Microsoft.CognitiveServices/accounts/projects/connections@2025-06-01' = {
@@ -168,21 +217,11 @@ resource aiServiceConnection 'Microsoft.CognitiveServices/accounts/projects/conn
   }
 }
 
-// Creates the Azure Foundry connection to your Azure Storage resource, scoped to the project
-resource storageAccountConnection 'Microsoft.CognitiveServices/accounts/projects/connections@2025-06-01' = {
-  name: storageAccountConnectionName
-  parent: aiProject
-  properties: {
-    category: 'AzureStorageAccount'
-    target: storageAccount.properties.primaryEndpoints.blob
-    authType: 'AAD'
-    isSharedToAll: true    
-    metadata: {
-      ApiType: 'Azure'
-      ResourceId: storageAccount.id
-    }
-  }
-}
+// No project AzureStorageAccount connection: Foundry cloud evaluations would write datasets and
+// results there from outside the VNet, and the application storage account denies public access.
+// Without one, Foundry uses Microsoft-managed storage. A private BYO evaluation store requires the
+// network-isolated evaluation setup:
+// https://learn.microsoft.com/azure/foundry/concepts/evaluation-regions-limits-virtual-network#bring-your-own-storage
 
 // Connects the Foundry resource to Application Insights for the portal Tracing experience.
 // Must be at the ACCOUNT level (not project) per Microsoft docs: "Associate a resource once per Foundry resource"
@@ -193,6 +232,9 @@ resource storageAccountConnection 'Microsoft.CognitiveServices/accounts/projects
 resource appInsightsConnection 'Microsoft.CognitiveServices/accounts/connections@2025-06-01' = {
   name: appInsightConnectionName
   parent: account
+  dependsOn: [
+    eshopChatGuardrails
+  ]
   properties: {
     category: 'AppInsights'
     authType: 'ApiKey'
@@ -213,9 +255,13 @@ resource appInsightsConnection 'Microsoft.CognitiveServices/accounts/connections
 resource aiProject 'Microsoft.CognitiveServices/accounts/projects@2025-06-01' = {
   name: projectName
   parent: account
+  // Foundry child writes share the parent operation lock, including connections/RAI.
+  dependsOn: [
+    appInsightsConnection
+  ]
   location: location
   identity: {
-    type: 'UserAssigned'
+    type: 'SystemAssigned, UserAssigned'
     userAssignedIdentities: {
       '${azidentity.id}': {}
     }
@@ -226,16 +272,23 @@ resource aiProject 'Microsoft.CognitiveServices/accounts/projects@2025-06-01' = 
   }
 }
 
-// Grant the managed identity data-plane permissions to invoke Microsoft Foundry deployments
-// Role: Cognitive Services OpenAI Contributor - allows both inference and deployment management
-// This role works with all Microsoft Foundry models (OpenAI, Meta, Mistral, etc.) not just OpenAI
-// For inference-only access, use 'Cognitive Services OpenAI User' (5e0bd9bd-7b93-4f28-af87-19fc36ad61bd)
-resource openAiUserRoleAssignment 'Microsoft.Authorization/roleAssignments@2020-04-01-preview' = {
-  // Use deterministic GUID from account id + identity id + role definition
-  name: guid(account.id, azidentity.id, 'a001fd3d-188f-4b5d-821b-7da978bf7442')
+// Memory Stores use the project's own identity to access chat and embedding models.
+resource memoryProjectUser 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(account.id, aiProject.id, '53ca6127-db72-4b80-b1b0-d745d6d5456d')
   scope: account
   properties: {
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'a001fd3d-188f-4b5d-821b-7da978bf7442') // Cognitive Services OpenAI Contributor
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '53ca6127-db72-4b80-b1b0-d745d6d5456d')
+    principalId: aiProject.identity.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+// Runtime inference must not grant model-deployment or RAI-policy administration.
+resource openAiUserRoleAssignment 'Microsoft.Authorization/roleAssignments@2020-04-01-preview' = {
+  name: guid(account.id, azidentity.id, '5e0bd9bd-7b93-4f28-af87-19fc36ad61bd')
+  scope: account
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '5e0bd9bd-7b93-4f28-af87-19fc36ad61bd') // Cognitive Services OpenAI User
     principalId: azidentity.properties.principalId
     principalType: 'ServicePrincipal'
   }
@@ -244,7 +297,7 @@ resource openAiUserRoleAssignment 'Microsoft.Authorization/roleAssignments@2020-
 // Grant the managed identity Azure AI Developer role for Foundry Agents API access
 // Required for: reading agent definitions (agents/read), invoking agents, and using the Responses API with MCP tools
 // Role: Azure AI Developer (64702f94-c441-49e6-a78b-ef80e0188fee)
-// Without this role, the Container App cannot call GET /api/projects/{name}/agents/{agentId}
+// Without this role, services using this identity (such as the Function App) cannot call GET /api/projects/{name}/agents/{agentId}
 resource aiDeveloperRoleAssignment 'Microsoft.Authorization/roleAssignments@2020-04-01-preview' = {
   name: guid(account.id, azidentity.id, '64702f94-c441-49e6-a78b-ef80e0188fee')
   scope: account
@@ -255,19 +308,19 @@ resource aiDeveloperRoleAssignment 'Microsoft.Authorization/roleAssignments@2020
   }
 }
 
-// Grant the same Azure AI Developer role to local devs for testing with az login
+// Grant Azure AI Developer to the configured deployer for local or GitHub-hosted access
 resource aiDeveloperLocalRoleAssignment 'Microsoft.Authorization/roleAssignments@2020-04-01-preview' = if (!skipLocalDevRoleAssignments) {
   name: guid(account.id, aadAdminObjectId, '64702f94-c441-49e6-a78b-ef80e0188fee')
   scope: account
   properties: {
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '64702f94-c441-49e6-a78b-ef80e0188fee') // Azure AI Developer
     principalId: aadAdminObjectId
-    principalType: 'User'
+    principalType: deployerPrincipalType
   }
 }
 
-// Grant the specified Entra ID admin/user data-plane access for local development
-// Enables DefaultAzureCredential (az login) to call Microsoft Foundry deployments during development
+// Grant the configured deployer data-plane access for local development or GitHub deployment
+// Enables DefaultAzureCredential (az login) to call Microsoft Foundry deployments
 // Uses deterministic GUID to maintain idempotency across deployments
 resource openAiUserLocalRoleAssignment 'Microsoft.Authorization/roleAssignments@2020-04-01-preview' = if (!skipLocalDevRoleAssignments) {
   name: guid(account.id, aadAdminObjectId, 'a001fd3d-188f-4b5d-821b-7da978bf7442')
@@ -275,7 +328,7 @@ resource openAiUserLocalRoleAssignment 'Microsoft.Authorization/roleAssignments@
   properties: {
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'a001fd3d-188f-4b5d-821b-7da978bf7442') // Cognitive Services OpenAI Contributor
     principalId: aadAdminObjectId
-    principalType: 'User'
+    principalType: deployerPrincipalType
   }
 }
 
@@ -294,89 +347,64 @@ resource aiDeveloperProjectRoleAssignment 'Microsoft.Authorization/roleAssignmen
   }
 }
 
-// Grant Azure AI Developer on the project to the local dev user (for agent creation scripts)
+// Grant Azure AI Developer on the project to the configured deployer (for agent creation)
 resource aiDeveloperLocalProjectRoleAssignment 'Microsoft.Authorization/roleAssignments@2020-04-01-preview' = if (!skipLocalDevRoleAssignments) {
   name: guid(aiProject.id, aadAdminObjectId, '64702f94-c441-49e6-a78b-ef80e0188fee')
   scope: aiProject
   properties: {
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '64702f94-c441-49e6-a78b-ef80e0188fee') // Azure AI Developer
     principalId: aadAdminObjectId
-    principalType: 'User'
+    principalType: deployerPrincipalType
   }
 }
 
-// Grant Cognitive Services OpenAI Contributor on the project to the local dev user
+// Grant Cognitive Services OpenAI Contributor on the project to the configured deployer
 resource openAiUserLocalProjectRoleAssignment 'Microsoft.Authorization/roleAssignments@2020-04-01-preview' = if (!skipLocalDevRoleAssignments) {
   name: guid(aiProject.id, aadAdminObjectId, 'a001fd3d-188f-4b5d-821b-7da978bf7442')
   scope: aiProject
   properties: {
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'a001fd3d-188f-4b5d-821b-7da978bf7442') // Cognitive Services OpenAI Contributor
     principalId: aadAdminObjectId
-    principalType: 'User'
+    principalType: deployerPrincipalType
   }
 }
 
-// ── Custom role: AIServices data-plane access ────────────────────────────────
-// The built-in "Azure AI Developer" role does NOT include the AIServices/* data actions
-// needed for agent creation, invocation, and memory store operations.
-// This custom role grants the broad AIServices/* data action at the subscription level.
-resource foundryAgentsRoleDefinition 'Microsoft.Authorization/roleDefinitions@2022-04-01' = {
-  name: guid(subscription().id, resourceGroup().id, 'foundry-agents-data-role')
-  properties: {
-    roleName: 'AdventureWorks Foundry Agents ${uniqueString(resourceGroup().id)}'
-    description: 'Grants full AIServices data-plane access for Azure AI Foundry agents, memory stores, and related operations.'
-    type: 'CustomRole'
-    permissions: [
-      {
-        actions: []
-        notActions: []
-        dataActions: [
-          'Microsoft.CognitiveServices/accounts/AIServices/*'
-        ]
-        notDataActions: []
-      }
-    ]
-    assignableScopes: [
-      subscriptionResourceId('Microsoft.Resources/resourceGroups', resourceGroup().name)
-    ]
-  }
-}
-
-// Assign the custom AIServices role to the managed identity at project scope
+// This preview built-in is broader than the former project-scoped AIServices/* custom role.
 resource foundryAgentsProjectMiRoleAssignment 'Microsoft.Authorization/roleAssignments@2020-04-01-preview' = {
-  name: guid(aiProject.id, azidentity.id, 'foundry-agents-data-role')
+  name: guid(aiProject.id, azidentity.id, '19c28022-e58e-450d-a464-0b2a53034789')
   scope: aiProject
   properties: {
-    roleDefinitionId: foundryAgentsRoleDefinition.id
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '19c28022-e58e-450d-a464-0b2a53034789') // Cognitive Services Data Contributor (Preview)
     principalId: azidentity.properties.principalId
     principalType: 'ServicePrincipal'
   }
 }
 
-// Assign the custom AIServices role to the local dev user at project scope
+// Grant the same project-scoped built-in data role to the configured deployer.
 resource foundryAgentsProjectUserRoleAssignment 'Microsoft.Authorization/roleAssignments@2020-04-01-preview' = if (!skipLocalDevRoleAssignments) {
-  name: guid(aiProject.id, aadAdminObjectId, 'foundry-agents-data-role')
+  name: guid(aiProject.id, aadAdminObjectId, '19c28022-e58e-450d-a464-0b2a53034789')
   scope: aiProject
   properties: {
-    roleDefinitionId: foundryAgentsRoleDefinition.id
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '19c28022-e58e-450d-a464-0b2a53034789') // Cognitive Services Data Contributor (Preview)
     principalId: aadAdminObjectId
-    principalType: 'User'
+    principalType: deployerPrincipalType
   }
 }
 
 // Deploy models to Microsoft Foundry resource using latest API
 // Models deployed here are accessible via Azure AI Model Inference API endpoint
-// dependsOn aiProject: project creation writes to the parent account's ETag; without this
-// dependency, concurrent project + deployment operations cause IfMatchPreconditionFailed.
+// Wait for project connections too: all account child writes share the parent lock.
 @batchSize(1)
-resource deployment 'Microsoft.CognitiveServices/accounts/deployments@2025-06-01' = [for deployment in allDeployments: {
+resource deployment 'Microsoft.CognitiveServices/accounts/deployments@2025-12-01' = [for deployment in allDeployments: {
   parent: account
   name: deployment.name
   properties: {
     model: deployment.model
+    raiPolicyName: empty(deployment.?raiPolicyName ?? '') ? null : deployment.raiPolicyName
+    routing: deployment.?routing
   }
   sku: deployment.sku
-  dependsOn: [aiProject]
+  dependsOn: [aiServiceConnection]
 }]
 
 output endpoint string = account.properties.endpoint
@@ -389,5 +417,8 @@ output projectEndpoint string = aiProject.properties.endpoints['AI Foundry API']
 output PrincipalId string = azidentity.properties.principalId
 output accountPrincipalId string = azidentity.properties.principalId
 output projectPrincipalId string = azidentity.properties.principalId
-output storageConnectionId string = storageAccountConnection.id
-output storageConnectionName string = storageAccountConnection.name
+// Empty when preup found no image model quota, so callers can treat image generation as unavailable.
+output imageDeploymentName string = empty(imageDeployment) ? '' : imageModel.deploymentName
+// Empty when the optional deployment was skipped; callers fall back to the chat deployment / no gate.
+output modelRouterDeploymentName string = empty(modelRouterDeployment) ? '' : modelRouterDeploymentName
+output decisionDeploymentName string = empty(decisionDeployment) ? '' : decisionDeploymentName

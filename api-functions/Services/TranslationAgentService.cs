@@ -48,7 +48,7 @@ public class TranslationAgentService
         TranslationRequest request,
         List<CultureInfo> targetCultures)
     {
-        using var operation = _telemetryClient.StartOperation<RequestTelemetry>("TranslationAgent.TranslateProduct");
+        using var operation = _telemetryClient.StartOperation<DependencyTelemetry>("TranslationAgent.TranslateProduct");
         operation.Telemetry.Properties["ProductModelID"] = request.ProductModelID.ToString();
         operation.Telemetry.Properties["TargetCultureCount"] = targetCultures.Count.ToString();
 
@@ -103,22 +103,6 @@ public class TranslationAgentService
     }
 
     /// <summary>
-    /// Translates a batch of product descriptions into multiple target cultures.
-    /// </summary>
-    public async Task<List<TranslatedDescription>> TranslateDescriptionsAsync(
-        List<TranslationRequest> requests,
-        List<CultureInfo> targetCultures)
-    {
-        var translations = new List<TranslatedDescription>();
-        foreach (var request in requests)
-        {
-            var productTranslations = await TranslateProductAsync(request, targetCultures);
-            translations.AddRange(productTranslations);
-        }
-        return translations;
-    }
-
-    /// <summary>
     /// Translates a short text (e.g. a promotion description) into multiple target cultures.
     /// </summary>
     public async Task<List<TextTranslation>> TranslateTextAsync(
@@ -126,7 +110,7 @@ public class TranslationAgentService
         string context,
         List<CultureInfo> targetCultures)
     {
-        using var operation = _telemetryClient.StartOperation<RequestTelemetry>("TranslationAgent.TranslateText");
+        using var operation = _telemetryClient.StartOperation<DependencyTelemetry>("TranslationAgent.TranslateText");
         operation.Telemetry.Properties["TargetCultureCount"] = targetCultures.Count.ToString();
 
         try

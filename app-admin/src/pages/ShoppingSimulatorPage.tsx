@@ -1,4 +1,7 @@
 import React from "react";
+import { useCan } from "@/hooks/useCan";
+import { Scopes } from "@/lib/permissions";
+import { useLiveUpdates } from "@/hooks/useLiveUpdates";
 import { Link } from "react-router-dom";
 import {
   Bot,
@@ -26,6 +29,8 @@ import { Slider } from "@/components/ui/slider";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import AdminHeader from "@/components/AdminHeader";
+import Footer from "@/components/Footer";
+import ActivityHistory from "@/components/ActivityHistory";
 import {
   getShoppingSimulatorStatus,
   startShoppingSimulator,
@@ -36,11 +41,12 @@ import {
   type SimulationOrderResult,
 } from "@/services/utilityService";
 
-const POLL_INTERVAL_MS = 15_000;
-
 const DEFAULT_STATUS: ShoppingSimulatorStatus = {
   isRunning: false,
   ordersPerMinute: 1,
+  effectiveOrdersPerMinute: 1,
+  throttlePauseUntil: null,
+  lastThrottledAt: null,
   existingCustomerPercentage: 30,
   durationHours: 24,
   stopScheduledAt: null,
@@ -137,6 +143,8 @@ function formatFailureCode(failureCode: string | null | undefined): string {
 }
 
 export default function ShoppingSimulatorPage() {
+  // Start/stop/clear-queue require admin.write.
+  const canWrite = useCan(Scopes.AdminWrite);
   const [status, setStatus] =
     React.useState<ShoppingSimulatorStatus>(DEFAULT_STATUS);
   const [loading, setLoading] = React.useState(true);
@@ -180,11 +188,8 @@ export default function ShoppingSimulatorPage() {
         setIncludeStore(s.includeStoreOrders);
         setStoreOrderPct(s.storeOrderPercentage);
       }
-      // Fetch recent results when running or queue still processing
-      if (s.isRunning || s.queueDepth > 0 || s.totalQueued > 0) {
-        const r = await getShoppingSimulatorResults(20);
-        setResults(r);
-      }
+      const r = await getShoppingSimulatorResults(5);
+      setResults(r);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to fetch status");
     } finally {
@@ -192,11 +197,7 @@ export default function ShoppingSimulatorPage() {
     }
   }, []);
 
-  React.useEffect(() => {
-    fetchStatus();
-    const id = setInterval(fetchStatus, POLL_INTERVAL_MS);
-    return () => clearInterval(id);
-  }, [fetchStatus]);
+  useLiveUpdates(["shopping-simulator"], fetchStatus);
 
   // ── Actions ─────────────────────────────────────────────────────────────
 
@@ -268,10 +269,10 @@ export default function ShoppingSimulatorPage() {
   // ── Render ───────────────────────────────────────────────────────────────
 
   return (
-    <div className="min-h-screen bg-doodle-bg">
+    <div className="min-h-screen bg-doodle-bg flex flex-col">
       <AdminHeader />
 
-      <main className="container mx-auto px-4 py-8 max-w-3xl">
+      <main className="container mx-auto px-4 py-8 max-w-3xl flex-1">
         {/* ── Page header ──────────────────────────────────────────── */}
         <div className="flex items-center gap-3 mb-8">
           <div className="doodle-border-light p-2">
@@ -279,11 +280,18 @@ export default function ShoppingSimulatorPage() {
           </div>
           <div>
             <h1 className="font-doodle text-3xl font-bold text-doodle-text">
-              Shopping Simulator
+              Order Simulator
             </h1>
             <p className="font-doodle text-sm text-doodle-text/60 mt-0.5">
               Continuously places AI-generated orders to simulate customer
-              activity
+              activity. For a one-off or fixed batch, use{" "}
+              <Link
+                to="/generate-order"
+                className="font-semibold text-doodle-blue hover:underline"
+              >
+                Generate Order
+              </Link>
+              .
             </p>
           </div>
           <div className="ml-auto flex items-center gap-2">
@@ -313,18 +321,6 @@ export default function ShoppingSimulatorPage() {
             >
               <Settings className="w-4 h-4" />
             </Link>
-            <Button
-              variant="outline"
-              size="sm"
-              className="doodle-button p-1.5"
-              onClick={fetchStatus}
-              disabled={loading || actionPending}
-              title="Refresh"
-            >
-              <RefreshCw
-                className={`w-4 h-4 ${loading ? "animate-spin" : ""}`}
-              />
-            </Button>
           </div>
         </div>
 
@@ -391,7 +387,7 @@ export default function ShoppingSimulatorPage() {
                 step={1}
                 value={[durationHours]}
                 onValueChange={([v]) => setDurationHours(v)}
-                disabled={status.isRunning || actionPending}
+                disabled={status.isRunning || actionPending || !canWrite}
                 className="w-full"
               />
               <div className="flex justify-between">
@@ -426,7 +422,7 @@ export default function ShoppingSimulatorPage() {
                 step={1}
                 value={[rateOpm]}
                 onValueChange={([v]) => setRateOpm(v)}
-                disabled={status.isRunning || actionPending}
+                disabled={status.isRunning || actionPending || !canWrite}
                 className="w-full"
               />
               <div className="flex justify-between">
@@ -457,7 +453,7 @@ export default function ShoppingSimulatorPage() {
                     if (!v && !includeStore) return; // at least one must be on
                     setIncludeConsumer(v);
                   }}
-                  disabled={status.isRunning || actionPending}
+                  disabled={status.isRunning || actionPending || !canWrite}
                 />
               </div>
               <div className="flex items-center justify-between">
@@ -473,7 +469,7 @@ export default function ShoppingSimulatorPage() {
                     if (!v && !includeConsumer) return;
                     setIncludeStore(v);
                   }}
-                  disabled={status.isRunning || actionPending}
+                  disabled={status.isRunning || actionPending || !canWrite}
                 />
               </div>
               {includeConsumer && includeStore && (
@@ -492,7 +488,7 @@ export default function ShoppingSimulatorPage() {
                     step={5}
                     value={[storeOrderPct]}
                     onValueChange={([v]) => setStoreOrderPct(v)}
-                    disabled={status.isRunning || actionPending}
+                    disabled={status.isRunning || actionPending || !canWrite}
                     className="w-full"
                   />
                 </div>
@@ -522,7 +518,7 @@ export default function ShoppingSimulatorPage() {
                     step={5}
                     value={[existingPct]}
                     onValueChange={([v]) => setExistingPct(v)}
-                    disabled={status.isRunning || actionPending}
+                    disabled={status.isRunning || actionPending || !canWrite}
                     className="w-full"
                   />
                   <div className="flex justify-between">
@@ -555,7 +551,7 @@ export default function ShoppingSimulatorPage() {
                     step={5}
                     value={[noOrderPct]}
                     onValueChange={([v]) => setNoOrderPct(v)}
-                    disabled={status.isRunning || actionPending}
+                    disabled={status.isRunning || actionPending || !canWrite}
                     className="w-full"
                   />
                 </div>
@@ -580,7 +576,7 @@ export default function ShoppingSimulatorPage() {
                     step={5}
                     value={[abandonedCartPct]}
                     onValueChange={([v]) => setAbandonedCartPct(v)}
-                    disabled={status.isRunning || actionPending}
+                    disabled={status.isRunning || actionPending || !canWrite}
                     className="w-full"
                   />
                 </div>
@@ -592,7 +588,7 @@ export default function ShoppingSimulatorPage() {
               {status.isRunning ? (
                 <Button
                   onClick={handleStop}
-                  disabled={actionPending}
+                  disabled={actionPending || !canWrite}
                   className="doodle-button doodle-button-danger w-full flex items-center gap-2 justify-center py-3"
                 >
                   {actionPending ? (
@@ -607,7 +603,7 @@ export default function ShoppingSimulatorPage() {
               ) : (
                 <Button
                   onClick={handleStart}
-                  disabled={actionPending || !canStart}
+                  disabled={actionPending || !canWrite || !canStart}
                   className="doodle-button doodle-button-primary w-full flex items-center gap-2 justify-center py-3"
                 >
                   {actionPending ? (
@@ -661,7 +657,7 @@ export default function ShoppingSimulatorPage() {
                 <div className="pt-1">
                   <Button
                     onClick={handleClearQueue}
-                    disabled={actionPending}
+                    disabled={actionPending || !canWrite}
                     variant="outline"
                     className="doodle-button doodle-button-danger w-full flex items-center gap-2 justify-center py-2"
                   >
@@ -757,10 +753,19 @@ export default function ShoppingSimulatorPage() {
                   Last started: {formatTimestamp(status.startedAt)}
                   {status.isRunning && (
                     <span className="ml-2 text-doodle-accent font-semibold">
-                      · {status.ordersPerMinute} order
-                      {status.ordersPerMinute === 1 ? "" : "s"}/min
+                      · {status.effectiveOrdersPerMinute} order
+                      {status.effectiveOrdersPerMinute === 1 ? "" : "s"}/min
                     </span>
                   )}
+                </p>
+              )}
+              {status.lastThrottledAt && (
+                <p role="status" className="font-doodle text-sm text-doodle-accent">
+                  Model throttling detected. Automatic backoff:{" "}
+                  {status.effectiveOrdersPerMinute} orders/min (configured:{" "}
+                  {status.ordersPerMinute}). Cooldown until{" "}
+                  {formatTimestamp(status.throttlePauseUntil)}. The reduced rate
+                  applies to queued work too and remains until the next start.
                 </p>
               )}
             </CardContent>
@@ -783,7 +788,7 @@ export default function ShoppingSimulatorPage() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="space-y-2 max-h-96 overflow-y-auto">
+              <div className="space-y-2">
                 {results.map((r, i) => (
                   <div
                     key={`${r.salesOrderId}-${i}`}
@@ -847,7 +852,7 @@ export default function ShoppingSimulatorPage() {
                             </span>
                           </div>
                           {r.aiReasoning && (
-                            <p className="font-doodle text-xs text-doodle-text/50 mt-1 line-clamp-2">
+                            <p className="font-doodle text-xs text-doodle-text/50 mt-1 whitespace-pre-wrap break-words">
                               {r.aiReasoning}
                             </p>
                           )}
@@ -873,7 +878,7 @@ export default function ShoppingSimulatorPage() {
                             </div>
                           )}
                           {r.errorMessage && (
-                            <p className="font-doodle text-xs text-doodle-text/60 mt-0.5 line-clamp-2">
+                            <p className="font-doodle text-xs text-doodle-text/60 mt-0.5 whitespace-pre-wrap break-words">
                               {r.errorMessage}
                             </p>
                           )}
@@ -886,6 +891,8 @@ export default function ShoppingSimulatorPage() {
             </CardContent>
           </Card>
         )}
+
+        <ActivityHistory feature="shopping" />
 
         {/* ── Info callout ─────────────────────────────────────────── */}
         <div className="doodle-card p-4 border-l-4 border-l-doodle-text">
@@ -916,6 +923,8 @@ export default function ShoppingSimulatorPage() {
           </p>
         </div>
       </main>
+
+      <Footer />
     </div>
   );
 }

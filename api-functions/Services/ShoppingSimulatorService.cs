@@ -45,20 +45,25 @@ public class ShoppingSimulatorService
     private readonly QueueClient _queueClient;
     private readonly string _connectionString;
     private readonly ILogger<ShoppingSimulatorService> _logger;
+    private readonly WebPubSubService _publisher;
+    public ShoppingSimulatorBackoff Backoff { get; }
 
     public ShoppingSimulatorService(
         string connectionString,
         string tableServiceUri,
         string queueServiceUri,
-        ILogger<ShoppingSimulatorService> logger)
+        ILogger<ShoppingSimulatorService> logger,
+        WebPubSubService publisher)
     {
         _connectionString = connectionString;
         _logger = logger;
+        _publisher = publisher;
 
         var credential = new Azure.Identity.DefaultAzureCredential();
 
-        var tableService = new TableServiceClient(new Uri(tableServiceUri), credential);
-        _tableClient = tableService.GetTableClient(TABLE_NAME);
+        _tableClient = new NotifyingTableClient(new Uri(tableServiceUri), TABLE_NAME, credential, publisher, "shopping-simulator");
+        Backoff = new ShoppingSimulatorBackoff(
+            new TableClient(new Uri(tableServiceUri), TABLE_NAME, credential), TimeProvider.System);
 
         var queueService = new QueueServiceClient(
             new Uri(queueServiceUri),
@@ -75,15 +80,31 @@ public class ShoppingSimulatorService
     /// </summary>
     public async Task<ShoppingSimulatorState> GetStateAsync()
     {
+        ShoppingSimulatorState state;
         try
         {
             var response = await _tableClient.GetEntityAsync<ShoppingSimulatorState>(PARTITION_KEY, ROW_KEY);
-            return response.Value;
+            state = response.Value;
         }
         catch (RequestFailedException ex) when (ex.Status == 404)
         {
-            return new ShoppingSimulatorState();
+            state = new ShoppingSimulatorState();
         }
+        var backoff = await Backoff.GetAsync();
+        state.EffectiveOrdersPerMinute = Math.Min(state.OrdersPerMinute, backoff.RateLimit);
+        state.ThrottlePauseUntil = backoff.PauseUntil;
+        state.LastThrottledAt = backoff.LastThrottledAt;
+        return state;
+    }
+
+    public async Task RecordModelThrottleAsync(int? retryAfterSeconds)
+    {
+        var state = await GetStateAsync();
+        var backoff = await Backoff.RecordThrottleAsync(state.OrdersPerMinute, retryAfterSeconds);
+        _logger.LogWarning(
+            "[ShoppingSimulator] Model throttled; reduced to {Rate} orders/min, paused until {PauseUntil}",
+            backoff.RateLimit, backoff.PauseUntil);
+        await _publisher.SendToGroupAsync("shopping-simulator", new { @event = "model-backoff" });
     }
 
     /// <summary>Persists simulator state to Table Storage (upsert / replace).</summary>
@@ -119,6 +140,7 @@ public class ShoppingSimulatorService
     public async Task ClearQueueAsync()
     {
         await _queueClient.ClearMessagesAsync();
+        await _publisher.SendToGroupAsync("shopping-simulator", new { @event = "queue-cleared" });
     }
 
     // ── Counter increment ────────────────────────────────────────────────────
@@ -156,6 +178,7 @@ public class ShoppingSimulatorService
         state.NewCustomerQueued = 0;
         state.ExistingCustomerQueued = 0;
         state.StartedAt = null;
+        await Backoff.ResetAsync();
         await SaveStateAsync(state);
         await ClearQueueAsync();
     }
@@ -196,28 +219,6 @@ public class ShoppingSimulatorService
             _logger.LogWarning(ex, "[ShoppingSimulator] Failed to query recent results");
         }
         return results.Take(limit).ToList();
-    }
-
-    /// <summary>Deletes all result entities from the table (used on reset).</summary>
-    public async Task ClearResultsAsync()
-    {
-        try
-        {
-            var entities = new List<SimulationOrderResultEntity>();
-            await foreach (var entity in _tableClient.QueryAsync<SimulationOrderResultEntity>(
-                filter: $"PartitionKey eq 'results'"))
-            {
-                entities.Add(entity);
-            }
-            foreach (var entity in entities)
-            {
-                await _tableClient.DeleteEntityAsync(entity.PartitionKey, entity.RowKey);
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "[ShoppingSimulator] Failed to clear results — non-critical");
-        }
     }
 
     // ── Top spender cache ────────────────────────────────────────────────────
@@ -388,7 +389,9 @@ public class ShoppingSimulatorService
             const string sql = @"
                 SELECT DISTINCT s.BusinessEntityID
                 FROM Sales.Store s
-                INNER JOIN Sales.Customer c ON c.StoreID = s.BusinessEntityID";
+                INNER JOIN Sales.Customer c ON c.StoreID = s.BusinessEntityID
+                LEFT JOIN Finance.StoreAccountStatus sas ON sas.StoreID = s.BusinessEntityID
+                WHERE ISNULL(sas.CreditHold, 0) = 0";
 
             await using var conn = new SqlConnection(_connectionString);
             var ids = (await conn.QueryAsync<int>(sql)).ToArray();

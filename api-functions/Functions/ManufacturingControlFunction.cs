@@ -16,7 +16,6 @@ namespace api_functions.Functions;
 /// POST /api/manufacturing/begin         – Explode BOM, create WorkOrders + routing, seed queue
 /// POST /api/manufacturing/stop          – Clear the production queue (scale-to-zero follows)
 /// GET  /api/manufacturing/status        – Live counts, shortages, scrap events, location load
-/// GET  /api/manufacturing/active        – In-progress routing operations with elapsed time
 /// GET  /api/manufacturing/scrap-config  – Per-location failure rates and applicable scrap reasons
 /// PUT  /api/manufacturing/scrap-config/{locationId} – Update failure rate/reasons for a station
 /// GET  /api/manufacturing/location-config             – Per-location capacity settings
@@ -176,7 +175,7 @@ public class ManufacturingControlFunction
                 CostRateForLocation = (double)firstOp.CostRate,
             };
 
-            await queueClient.SendMessageAsync(
+            await queueClient.SendObservedMessageAsync(
                 JsonSerializer.Serialize(msg),
                 visibilityTimeout: TimeSpan.Zero);
 
@@ -206,7 +205,7 @@ public class ManufacturingControlFunction
         _logger.LogInformation("Manufacturing queue cleared — simulation stopped.");
         await _webPubSub.SendToGroupAsync("manufacturing-ops", new { @event = "simulation-stopped" });
         var response = req.CreateResponse(HttpStatusCode.OK);
-        await response.WriteAsJsonAsync(new { message = "Production queue cleared. Container will scale to zero once in-flight messages complete." });
+        await response.WriteAsJsonAsync(new { message = "Production queue cleared. In-flight operations will finish processing." });
         return response;
     }
 
@@ -250,19 +249,6 @@ public class ManufacturingControlFunction
             await err.WriteAsJsonAsync(new { error = ex.GetType().Name, message = ex.Message, inner = ex.InnerException?.Message });
             return err;
         }
-    }
-
-    // ── GET /api/manufacturing/active ─────────────────────────────────────────
-
-    [Function(nameof(ManufacturingActive))]
-    public async Task<HttpResponseData> ManufacturingActive(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "manufacturing/active")]
-        HttpRequestData req)
-    {
-        var activeOps = await _sim.GetActiveOperationsAsync();
-        var response  = req.CreateResponse(HttpStatusCode.OK);
-        await response.WriteAsJsonAsync(activeOps);
-        return response;
     }
 
     // ── GET /api/manufacturing/scrap-config ───────────────────────────────────
@@ -397,12 +383,22 @@ public class ManufacturingControlFunction
 
     // ── GET /api/manufacturing/workforce ─────────────────────────────────────
 
+    [Function(nameof(ManufacturingWorkforceInitialize))]
+    public async Task<HttpResponseData> ManufacturingWorkforceInitialize(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "manufacturing/workforce/initialize")]
+        HttpRequestData req)
+    {
+        await _workforce.InitializeAsync();
+        var response = req.CreateResponse(HttpStatusCode.OK);
+        await response.WriteAsJsonAsync(new { initialized = true });
+        return response;
+    }
+
     [Function(nameof(ManufacturingWorkforce))]
     public async Task<HttpResponseData> ManufacturingWorkforce(
         [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "manufacturing/workforce")]
         HttpRequestData req)
     {
-        await _workforce.InitializeAsync();
         var snapshot = await _workforce.GetSnapshotAsync();
         var response = req.CreateResponse(HttpStatusCode.OK);
         await response.WriteAsJsonAsync(snapshot);
@@ -414,7 +410,6 @@ public class ManufacturingControlFunction
         [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "manufacturing/workforce/detail")]
         HttpRequestData req)
     {
-        await _workforce.InitializeAsync();
         var workers = await _workforce.GetDetailAsync();
         var response = req.CreateResponse(HttpStatusCode.OK);
         await response.WriteAsJsonAsync(workers);

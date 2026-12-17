@@ -17,9 +17,7 @@ namespace api_functions.Services;
 ///   - structured_inputs → resolves {{productName}}, {{productDescription}},
 ///                         {{customerFirstName}}, {{sentimentDescription}} in agent instructions
 ///
-/// Graceful fallback: if AI_AGENT_REVIEW_ID is not set (e.g. during the transition
-/// window before the agent is provisioned), the caller should fall back to
-/// <see cref="AIService.GenerateReviewForCustomerAsync"/> rather than failing.
+/// The service requires the configured Foundry review agent ID.
 /// </summary>
 public class ReviewAgentService
 {
@@ -28,7 +26,6 @@ public class ReviewAgentService
     private readonly FoundryAgentClient _foundryClient;
     private readonly string? _agentId;
 
-    // Sentiment options — same ratio as the previous direct-OpenAI implementation
     private static readonly string[] _sentiments =
     [
         "positive (4-5 stars)",
@@ -59,7 +56,7 @@ public class ReviewAgentService
         ProductForReviewGeneration product,
         CustomerWithDeliveredOrder customer)
     {
-        using var operation = _telemetryClient.StartOperation<RequestTelemetry>("ReviewAgent.GenerateReview");
+        using var operation = _telemetryClient.StartOperation<DependencyTelemetry>("ReviewAgent.GenerateReview");
         operation.Telemetry.Properties["ProductID"] = product.ProductID.ToString();
         operation.Telemetry.Properties["CustomerID"] = customer.CustomerID.ToString();
 
@@ -104,8 +101,8 @@ public class ReviewAgentService
 
             if (jsonStart == -1 || jsonEnd <= jsonStart)
             {
-                _logger.LogWarning("ReviewAgent response contains no JSON object for ProductID={ProductID}: {Response}",
-                    product.ProductID, responseText);
+                _logger.LogWarning("ReviewAgent response contains no JSON object for ProductID={ProductID}; response length={Length}",
+                    product.ProductID, responseText.Length);
                 operation.Telemetry.Success = false;
                 return null;
             }
@@ -137,8 +134,8 @@ public class ReviewAgentService
                 ["CustomerID"] = customer.CustomerID.ToString(),
                 ["Sentiment"] = sentimentDescription,
                 ["Rating"] = rating.ToString(),
-                ["InputTokens"] = agentResponse.InputTokens.ToString(),
-                ["OutputTokens"] = agentResponse.OutputTokens.ToString()
+                ["InputTokens"] = agentResponse.InputTokens?.ToString() ?? "unknown",
+                ["OutputTokens"] = agentResponse.OutputTokens?.ToString() ?? "unknown"
             });
 
             operation.Telemetry.Success = true;

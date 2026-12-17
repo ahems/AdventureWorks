@@ -30,6 +30,8 @@ import {
   ChevronUp,
   ArrowUpDown,
   Calendar as CalendarIcon,
+  ShieldAlert,
+  Ban,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -45,17 +47,22 @@ import Footer from "@/components/Footer";
 import { TableSkeleton, KpiSkeleton } from "@/components/LoadingSkeletons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/context/AuthContext";
+import { useCan } from "@/hooks/useCan";
+import { Scopes } from "@/lib/permissions";
 import {
   useAdminReviews,
   useAdminReviewsByProduct,
   useReviewTotalCount,
   useReviewPendingCount,
+  useReviewHeldCount,
   useReviewPendingWithoutReplyCount,
   approveReview,
+  rejectReview,
   deleteReview,
   submitReply,
   updateReply,
   type AdminReview,
+  type ModerationFilter,
 } from "@/hooks/useAdminReviews";
 import {
   useAdminAllProducts,
@@ -96,6 +103,9 @@ import {
 } from "@/services/utilityService";
 
 import { getAppUrl } from "@/lib/utils";
+import { useLiveUpdates } from "@/hooks/useLiveUpdates";
+import ModerationOutcomeBadge from "@/components/ModerationOutcomeBadge";
+import GenerateVerifiedReviewsWizardDialog from "@/components/GenerateVerifiedReviewsWizardDialog";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -108,8 +118,6 @@ interface ReviewWithAI extends AdminReview {
 type ViewMode = "list" | "group-product" | "group-customer";
 type SortOption = "newest" | "oldest" | "highest" | "lowest" | "helpful";
 type GroupSort = "most-reviews" | "lowest-rating" | "most-negative";
-
-const REVIEW_MODERATION_POLL_INTERVAL_MS = 3000;
 
 // ─── Sentiment UI helpers ─────────────────────────────────────────────────────
 
@@ -131,12 +139,18 @@ const flagColors: Record<string, string> = {
 
 const ReviewsPage: React.FC = () => {
   const { isAuthenticated } = useAuth();
+  // AI analysis, AI replies, analyze-and-approve-all and review generation are
+  // Functions routes requiring admin.write. DAB approve/reply/delete stay available.
+  const canUseAi = useCan(Scopes.AdminWrite);
+  // Review moderation (approve, reply, delete) writes through DAB, which grants it to admin.write roles.
+  const canModerate = useCan(Scopes.AdminWrite);
   const queryClient = useQueryClient();
   const [dabCursor, setDabCursor] = useState<string | null>(null);
   const [cursorStack, setCursorStack] = useState<string[]>([]);
   const [searchParams, setSearchParams] = useSearchParams();
   const urlProductId = searchParams.get("productId");
   const urlProductIdNum = urlProductId ? parseInt(urlProductId, 10) : null;
+  const openVerifiedReviewsWizard = searchParams.get("wizard") === "generate";
 
   // ─── Filter states (default to pending/unmoderated) ───────────────────
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -164,6 +178,7 @@ const ReviewsPage: React.FC = () => {
   const [analyzeProgress, setAnalyzeProgress] = useState<string>("");
   const [isAnalyzeApproveAllRunning, setIsAnalyzeApproveAllRunning] =
     useState(false);
+  const startingModerationRef = useRef(false);
   const [analyzeApproveAllProgress, setAnalyzeApproveAllProgress] =
     useState<string>("");
   const [isAnalyzeApproveAllConfirmOpen, setIsAnalyzeApproveAllConfirmOpen] =
@@ -183,7 +198,7 @@ const ReviewsPage: React.FC = () => {
     urlProductIdNum ? null : dabCursor,
     urlProductIdNum
       ? "all"
-      : (moderationFilter as "all" | "moderated" | "unmoderated"),
+      : (moderationFilter as ModerationFilter),
   );
   const dataNotYetArrived = urlProductIdNum ? !productApiData : !apiData;
   const isLoading =
@@ -191,6 +206,7 @@ const ReviewsPage: React.FC = () => {
     dataNotYetArrived;
   const { data: totalReviewCount } = useReviewTotalCount();
   const { data: pendingCount } = useReviewPendingCount();
+  const { data: heldCount } = useReviewHeldCount();
   const { data: pendingWithoutReplyCount } =
     useReviewPendingWithoutReplyCount();
   const { data: allProducts = [] } = useAdminAllProducts();
@@ -312,7 +328,15 @@ const ReviewsPage: React.FC = () => {
 
       // Moderation (client-side secondary filter for product-specific queries)
       if (moderationFilter === "moderated" && !review.isModerated) return false;
-      if (moderationFilter === "unmoderated" && review.isModerated)
+      if (
+        moderationFilter === "unmoderated" &&
+        (review.isModerated || review.moderationStatus !== "pending")
+      )
+        return false;
+      if (
+        (moderationFilter === "held" || moderationFilter === "rejected") &&
+        review.moderationStatus !== moderationFilter
+      )
         return false;
 
       // Sentiment (only active after AI analysis)
@@ -519,8 +543,12 @@ const ReviewsPage: React.FC = () => {
   // are now approved, refetch to load the next batch of pending reviews.
   const refetchIfAllApproved = useCallback(
     (updatedReviews: ReviewWithAI[]) => {
-      if (moderationFilter !== "unmoderated") return;
-      const anyPending = updatedReviews.some((r) => !r.isModerated);
+      if (moderationFilter !== "unmoderated" && moderationFilter !== "held")
+        return;
+      const awaiting = moderationFilter === "held" ? "held" : "pending";
+      const anyPending = updatedReviews.some(
+        (r) => r.moderationStatus === awaiting,
+      );
       if (!anyPending && updatedReviews.length > 0) {
         // Brief delay so the toast is visible before the list refreshes
         setTimeout(() => {
@@ -535,7 +563,15 @@ const ReviewsPage: React.FC = () => {
     try {
       await approveReview(id);
       const updated = reviews.map((r) =>
-        r.id === id ? { ...r, isModerated: true } : r,
+        r.id === id
+          ? {
+              ...r,
+              isModerated: true,
+              moderationStatus: "approved" as const,
+              moderationConfidence: null,
+              moderationReason: "staff:approve",
+            }
+          : r,
       );
       setReviews(updated);
       toast({
@@ -547,6 +583,35 @@ const ReviewsPage: React.FC = () => {
       toast({
         title: "Approval Failed",
         description: "Could not approve the review.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleReject = async (id: string) => {
+    try {
+      await rejectReview(id);
+      const updated = reviews.map((r) =>
+        r.id === id
+          ? {
+              ...r,
+              isModerated: false,
+              moderationStatus: "rejected" as const,
+              moderationConfidence: null,
+              moderationReason: "staff:reject",
+            }
+          : r,
+      );
+      setReviews(updated);
+      toast({
+        title: "Review Rejected",
+        description: "The review is hidden from the storefront.",
+      });
+      refetchIfAllApproved(updated);
+    } catch {
+      toast({
+        title: "Rejection Failed",
+        description: "Could not reject the review.",
         variant: "destructive",
       });
     }
@@ -674,9 +739,10 @@ const ReviewsPage: React.FC = () => {
     }
   }, [filteredReviews, productMap]);
 
-  const pollReviewModerationStatus = useCallback(async () => {
+  const refreshReviewModerationStatus = useCallback(async () => {
     try {
       const status = await getReviewModerationStatus();
+      if (startingModerationRef.current) return;
       setIsAnalyzeApproveAllRunning(status.isRunning);
 
       if (status.isRunning) {
@@ -700,31 +766,28 @@ const ReviewsPage: React.FC = () => {
         notifyModerationCompletionRef.current = false;
         queryClient.invalidateQueries({ queryKey: ["admin", "reviews"] });
 
+        const stopped = status.processedCount < status.queuedCount;
         toast({
-          title: "Analyze & Approve Complete",
+          title: stopped ? "Analyze & Approve Stopped" : "Analyze & Approve Complete",
           description:
-            status.failedCount > 0
-              ? `${status.successCount} completed, ${status.failedCount} failed, ${status.skippedCount} skipped.`
+            stopped || status.failedCount > 0
+              ? `${status.successCount} completed, ${status.failedCount} failed, ${status.skippedCount} skipped.${stopped && status.lastError ? ` ${status.lastError}` : ""}`
               : `${status.successCount} review${status.successCount === 1 ? "" : "s"} analyzed, replied, and approved.`,
-          variant: status.failedCount > 0 ? "destructive" : undefined,
+          variant: stopped || status.failedCount > 0 ? "destructive" : undefined,
         });
       }
-    } catch {
-      // Polling failures are transient; leave current status UI as-is.
+    } catch (error) {
+      console.error("Review moderation status unavailable.", error);
+      setAnalyzeApproveAllProgress("Unable to load moderation status. Data may be stale.");
     }
   }, [queryClient]);
 
-  useEffect(() => {
-    void pollReviewModerationStatus();
-    const id = setInterval(() => {
-      void pollReviewModerationStatus();
-    }, REVIEW_MODERATION_POLL_INTERVAL_MS);
-    return () => clearInterval(id);
-  }, [pollReviewModerationStatus]);
+  useLiveUpdates(["reviews"], refreshReviewModerationStatus, isAuthenticated);
 
   const handleAnalyzeAndApproveAll = useCallback(async () => {
-    if (isAnalyzeApproveAllRunning) return;
+    if (isAnalyzeApproveAllRunning || startingModerationRef.current) return;
 
+    startingModerationRef.current = true;
     setIsAnalyzeApproveAllRunning(true);
     setAnalyzeApproveAllProgress("Queueing review moderation job...");
 
@@ -777,8 +840,11 @@ const ReviewsPage: React.FC = () => {
         description: err instanceof Error ? err.message : "Unknown error",
         variant: "destructive",
       });
+    } finally {
+      startingModerationRef.current = false;
+      await refreshReviewModerationStatus();
     }
-  }, [isAnalyzeApproveAllRunning]);
+  }, [isAnalyzeApproveAllRunning, refreshReviewModerationStatus]);
 
   const handleConfirmAnalyzeAndApproveAll = useCallback(async () => {
     setIsAnalyzeApproveAllConfirmOpen(false);
@@ -1004,7 +1070,10 @@ const ReviewsPage: React.FC = () => {
                   )}
                 </span>
                 {/* Moderation badge */}
-                {review.isModerated ? (
+                {review.moderationStatus === "held" ||
+                review.moderationStatus === "rejected" ? (
+                  <ModerationOutcomeBadge review={review} />
+                ) : review.isModerated ? (
                   <Badge className="font-doodle text-xs bg-doodle-green/20 text-doodle-green border-doodle-green/30">
                     <CheckCircle className="w-3 h-3 mr-1" />
                     Approved
@@ -1103,6 +1172,7 @@ const ReviewsPage: React.FC = () => {
                       variant="ghost"
                       size="sm"
                       onClick={() => handleStartReply(review.id, true)}
+                      disabled={!canModerate}
                       className="font-doodle text-xs h-6 gap-1 mt-1 text-doodle-text/50 hover:text-doodle-text"
                     >
                       <Reply className="w-3 h-3" /> Edit Reply
@@ -1178,6 +1248,7 @@ const ReviewsPage: React.FC = () => {
                   variant="ghost"
                   size="sm"
                   onClick={() => handleStartReply(review.id)}
+                  disabled={!canModerate}
                   className="font-doodle text-xs h-7 gap-1 mt-2 text-doodle-text/60"
                 >
                   <Reply className="w-3 h-3" /> Reply
@@ -1193,6 +1264,7 @@ const ReviewsPage: React.FC = () => {
               <TooltipTrigger asChild>
                 <button
                   onClick={() => handleApprove(review.id)}
+                  disabled={!canModerate}
                   className="doodle-button doodle-button-primary p-2"
                   title="Approve"
                 >
@@ -1201,10 +1273,27 @@ const ReviewsPage: React.FC = () => {
               </TooltipTrigger>
               <TooltipContent>Approve Review</TooltipContent>
             </Tooltip>
+            {review.moderationStatus !== "rejected" && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    onClick={() => handleReject(review.id)}
+                    disabled={!canModerate}
+                    className="doodle-button p-2 hover:bg-doodle-accent/10 hover:text-doodle-accent"
+                    title="Reject"
+                    aria-label="Reject review"
+                  >
+                    <Ban className="w-5 h-5" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>Reject (hide from storefront)</TooltipContent>
+              </Tooltip>
+            )}
             <Tooltip>
               <TooltipTrigger asChild>
                 <button
                   onClick={() => handleDelete(review.id)}
+                  disabled={!canModerate}
                   className="doodle-button p-2 hover:bg-doodle-accent/10 hover:text-doodle-accent"
                   title="Delete"
                 >
@@ -1281,6 +1370,15 @@ const ReviewsPage: React.FC = () => {
                 <p className="font-doodle text-xs text-doodle-text/60">
                   Pending Moderation
                 </p>
+                {(heldCount ?? 0) > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => handleModerationFilterChange("held")}
+                    className="font-doodle text-xs text-orange-600 hover:underline mt-1"
+                  >
+                    {heldCount} held by AI for review
+                  </button>
+                )}
               </div>
               <div className="doodle-card p-4 text-center">
                 <div className="flex items-center justify-center gap-1">
@@ -1311,7 +1409,7 @@ const ReviewsPage: React.FC = () => {
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
               <div>
                 <h1 className="font-doodle text-3xl font-bold text-doodle-text mb-1">
-                  Review Moderation
+                  Reviews
                 </h1>
                 {isLoading ? (
                   <Skeleton className="h-5 w-64 mt-1" />
@@ -1324,12 +1422,18 @@ const ReviewsPage: React.FC = () => {
                 )}
               </div>
               <div className="flex items-center gap-2 flex-wrap">
+                {canUseAi && (
+                  <GenerateVerifiedReviewsWizardDialog
+                    variant="button"
+                    defaultOpen={openVerifiedReviewsWizard}
+                  />
+                )}
                 {urlProductIdNum && (
                   <Button
                     size="sm"
                     variant="outline"
                     onClick={handleGenerateReviews}
-                    disabled={isGenerating}
+                    disabled={!canUseAi || isGenerating}
                     className="font-doodle gap-1 h-8"
                   >
                     {isGenerating ? (
@@ -1346,6 +1450,7 @@ const ReviewsPage: React.FC = () => {
                       size="sm"
                       onClick={handleAnalyze}
                       disabled={
+                        !canUseAi ||
                         isAnalyzing ||
                         isAnalyzeApproveAllRunning ||
                         filteredReviews.length === 0
@@ -1387,6 +1492,7 @@ const ReviewsPage: React.FC = () => {
                         size="sm"
                         onClick={() => setIsAnalyzeApproveAllConfirmOpen(true)}
                         disabled={
+                          !canUseAi ||
                           isAnalyzeApproveAllRunning ||
                           isAnalyzing ||
                           (pendingWithoutReplyCount ?? 0) === 0
@@ -1731,6 +1837,17 @@ const ReviewsPage: React.FC = () => {
                         Approved
                       </span>
                     </SelectItem>
+                    <SelectItem value="held">
+                      <span className="flex items-center gap-2">
+                        <ShieldAlert className="w-3 h-3 text-orange-500" /> Held
+                        for review
+                      </span>
+                    </SelectItem>
+                    <SelectItem value="rejected">
+                      <span className="flex items-center gap-2">
+                        <Ban className="w-3 h-3 text-doodle-accent" /> Rejected
+                      </span>
+                    </SelectItem>
                   </SelectContent>
                 </Select>
 
@@ -1977,6 +2094,7 @@ const ReviewsPage: React.FC = () => {
                     <Button
                       size="sm"
                       onClick={handleBulkApprove}
+                      disabled={!canModerate}
                       className="font-doodle gap-1 h-8"
                     >
                       <CheckCircle className="w-4 h-4" /> Approve (
@@ -1986,7 +2104,7 @@ const ReviewsPage: React.FC = () => {
                       size="sm"
                       variant="outline"
                       onClick={handleBulkReply}
-                      disabled={isAnalyzing}
+                      disabled={!canUseAi || isAnalyzing}
                       className="font-doodle gap-1 h-8"
                     >
                       <Sparkles className="w-4 h-4" /> AI Reply (
@@ -2001,6 +2119,7 @@ const ReviewsPage: React.FC = () => {
                       size="sm"
                       variant="destructive"
                       onClick={handleBulkDelete}
+                      disabled={!canModerate}
                       className="font-doodle gap-1 h-8"
                     >
                       <Trash2 className="w-4 h-4" /> Delete (

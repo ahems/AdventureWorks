@@ -1,4 +1,5 @@
 import { GraphQLClient } from "graphql-request";
+import { dabFetch } from "@/services/dabFetch";
 
 type AppWindow = Window & { APP_CONFIG?: { API_URL?: string } };
 
@@ -17,7 +18,6 @@ const getApiUrl = (): string => {
 };
 
 export const graphqlClient = new GraphQLClient(getApiUrl(), {
-  headers: {
-    "Content-Type": "application/json",
-  },
+  headers: { "Content-Type": "application/json" },
+  fetch: dabFetch,
 });

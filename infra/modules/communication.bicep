@@ -1,6 +1,5 @@
 param communicationServiceName string = 'av-comms-${uniqueString(resourceGroup().id)}'
 param identityName string
-param aadAdminObjectId string
 param dataLocation string = 'United States' // Email service data location
 param workspaceName string
 
@@ -10,36 +9,26 @@ resource identity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' 
 }
 
 // Create Communication Service
-resource communicationService 'Microsoft.Communication/communicationServices@2023-04-01' = {
+resource communicationService 'Microsoft.Communication/communicationServices@2025-05-01' = {
   name: communicationServiceName
   location: 'global'
   properties: {
     dataLocation: dataLocation
+    disableLocalAuth: true
     linkedDomains: [
       emailDomain.id
     ]
   }
 }
 
-// Grant managed identity Contributor role for Communication Service access
 resource communicationServiceRoleAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(communicationService.id, identity.id, 'Contributor')
+  name: guid(communicationService.id, identity.id, '09976791-48a7-449e-bb21-39d1a415f350')
   scope: communicationService
   properties: {
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'b24988ac-6180-42a0-ab88-20f7382dd24c') // Contributor
+    // Built-in Communication and Email Service Owner; broader than the former custom role.
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '09976791-48a7-449e-bb21-39d1a415f350')
     principalId: identity.properties.principalId
     principalType: 'ServicePrincipal'
-  }
-}
-
-// Grant admin Contributor role for Communication Service access
-resource communicationServiceAdminRoleAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(communicationService.id, aadAdminObjectId, 'Contributor')
-  scope: communicationService
-  properties: {
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'b24988ac-6180-42a0-ab88-20f7382dd24c') // Contributor
-    principalId: aadAdminObjectId
-    principalType: 'User'
   }
 }
 

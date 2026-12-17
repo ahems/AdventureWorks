@@ -35,6 +35,7 @@ public class OrderGenerationAgentService
     private readonly ReceiptService _receiptService;
     private readonly PdfReceiptGenerator _pdfGenerator;
     private readonly FoundryAgentClient _foundryClient;
+    private readonly ICheckoutService? _checkoutService;
     private readonly string _agentId;
 
     public OrderGenerationAgentService(
@@ -44,7 +45,8 @@ public class OrderGenerationAgentService
         OrderGenerationService orderGenService,
         ReceiptService receiptService,
         PdfReceiptGenerator pdfGenerator,
-        FoundryAgentClient foundryClient)
+        FoundryAgentClient foundryClient,
+        ICheckoutService? checkoutService = null)
     {
         _logger = logger;
         _configuration = configuration;
@@ -53,6 +55,7 @@ public class OrderGenerationAgentService
         _receiptService = receiptService;
         _pdfGenerator = pdfGenerator;
         _foundryClient = foundryClient;
+        _checkoutService = checkoutService;
 
         _agentId = configuration["AI_AGENT_ORDER_ID"]
             ?? throw new InvalidOperationException(
@@ -72,7 +75,9 @@ public class OrderGenerationAgentService
         Action<string, string>? onLog = null,
         string? previousResponseId = null,
         string? orderMode = null,
-        int? storeId = null)
+        int? storeId = null,
+        string? conversationOwner = null,
+        bool retryThrottledResponses = true)
     {
         var result = new OrderGenerationResult();
         var startTime = DateTimeOffset.UtcNow;
@@ -81,11 +86,13 @@ public class OrderGenerationAgentService
         void Log(string msg, string type = "info")
         {
             result.Log.Add(new OrderGenLogEntry { Message = msg, Type = type });
+            if (ActivityEvidence.OrderTimelineMessage(msg) is { } historyMessage)
+                result.Evidence.Timeline.Add(new(DateTimeOffset.UtcNow, historyMessage, type));
             onLog?.Invoke(msg, type);
             _logger.LogInformation("[OrderGen] {Message}", msg);
         }
 
-        using var operation = _telemetryClient.StartOperation<RequestTelemetry>("OrderGeneration.Generate");
+        using var operation = _telemetryClient.StartOperation<DependencyTelemetry>("OrderGeneration.Generate");
         operation.Telemetry.Properties["PersonaType"] = personaType;
 
         try
@@ -191,8 +198,24 @@ public class OrderGenerationAgentService
                 userId: memoryUserId,
                 previousResponseId: string.IsNullOrEmpty(previousResponseId) ? null : previousResponseId,
                 structuredInputs: structuredInputs,
-                toolChoice: "required");
+                toolChoice: "required",
+                conversationOwner: conversationOwner,
+                mcpServiceScopes:
+                [
+                    McpServiceTokenProvider.ProductsReadScope,
+                    McpServiceTokenProvider.InventoryReadScope,
+                    McpServiceTokenProvider.CustomersReadScope,
+                    McpServiceTokenProvider.OrdersReadScope,
+                    McpServiceTokenProvider.AdminWriteScope,
+                ],
+                requireOrderGenerationTools: true,
+                // Planning tools are read-only or pure generators, so a throttled round is safe to resend.
+                retryTransientResponses: true,
+                retryThrottledResponses: retryThrottledResponses);
             rawResponse = agentResponse.ResponseText ?? string.Empty;
+            var timeline = result.Evidence.Timeline;
+            result.Evidence = ActivityEvidence.FromResponse(agentResponse);
+            result.Evidence.Timeline = timeline;
 
             if (agentResponse.ToolsUsed?.Count > 0)
                 Log($"Agent used tools: {string.Join(", ", agentResponse.ToolsUsed)}", "dim");
@@ -202,6 +225,25 @@ public class OrderGenerationAgentService
             Log("AI finished reasoning — parsing order plan...", "dim");
             var plan = ParseOrderPlan(rawResponse);
             ValidateOrderPlan(plan, expectedCustomerMode, seedProfile);
+            string SafeSummary(string text)
+            {
+                foreach (var name in new[] { seedProfile?.FirstName, seedProfile?.LastName,
+                    plan.NewCustomer?.FirstName, plan.NewCustomer?.LastName })
+                    if (!string.IsNullOrWhiteSpace(name))
+                        text = text.Replace(name, "[customer]", StringComparison.OrdinalIgnoreCase);
+                return ActivityEvidence.SafeText(text);
+            }
+            result.Evidence.DecisionSummary = SafeSummary(plan.AiReasoning);
+            result.Evidence.Plan = JsonSerializer.SerializeToNode(new
+            {
+                plan.CustomerMode,
+                OrderItems = plan.OrderItems.Select(item => new
+                {
+                    item.ProductId, item.ProductName, item.Quantity, item.UnitPrice,
+                    item.SpecialOfferID, Reason = SafeSummary(item.Reason),
+                }),
+                plan.AppliedPromotionIds,
+            }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
 
             Log($"AI reasoning: {plan.AiReasoning}", "dim");
             Log($"Persona: {plan.PersonaSummary}", "info");
@@ -211,11 +253,10 @@ public class OrderGenerationAgentService
             // B2B store orders don't need a consumer customer — they resolve it from StoreID later
             if (orderMode == "b2b-store")
             {
-                // For B2B, we don't resolve a consumer customer here.
-                // The store's CustomerID is resolved inside CreateStoreOrderAsync.
-                customerId = 0; // placeholder — not used for B2B path
-                var storeInfo = await _orderGenService.GetStoreInfoAsync(storeId ?? 0);
-                result.CustomerName = storeInfo?.StoreName ?? $"Store #{storeId}";
+                var storeInfo = await _orderGenService.GetStoreInfoAsync(storeId ?? 0)
+                    ?? throw new InvalidOperationException($"No Customer record found for Store {storeId}");
+                customerId = storeInfo.CustomerID;
+                result.CustomerName = storeInfo.StoreName;
                 Log($"B2B store order for: {result.CustomerName} (StoreID={storeId})", "success");
             }
             // If we used a seed customer (existing-customer persona), always honour it
@@ -255,50 +296,54 @@ public class OrderGenerationAgentService
             }
 
             // ── Validate items & check stock ─────────────────────────────────
+            // The AI plan is untrusted input: only product identities and quantities are used.
+            // Any AI-suggested price or offer is ignored; lines are priced from the catalogue by
+            // the same rules as storefront checkout (Customer offers) or B2B (Reseller offers).
             Log("Validating items and checking live inventory...", "info");
-            var validItems = new List<OrderLineItem>();
-            var orderItems = plan.OrderItems ?? new List<PlannedOrderItem>();
+            var validItems = new List<(int ProductId, short Quantity)>();
+            var orderItems = (plan.OrderItems ?? new List<PlannedOrderItem>())
+                .Where(i => i is not null)
+                .ToList();
+            var invalidItems = orderItems.Where(i => i.ProductId <= 0).ToList();
+            foreach (var item in invalidItems)
+                Log($"  Skipping invalid item: ProductId={item.ProductId}", "dim");
 
-            foreach (var item in orderItems)
+            var requested = orderItems
+                .Where(i => i.ProductId > 0)
+                .GroupBy(i => i.ProductId)
+                .Select(g => (ProductId: g.Key, Name: g.First().ProductName, Quantity: g.Sum(i => Math.Max(1, i.Quantity))))
+                .ToList();
+            var isStoreOrder = orderMode == "b2b-store" && storeId is > 0;
+            var catalogue = (await _orderGenService.GetSellableProductPricesAsync(
+                    requested.Select(r => r.ProductId).ToArray(),
+                    isStoreOrder ? CatalogPriceQuery.ResellerOffers : CatalogPriceQuery.CustomerOffers))
+                .ToDictionary(p => p.ProductId);
+
+            foreach (var (productId, productName, quantity) in requested)
             {
-                // Guard against out-of-range values in the AI-generated plan
-                // (treats agent output as untrusted input per tool best practices).
-                if (item.ProductId <= 0)
+                if (!catalogue.TryGetValue(productId, out var price))
                 {
-                    Log($"  Skipping invalid item: ProductId={item.ProductId}", "dim");
+                    Log($"  Skipping ProductID={productId} ({productName}): not for sale", "dim");
                     continue;
                 }
-                var clampedQty = Math.Clamp(item.Quantity, 1, 10);
+                var clampedQty = Math.Clamp(quantity, 1, 10);
 
-                var stock = await _orderGenService.GetProductStockAsync(item.ProductId);
+                var stock = await _orderGenService.GetProductStockAsync(productId);
                 if (stock <= 0)
                 {
-                    Log($"  Skipping ProductID={item.ProductId} ({item.ProductName}): out of stock", "dim");
+                    Log($"  Skipping ProductID={productId} ({productName}): out of stock", "dim");
                     continue;
                 }
                 if (stock < clampedQty)
                 {
-                    Log($"  Reducing qty for ProductID={item.ProductId} ({item.ProductName}): stock={stock} < requested={clampedQty}", "dim");
+                    Log($"  Reducing qty for ProductID={productId} ({productName}): stock={stock} < requested={clampedQty}", "dim");
                     clampedQty = stock;
                 }
 
-                var price = item.UnitPrice > 0 ? item.UnitPrice
-                    : await _orderGenService.GetProductPriceAsync(item.ProductId);
-
-                var rawOfferId = item.SpecialOfferID ?? 0;
-                var offerId = rawOfferId > 0 ? rawOfferId
-                    : await _orderGenService.GetBestSpecialOfferAsync(item.ProductId);
-
-                validItems.Add(new OrderLineItem
-                {
-                    ProductId = item.ProductId,
-                    Quantity = (short)clampedQty,
-                    UnitPrice = price,
-                    SpecialOfferID = offerId
-                });
-
-                var offerNote = offerId > 1 ? $" (promotion ID={offerId})" : "";
-                Log($"  ✓ {item.ProductName} × {clampedQty} @ ${price:N2}{offerNote} — stock: {stock}", "success");
+                validItems.Add((productId, (short)clampedQty));
+                var line = CheckoutPricingCalculator.PriceLine(price, (short)clampedQty);
+                var offerNote = line.SpecialOfferId > 1 ? $" (promotion ID={line.SpecialOfferId}, -{line.UnitPriceDiscount:P0})" : "";
+                Log($"  ✓ {productName} × {clampedQty} @ ${line.UnitPrice:N2}{offerNote} — stock: {stock}", "success");
             }
 
             if (!validItems.Any())
@@ -308,38 +353,42 @@ public class OrderGenerationAgentService
 
             // ── Create the order ─────────────────────────────────────────────
             int salesOrderId;
-            if (orderMode == "b2b-store" && storeId.HasValue && storeId.Value > 0)
+            if (isStoreOrder)
             {
-                Log($"Creating B2B store order for StoreID={storeId.Value}...", "info");
-                var storeItems = new List<StoreOrderLineItem>();
-                foreach (var vi in validItems)
-                {
-                    var resellerOffer = await _orderGenService.GetBestResellerOfferAsync(vi.ProductId);
-                    storeItems.Add(new StoreOrderLineItem
-                    {
-                        ProductId = vi.ProductId,
-                        Quantity = vi.Quantity,
-                        UnitPrice = vi.UnitPrice,
-                        DiscountPct = resellerOffer.DiscountPct
-                    });
-                }
-
+                Log($"Creating B2B store order for StoreID={storeId!.Value}...", "info");
                 salesOrderId = await _orderGenService.CreateStoreOrderAsync(new CreateStoreOrderRequest
                 {
                     StoreBusinessEntityId = storeId.Value,
-                    Items = storeItems,
+                    Items = validItems
+                        .Select(v => new StoreOrderLineItem { ProductId = v.ProductId, Quantity = v.Quantity })
+                        .ToList(),
                     PurchaseOrderNumber = $"SIM-{DateTime.UtcNow:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}",
                     Comment = "Simulated B2B replenishment order (AI-generated)"
                 });
             }
             else
             {
-                Log("Creating order in database...", "info");
-                salesOrderId = await _orderGenService.CreateOrderAsync(new CreateOrderRequest
-                {
-                    CustomerId = customerId,
-                    Items = validItems
-                });
+                Log("Placing order through server-side checkout...", "info");
+                var context = await _orderGenService.GetCheckoutContextAsync(customerId)
+                    ?? throw new OrderPlanValidationException(
+                        OrderPlanFailureCodes.CheckoutRejected,
+                        $"CustomerID={customerId} is not a person-backed consumer and cannot check out");
+                var checkout = _checkoutService
+                    ?? throw new InvalidOperationException("Checkout service is not configured for simulated consumer orders");
+                var outcome = await checkout.PlaceOrderAsync(customerId, context.PersonId, new CheckoutRequest(
+                    validItems.Select(v => new CheckoutLineRequest(v.ProductId, v.Quantity)).ToList(),
+                    context.AddressId,
+                    context.AddressId,
+                    context.ShipMethodId,
+                    DiscountCode: null,
+                    DisplayCurrency: context.CurrencyCode));
+                if (outcome.Failure != CheckoutFailure.None || outcome.Result?.SalesOrderId is not int placedId)
+                    throw new OrderPlanValidationException(
+                        OrderPlanFailureCodes.CheckoutRejected,
+                        $"Checkout rejected the simulated order: {outcome.Error ?? outcome.Failure.ToString()}");
+                salesOrderId = placedId;
+                var pricing = outcome.Result.Pricing;
+                Log($"Checkout priced {pricing.Lines.Count} line(s): subtotal ${pricing.SubTotal:N2}, tax ${pricing.TaxAmt:N2}, freight ${pricing.Freight:N2}", "info");
             }
 
             Log($"Order created: SalesOrderID={salesOrderId}", "success");
@@ -347,22 +396,18 @@ public class OrderGenerationAgentService
 
             // ── Generate receipt ─────────────────────────────────────────────
             Log("Generating PDF receipt...", "info");
-            var receiptData = await _receiptService.GetReceiptDataBySalesOrderIDAsync(salesOrderId);
-            if (receiptData != null)
-            {
-                result.ReceiptPdfBase64 = await _pdfGenerator.GenerateReceiptPdfBase64Async(receiptData);
-                Log("Receipt generated successfully", "success");
-            }
-            else
-            {
-                Log("Receipt data not found — skipping PDF generation", "dim");
-            }
+            var receiptData = await _receiptService.GetReceiptDataBySalesOrderIDAsync(salesOrderId)
+                ?? throw new InvalidOperationException($"Receipt data not found for created order {salesOrderId}");
+            result.TotalDue = receiptData.TotalDue;
+            result.CustomerId = receiptData.CustomerID;
+            result.CustomerEmail = receiptData.CustomerEmail;
+            result.ReceiptPdfBase64 = await _pdfGenerator.GenerateReceiptPdfBase64Async(receiptData);
+            Log("Receipt generated successfully", "success");
 
             var duration = DateTimeOffset.UtcNow - startTime;
             result.Success   = true;
-            result.TotalDue  = receiptData?.TotalDue
-                ?? validItems.Sum(vi => vi.UnitPrice * vi.Quantity);
-            result.CustomerId = customerId;
+            result.ItemCount = validItems.Count;
+            result.Evidence.DurationMs = duration.TotalMilliseconds;
             result.ThreadId  = agentResponse.ResponseId;
             operation.Telemetry.Success = true;
 
@@ -380,22 +425,32 @@ public class OrderGenerationAgentService
 
             return result;
         }
+        catch (ChatConversationException)
+        {
+            operation.Telemetry.Success = false;
+            throw;
+        }
         catch (Exception ex)
         {
+            result.Evidence.DurationMs = (DateTimeOffset.UtcNow - startTime).TotalMilliseconds;
             _logger.LogError(ex, "Order generation failed for persona={Persona}", personaType);
             operation.Telemetry.Success = false;
             var failureCode = ex switch
             {
                 OrderPlanValidationException validationEx => validationEx.FailureCode,
+                DuplicateEmailAddressException => OrderPlanFailureCodes.DuplicateCustomerEmail,
+                FoundryCapacityException => OrderPlanFailureCodes.ModelCapacity,
                 JsonException => OrderPlanFailureCodes.InvalidJson,
                 _ => OrderPlanFailureCodes.UnhandledError,
             };
             result.FailureCode = failureCode;
+            if (ex is FoundryCapacityException capacity)
+                result.RetryAfterSeconds = capacity.RetryAfterSeconds;
 
             if (!string.IsNullOrWhiteSpace(rawResponse))
             {
-                var preview = rawResponse.Length > 400 ? rawResponse[..400] + "..." : rawResponse;
-                _logger.LogWarning("AI order plan failure code={FailureCode}; raw response preview: {Preview}", failureCode, preview);
+                _logger.LogWarning("AI order plan failure code={FailureCode}; response body omitted (length={Length})",
+                    failureCode, rawResponse.Length);
             }
 
             _telemetryClient.TrackException(ex, new Dictionary<string, string>
@@ -647,6 +702,8 @@ public class OrderGenerationAgentService
 
 public class OrderGenerationResult
 {
+    public int ItemCount { get; set; }
+    public ActivityEvidence Evidence { get; set; } = new();
     public bool Success { get; set; }
     public int SalesOrderId { get; set; }
     public int CustomerId { get; set; }
@@ -657,6 +714,8 @@ public class OrderGenerationResult
     public string? ReceiptPdfBase64 { get; set; }
     public string? FailureCode { get; set; }
     public string? ErrorMessage { get; set; }
+    /// <summary>Set when the model deployment was at capacity; the caller can retry after this delay.</summary>
+    public int? RetryAfterSeconds { get; set; }
     public List<OrderGenLogEntry> Log { get; set; } = new();
     /// <summary>
     /// Foundry response ID. Pass back as previousResponseId in subsequent calls to continue
@@ -736,5 +795,9 @@ public static class OrderPlanFailureCodes
     public const string InvalidStoreCustomerPayload = "invalid_store_customer_payload";
     public const string NoPlannedItems = "no_planned_items";
     public const string NoValidAiPlannedItems = "no_valid_ai_planned_items";
+    public const string DuplicateCustomerEmail = "duplicate_customer_email";
+    public const string CheckoutRejected = "checkout_rejected";
+    public const string StoreCreditHold = "store_credit_hold";
+    public const string ModelCapacity = "model_capacity";
     public const string UnhandledError = "unhandled_error";
 }

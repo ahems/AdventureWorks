@@ -1,8 +1,9 @@
 import React, { useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
-import { ArrowLeft, Loader2, Eye, EyeOff, Bike, Mail, X } from "lucide-react";
+import { ArrowLeft, Loader2, Eye, EyeOff, Bike, Mail, X, Dices, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import { z } from "zod";
 import { Twemoji } from "@/components/Twemoji";
 import { TwemojiText } from "@/components/TwemojiText";
@@ -48,12 +49,21 @@ const AuthPage: React.FC = () => {
   const [resetEmail, setResetEmail] = useState("");
   const [isResetting, setIsResetting] = useState(false);
 
-  const { login, signup, isLoading } = useAuth();
+  const { login, loginRandom, signup, isLoading } = useAuth();
+  const { selectedLanguage } = useLanguage();
+  const [isRandomLogin, setIsRandomLogin] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
 
+  const destination = (location.state as {
+    from?: { pathname: string; search?: string; hash?: string };
+  } | null)?.from;
   const from =
-    (location.state as { from?: { pathname: string } })?.from?.pathname || "/";
+    destination?.pathname?.startsWith("/") &&
+    !destination.pathname.startsWith("//") &&
+    !destination.pathname.includes("\\")
+      ? destination.pathname + (destination.search ?? "") + (destination.hash ?? "")
+      : "/";
 
   const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -90,6 +100,7 @@ const AuthPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading || isRandomLogin) return;
     setErrors({});
 
     if (isLogin) {
@@ -135,7 +146,19 @@ const AuthPage: React.FC = () => {
     }
   };
 
+  const handleRandomLogin = async () => {
+    if (isLoading || isRandomLogin) return;
+    setErrors({});
+    setIsRandomLogin(true);
+    try {
+      if (await loginRandom(selectedLanguage)) navigate(from, { replace: true });
+    } finally {
+      setIsRandomLogin(false);
+    }
+  };
+
   const toggleMode = () => {
+    if (isLoading || isRandomLogin) return;
     setIsLogin(!isLogin);
     setErrors({});
     setPassword("");
@@ -343,10 +366,10 @@ const AuthPage: React.FC = () => {
               {/* Submit Button */}
               <button
                 type="submit"
-                disabled={isLoading}
+                disabled={isLoading || isRandomLogin}
                 className="doodle-button doodle-button-primary w-full py-3 text-lg flex items-center justify-center gap-2"
               >
-                {isLoading ? (
+                {isLoading && !isRandomLogin ? (
                   <>
                     <Loader2 className="w-5 h-5 animate-spin" />
                     {isLogin ? t("auth.signingIn") : t("auth.creatingAccount")}
@@ -368,10 +391,37 @@ const AuthPage: React.FC = () => {
               </p>
               <button
                 onClick={toggleMode}
+                disabled={isLoading || isRandomLogin}
                 className="font-doodle text-doodle-accent hover:text-doodle-green transition-colors font-bold mt-1"
               >
                 {isLogin ? t("auth.createOneHere") : t("auth.signInInstead")}
               </button>
+              {isLogin && (
+                <>
+                  <div className="flex items-center gap-3 mt-5" aria-hidden="true">
+                    <span className="flex-1 border-t-2 border-dashed border-doodle-text/30" />
+                    <span className="font-doodle text-sm font-bold text-doodle-text/60">
+                      {t("auth.or")}
+                    </span>
+                    <span className="flex-1 border-t-2 border-dashed border-doodle-text/30" />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleRandomLogin}
+                    disabled={isLoading || isRandomLogin}
+                    aria-busy={isRandomLogin}
+                    className="doodle-button doodle-button-accent w-full mt-4 py-3 text-lg flex items-center justify-center gap-2 disabled:opacity-50"
+                  >
+                    {isRandomLogin ? (
+                      <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Dices className="w-5 h-5" aria-hidden="true" />
+                    )}
+                    {isRandomLogin ? t("auth.signingIn") : t("auth.randomSignIn")}
+                    {!isRandomLogin && <Sparkles className="w-4 h-4" aria-hidden="true" />}
+                  </button>
+                </>
+              )}
             </div>
 
             {/* Demo Hint */}

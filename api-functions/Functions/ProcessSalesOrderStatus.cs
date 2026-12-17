@@ -9,7 +9,7 @@ namespace api_functions.Functions;
 
 /// <summary>
 /// Processes sales order status messages from the queue.
-/// The initial status-1 message is now enqueued server-side by <see cref="OrderPlacedSqlTrigger"/>.
+/// The initial status-1 message is enqueued server-side by <see cref="OrderPlacedProcessor"/> from SQL Change Event Streaming.
 /// </summary>
 public class ProcessSalesOrderStatus
 {
@@ -55,6 +55,7 @@ public class ProcessSalesOrderStatus
     public async Task ProcessSalesOrderStatus_QueueTrigger(
         [QueueTrigger(QueueName, Connection = "AzureWebJobsStorage")] BinaryData queueMessage)
     {
+        using var attempt = BackgroundWorkTelemetry.Begin("sales-order-status", queueMessage.ToString());
         SalesOrderStatusMessage? msg;
         try
         {
@@ -68,6 +69,7 @@ public class ProcessSalesOrderStatus
 
         if (msg == null || msg.SalesOrderID <= 0)
         {
+            attempt.SetOutcome("rejected");
             _logger.LogWarning("Invalid queue message: missing or invalid SalesOrderID. Skipping.");
             return;
         }
@@ -81,18 +83,30 @@ public class ProcessSalesOrderStatus
         // Hand off to the warehouse service — it will re-enqueue Status=5 when all items are picked.
         if (status == 2 && msg.WarehousePickReady && _warehouse != null)
         {
+            var current = await _orderService.GetOrderStatusAsync(salesOrderId);
+            if (current != 2)
+            {
+                attempt.SetOutcome("skipped");
+                _logger.LogInformation(
+                    "SalesOrderID={SalesOrderId} is no longer Approved (Status={Current}); skipping warehouse pick.",
+                    salesOrderId, current);
+                return;
+            }
             _logger.LogInformation("SalesOrderID={SalesOrderId} WarehousePickReady — handing off to warehouse pick", salesOrderId);
             await _warehouse.EnqueueRetrieveOperationsForOrderAsync(salesOrderId);
+            attempt.Complete();
             return; // Warehouse gates shipment — no further re-queuing here
         }
 
         // Terminal statuses: update DB only, send email if Shipped, do not re-queue
         if (status == 4 || status == 5 || status == 6 || status == 7)
         {
-            var rows = await _orderService.UpdateOrderStatusAsync(salesOrderId, (byte)status);
+            var rows = await _orderService.UpdateOrderStatusAsync(
+                salesOrderId, (byte)status, ExpectedStatusesForTerminal(status));
             if (rows == 0)
             {
-                _logger.LogWarning("Order not found. SalesOrderID={SalesOrderId}. Stopping processing (e.g. order may have been removed by seed job).", salesOrderId);
+                attempt.SetOutcome("skipped");
+                _logger.LogWarning("Order not found or not in an eligible status for {Status}. SalesOrderID={SalesOrderId}. Stopping processing.", status, salesOrderId);
                 return;
             }
             if (status == 5)
@@ -102,41 +116,49 @@ public class ProcessSalesOrderStatus
             }
             _logger.LogInformation("Terminal status {Status} applied for SalesOrderID={SalesOrderId}", status, salesOrderId);
             await _webPubSub.SendToGroupAsync("orders", new { @event = "order-status-changed", salesOrderId, newStatus = status });
+            if (status == 4) attempt.SetOutcome("rejected"); else attempt.Complete();
             return;
         }
 
         // Backordered (Status 3) re-queued message: next step is Shipped (5)
         if (status == 3)
         {
-            var rows = await _orderService.UpdateOrderStatusAsync(salesOrderId, 5);
+            var rows = await _orderService.UpdateOrderStatusAsync(salesOrderId, 5, BackorderedOnly);
             if (rows == 0)
             {
-                _logger.LogWarning("Order not found. SalesOrderID={SalesOrderId}. Stopping processing (e.g. order may have been removed by seed job).", salesOrderId);
+                attempt.SetOutcome("skipped");
+                _logger.LogWarning("Order not found or no longer Backordered. SalesOrderID={SalesOrderId}. Stopping processing.", salesOrderId);
                 return;
             }
             await SendShippedEmailAsync(salesOrderId);
             await RecordSaleBankCreditAsync(salesOrderId);
             _logger.LogInformation("Backordered order moved to Shipped for SalesOrderID={SalesOrderId}", salesOrderId);
             await _webPubSub.SendToGroupAsync("orders", new { @event = "order-status-changed", salesOrderId, newStatus = 5 });
+            attempt.Complete();
             return;
         }
 
         // Compute next status for 1 (In Process) or 2 (Approved)
         int nextStatus;
         if (status == 1)
-            nextStatus = Random.Shared.NextDouble() < 0.05 ? 4 : 2; // 5% Rejected, 95% Approved
+            // Admin promote-pending sets ForceApprove: approve without the random rejection,
+            // then follow the normal warehouse pick path below.
+            nextStatus = msg.ForceApprove ? 2 : (Random.Shared.NextDouble() < 0.05 ? 4 : 2); // 5% Rejected, 95% Approved
         else if (status == 2)
             nextStatus = Random.Shared.NextDouble() < 0.10 ? 3 : 5; // 10% Backordered, 90% Shipped
         else
         {
+            attempt.SetOutcome("skipped");
             _logger.LogWarning("Unexpected status {Status} for SalesOrderID={SalesOrderId}. Skipping re-queue.", status, salesOrderId);
             return;
         }
 
-        var updated = await _orderService.UpdateOrderStatusAsync(salesOrderId, (byte)nextStatus);
+        var updated = await _orderService.UpdateOrderStatusAsync(
+            salesOrderId, (byte)nextStatus, status == 1 ? InProcessOnly : ApprovedOnly);
         if (updated == 0)
         {
-            _logger.LogWarning("Order not found. SalesOrderID={SalesOrderId}. Stopping processing (e.g. order may have been removed by seed job).", salesOrderId);
+            attempt.SetOutcome("skipped");
+            _logger.LogWarning("Order not found or already advanced past Status={Status}. SalesOrderID={SalesOrderId}. Stopping processing.", status, salesOrderId);
             return;
         }
 
@@ -146,11 +168,13 @@ public class ProcessSalesOrderStatus
             await RecordSaleBankCreditAsync(salesOrderId);
             _logger.LogInformation("Order Shipped for SalesOrderID={SalesOrderId}", salesOrderId);
             await _webPubSub.SendToGroupAsync("orders", new { @event = "order-status-changed", salesOrderId, newStatus = 5 });
+            attempt.Complete();
             return;
         }
 
         if (nextStatus == 3)
         {
+            attempt.SetOutcome("retrying");
             var visibilityDays = 2 + (2 * Random.Shared.NextDouble());
             var visibility = TimeSpan.FromDays(visibilityDays);
             await RequeueAsync(salesOrderId, 3, visibility);
@@ -163,7 +187,7 @@ public class ProcessSalesOrderStatus
         var minHours = (double)cfg.ApprovedToShippedMinHours;
         var maxHours = (double)cfg.ApprovedToShippedMaxHours;
         var delayHours = minHours + (maxHours - minHours) * Random.Shared.NextDouble();
-        var visibilityApproved = TimeSpan.FromHours(Math.Max(delayHours, 0));
+        var visibilityApproved = msg.ForceApprove ? TimeSpan.Zero : TimeSpan.FromHours(Math.Max(delayHours, 0));
 
         if (_warehouse != null)
         {
@@ -181,13 +205,13 @@ public class ProcessSalesOrderStatus
             _logger.LogInformation("Order Approved for SalesOrderID={SalesOrderId}, re-queued with visibility {Hours:F1} h (config: {Min}-{Max} h)",
                 salesOrderId, visibilityApproved.TotalHours, minHours, maxHours);
         }
+        attempt.SetOutcome(nextStatus == 4 ? "rejected" : "retrying");
     }
 
     private async Task RecordSaleBankCreditAsync(int salesOrderId)
     {
         try
         {
-            await _bankService.InitializeAsync();
             var financials = await _orderService.GetOrderSaleFinancialsAsync(salesOrderId);
             if (financials == null)
             {
@@ -208,12 +232,16 @@ public class ProcessSalesOrderStatus
                 description = $"Order SO-{salesOrderId} shipped — net proceeds (SubTotal excl. tax; free-shipping cost est. {financials.FreeShippingDeductionUsd:N2} USD deducted)";
             }
 
-            await _bankService.PostTransactionAsync(new BankTransactionRequest(
+            var posted = await _bankService.PostTransactionAsync(new BankTransactionRequest(
                 CurrencyCode:    financials.CurrencyCode,
                 Amount:          financials.NetAmount,
                 Description:     description,
                 ReferenceId:     $"SO-{salesOrderId}",
-                TransactionType: "sale"));
+                Category:        CashCategories.Revenue,
+                TransactionType: "sale",
+                SourceType:      "SalesOrder",
+                SalesOrderId:    salesOrderId));
+            if (posted == null) return;
 
             _logger.LogInformation(
                 "[Bank] Credited {Currency} {NetAmount:N2} for SalesOrderID={SalesOrderId} " +
@@ -224,6 +252,7 @@ public class ProcessSalesOrderStatus
         }
         catch (Exception ex)
         {
+            BackgroundWorkTelemetry.Outcome("partial");
             _logger.LogWarning(ex, "[Bank] Non-fatal: failed to record bank credit for SalesOrderID={SalesOrderId}", salesOrderId);
         }
     }
@@ -281,13 +310,13 @@ public class ProcessSalesOrderStatus
             // warehouse != null so it will call EnqueueRetrieveOperationsForOrderAsync
             // and then return without further re-queuing (the warehouse gates status=5).
             var message = JsonSerializer.Serialize(new { SalesOrderID = salesOrderId, Status = 2, WarehousePickReady = true });
-            await queueClient.SendMessageAsync(message, visibilityTimeout: visibilityTimeout, timeToLive: null);
+            await queueClient.SendObservedMessageAsync(message, visibilityTimeout: visibilityTimeout, timeToLive: null);
             return;
         }
 
         var qc = await GetQueueClientAsync();
         var msg = JsonSerializer.Serialize(new { SalesOrderID = salesOrderId, Status = status });
-        await qc.SendMessageAsync(msg, visibilityTimeout: visibilityTimeout, timeToLive: null);
+        await qc.SendObservedMessageAsync(msg, visibilityTimeout: visibilityTimeout, timeToLive: null);
     }
 
     private static async Task<QueueClient> GetQueueClientAsync()
@@ -313,6 +342,24 @@ public class ProcessSalesOrderStatus
         public int SalesOrderID { get; set; }
         public int Status { get; set; }
         public bool WarehousePickReady { get; set; }
+        public bool ForceApprove { get; set; }
     }
+
+    private static readonly byte[] InProcessOnly = [1];
+    private static readonly byte[] ApprovedOnly = [2];
+    private static readonly byte[] BackorderedOnly = [3];
+    private static readonly byte[] OpenStatuses = [1, 2, 3];
+
+    /// <summary>
+    /// Statuses an order must currently hold before a terminal queue message is applied.
+    /// Rejected only follows In Process; Shipped follows any open status; Cancelled and
+    /// Delivered keep the original terminal-only guard.
+    /// </summary>
+    public static IReadOnlyCollection<byte>? ExpectedStatusesForTerminal(int status) => status switch
+    {
+        4 => InProcessOnly,
+        5 => OpenStatuses,
+        _ => null,
+    };
 
 }

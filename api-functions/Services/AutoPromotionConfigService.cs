@@ -13,13 +13,15 @@ public class AutoPromotionConfigService
     private const string RowKey = "auto-promotion";
 
     private readonly ILogger<AutoPromotionConfigService> _logger;
+    private readonly WebPubSubService _publisher;
 
-    public AutoPromotionConfigService(ILogger<AutoPromotionConfigService> logger)
+    public AutoPromotionConfigService(ILogger<AutoPromotionConfigService> logger, WebPubSubService publisher)
     {
         _logger = logger;
+        _publisher = publisher;
     }
 
-    private static async Task<TableClient> GetTableClientAsync()
+    private static Uri GetTableServiceUri()
     {
         var tableServiceUri = Environment.GetEnvironmentVariable("AzureWebJobsStorage__tableServiceUri");
         if (string.IsNullOrEmpty(tableServiceUri))
@@ -28,10 +30,16 @@ public class AutoPromotionConfigService
                 ?? throw new InvalidOperationException("AzureWebJobsStorage__accountName is not configured.");
             tableServiceUri = $"https://{accountName}.table.core.windows.net";
         }
-
-        var serviceClient = new TableServiceClient(new Uri(tableServiceUri), new DefaultAzureCredential());
-        return serviceClient.GetTableClient(TableName);
+        return new Uri(tableServiceUri);
     }
+
+    private Task<TableClient> GetTableClientAsync() =>
+        Task.FromResult<TableClient>(new NotifyingTableClient(
+            GetTableServiceUri(), TableName, new DefaultAzureCredential(), _publisher, "promotions"));
+
+    /// <summary>Shared model-capacity pause, stored beside the config row without UI notifications.</summary>
+    public ModelCapacityBackoff GetModelBackoff() =>
+        new(new TableClient(GetTableServiceUri(), TableName, new DefaultAzureCredential()), TimeProvider.System);
 
     public async Task<AutoPromotionConfigEntity> GetConfigAsync()
     {

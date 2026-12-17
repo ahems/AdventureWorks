@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseAppHost>false</UseAppHost>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Review.Host.Tests" />
+    <PackageReference Include="Azure.AI.AgentServer.Core" Version="1.0.0-beta.26" />
+    <PackageReference Include="Azure.Identity" Version="1.21.0" />
+    <Compile Include="../Executive.Host/ReviewModel.cs" Link="ReviewModel.cs" />
+  </ItemGroup>
+</Project>

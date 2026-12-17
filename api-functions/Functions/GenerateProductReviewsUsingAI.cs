@@ -1,7 +1,5 @@
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Http;
-using Microsoft.DurableTask;
-using Microsoft.DurableTask.Client;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.ApplicationInsights;
@@ -30,8 +28,7 @@ public class GenerateProductReviewsUsingAI
 
     [Function(nameof(GenerateProductReviewsUsingAI_HttpStart))]
     public async Task<HttpResponseData> GenerateProductReviewsUsingAI_HttpStart(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "post")] HttpRequestData req,
-        [DurableClient] DurableTaskClient client)
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post")] HttpRequestData req)
     {
         _logger.LogInformation("Review generation request: enqueuing review jobs onto ai-job-chat-queue");
 
@@ -57,7 +54,7 @@ public class GenerateProductReviewsUsingAI
             var connectionString = Environment.GetEnvironmentVariable("SQL_CONNECTION_STRING")
                 ?? throw new InvalidOperationException("SQL_CONNECTION_STRING not configured");
             // tableServiceUri not needed here — Table Storage only used for verified-reviews job state
-            var reviewService = new ReviewService(connectionString, tableServiceUri: string.Empty);
+            var reviewService = _serviceProvider.GetRequiredService<ReviewService>();
             var products = await reviewService.GetProductsForReviewGenerationAsync(filterProductIds);
 
             if (products == null || products.Count == 0)
@@ -94,7 +91,7 @@ public class GenerateProductReviewsUsingAI
                     JobType = "review",
                     ProductIds = batch
                 });
-                await aiJobQueueClient.SendMessageAsync(message);
+                await aiJobQueueClient.SendObservedMessageAsync(message);
                 enqueued++;
             }
 

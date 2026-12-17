@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <!-- Fast, offline unit tests for api-functions: OAuth policy registry and enforcement,
+         ownership checks, carts/orders/receipts, Web PubSub, Foundry/agent clients,
+         manufacturing helpers, health and email policy. No Azure resources,
+         no network, no running host required. -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <PackageReference Include="Microsoft.Extensions.Configuration" Version="10.0.11" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\api-functions\api-functions.csproj" />
+    <Compile Include="..\manufacturing-agent\mcp-tools\src\mcp-tools\McpServiceAuthentication.cs"
+             Link="HostedAgent\McpServiceAuthentication.cs" />
+    <Compile Include="..\manufacturing-agent\mcp-tools\src\mcp-tools\ModelCapacity.cs"
+             Link="HostedAgent\ModelCapacity.cs" />
+    <Compile Include="..\tests\auth\private\AddressFixtures.cs" Link="Assurance\AddressFixtures.cs" />
+    <Compile Include="..\tests\auth\private\SqlPermissions.cs" Link="Assurance\SqlPermissions.cs" />
+  </ItemGroup>
+
+</Project>

@@ -39,7 +39,6 @@ public class SupplyChainControlFunction
     public async Task<HttpResponseData> GetVendors(
         [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "supply/vendors")] HttpRequestData req)
     {
-        await _svc.InitializeAsync();
         var result = await _svc.GetVendorSummariesAsync();
         return await OkAsync(req, result);
     }
@@ -49,7 +48,6 @@ public class SupplyChainControlFunction
         [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "supply/vendors/{vendorId}")] HttpRequestData req,
         string vendorId)
     {
-        await _svc.InitializeAsync();
         var vendors = await _svc.GetVendorSummariesAsync();
         var vendor  = vendors.FirstOrDefault(v => v.Vendor.VendorId == vendorId);
         if (vendor == null)
@@ -67,7 +65,6 @@ public class SupplyChainControlFunction
     public async Task<HttpResponseData> GetCatalog(
         [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "supply/catalog")] HttpRequestData req)
     {
-        await _svc.InitializeAsync();
         var catalog = await _svc.GetCatalogAsync();
         return await OkAsync(req, catalog);
     }
@@ -77,7 +74,6 @@ public class SupplyChainControlFunction
         [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "supply/catalog/{productId:int}")] HttpRequestData req,
         int productId)
     {
-        await _svc.InitializeAsync();
         var catalog = await _svc.GetCatalogAsync(productId);
         if (!catalog.Any())
             return await NotFoundAsync(req, $"No vendor offers found for ProductID {productId}.");
@@ -90,7 +86,6 @@ public class SupplyChainControlFunction
     public async Task<HttpResponseData> GetQuote(
         [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "supply/quote")] HttpRequestData req)
     {
-        await _svc.InitializeAsync();
 
         var qs        = req.Url?.Query ?? "";
         var qparsed   = System.Web.HttpUtility.ParseQueryString(qs);
@@ -144,7 +139,7 @@ public class SupplyChainControlFunction
             else if (qty < quote.MinOrderQty)
                 msg = $"Quantity too low. Minimum order for ProductID {productId} from vendor '{vendorId}' is {quote.MinOrderQty} units (requested: {qty}).";
             else if (qty > quote.MaxOrderQty)
-                msg = $"Quantity too high. Maximum order is {quote.MaxOrderQty} units (requested: {qty}).";
+                msg = $"Quantity too high. Maximum is {quote.MaxOrderQty} units per purchase order (requested: {qty}); place several orders of up to {quote.MaxOrderQty} units, within the vendor's stock of {quote.StockAvailable}.";
             else
                 msg = $"Insufficient stock. Available: {quote.StockAvailable}, requested: {qty}.";
             return await UnprocessableAsync(req, msg);
@@ -172,41 +167,12 @@ public class SupplyChainControlFunction
         };
         string restockJson    = JsonSerializer.Serialize(restockMsg);
         string restockEncoded = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(restockJson));
-        await queueClient.SendMessageAsync(restockEncoded,
+        await queueClient.SendObservedMessageAsync(restockEncoded,
             visibilityTimeout: TimeSpan.FromSeconds(restockSec));
 
         await _webPubSub.SendToGroupAsync("supply-chain", new { @event = "po-created", productId, vendorId, qty });
 
         return await CreatedAsync(req, order);
-    }
-
-    [Function("SupplyChainGetOrders")]
-    public async Task<HttpResponseData> GetOrders(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "supply/orders")] HttpRequestData req)
-    {
-        await _svc.InitializeAsync();
-        var orders = await _svc.GetOrdersAsync(includeCompleted: false);
-        return await OkAsync(req, orders);
-    }
-
-    [Function("SupplyChainGetOrderHistory")]
-    public async Task<HttpResponseData> GetOrderHistory(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "supply/orders/history")] HttpRequestData req)
-    {
-        await _svc.InitializeAsync();
-        var orders = await _svc.GetOrderHistoryAsync();
-        return await OkAsync(req, orders);
-    }
-
-    [Function("SupplyChainGetOrder")]
-    public async Task<HttpResponseData> GetOrder(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "supply/order/{orderId}")] HttpRequestData req,
-        string orderId)
-    {
-        var order = await _svc.GetOrderAsync(orderId.ToUpperInvariant());
-        if (order == null)
-            return await NotFoundAsync(req, $"Order '{orderId}' not found.");
-        return await OkAsync(req, order);
     }
 
     [Function("SupplyChainCancelOrder")]
@@ -474,7 +440,7 @@ public class SupplyChainControlFunction
                     };
                     string restockJson    = JsonSerializer.Serialize(restockMsg);
                     string restockEncoded = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(restockJson));
-                    var restockTask = queueClient.SendMessageAsync(restockEncoded,
+                    var restockTask = queueClient.SendObservedMessageAsync(restockEncoded,
                         visibilityTimeout: TimeSpan.FromSeconds(restockSec));
 
                     await Task.WhenAll(transitionTask, restockTask);
@@ -542,25 +508,12 @@ public class SupplyChainControlFunction
         try
         {
             if (_cachedQueueClient != null) return _cachedQueueClient;
-            string? queueUri = Environment.GetEnvironmentVariable("AzureWebJobsStorage__queueServiceUri");
-            Azure.Storage.Queues.QueueClient client;
-            if (!string.IsNullOrEmpty(queueUri))
-            {
-                var svc = new Azure.Storage.Queues.QueueServiceClient(
-                    new Uri(queueUri),
-                    new Azure.Identity.DefaultAzureCredential());
-                client = svc.GetQueueClient(SupplyChainService.QUEUE_NAME);
-            }
-            else
-            {
-                string connStr = Environment.GetEnvironmentVariable("AzureWebJobsStorage") ?? "UseDevelopmentStorage=true";
-                client = new Azure.Storage.Queues.QueueClient(
-                    connStr, SupplyChainService.QUEUE_NAME,
-                    new Azure.Storage.Queues.QueueClientOptions
-                    {
-                        MessageEncoding = Azure.Storage.Queues.QueueMessageEncoding.Base64
-                    });
-            }
+            string queueUri = Environment.GetEnvironmentVariable("AzureWebJobsStorage__queueServiceUri")
+                ?? throw new InvalidOperationException("AzureWebJobsStorage__queueServiceUri is not configured");
+            var svc = new Azure.Storage.Queues.QueueServiceClient(
+                new Uri(queueUri),
+                new Azure.Identity.DefaultAzureCredential());
+            Azure.Storage.Queues.QueueClient client = svc.GetQueueClient(SupplyChainService.QUEUE_NAME);
             _cachedQueueClient = client;
             return client;
         }
@@ -582,7 +535,7 @@ public class SupplyChainControlFunction
         };
         string json = JsonSerializer.Serialize(msg);
         string encoded = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(json));
-        await queue.SendMessageAsync(encoded, visibilityTimeout: TimeSpan.FromSeconds(delaySec));
+        await queue.SendObservedMessageAsync(encoded, visibilityTimeout: TimeSpan.FromSeconds(delaySec));
     }
 
     // ── Response helpers ───────────────────────────────────────────────────────

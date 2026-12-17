@@ -31,12 +31,11 @@ public record WorkerStatus(
     string  LocationName,
     int     ShiftId,
     string  ShiftName,
-    string  Status,              // "available" | "working" | "off-shift" | "unavailable"
+    string  Status,              // "available" | "working" | "off-shift" | "unavailable" | "on-leave"
     int?    CurrentWorkOrderId,
     string? CurrentOperation,
-    double  HourlyRate,
     double  TenureYears,
-    double  ScrapRateMultiplier); // < 1.0 for experienced workers
+    double  ScrapRateMultiplier); // < 1.0 for experienced workers; pay stays server-side for costing
 
 public record WorkerAssignment(
     int    EmployeeId,
@@ -98,13 +97,13 @@ public class WorkforceService
     public WorkforceService(
         string connectionString,
         string tableServiceUri,
-        ILogger<WorkforceService> logger)
+        ILogger<WorkforceService> logger,
+        WebPubSubService publisher)
     {
         _connectionString = connectionString;
         _logger           = logger;
 
-        var svc = new TableServiceClient(new Uri(tableServiceUri), new DefaultAzureCredential());
-        _tableClient = svc.GetTableClient(TABLE_NAME);
+        _tableClient = new NotifyingTableClient(new Uri(tableServiceUri), TABLE_NAME, new DefaultAzureCredential(), publisher, "manufacturing-ops");
     }
 
     // ── Initialisation ─────────────────────────────────────────────────────────
@@ -192,13 +191,13 @@ public class WorkforceService
     {
         var byLocation = new Dictionary<int, (int total, int avail, int working, int offShift)>();
         int totalWorkers = 0, currentlyWorking = 0, availableNow = 0, offShift = 0, unavailable = 0;
+        var overlay = await GetOverlayAsync();
 
         await foreach (var e in _tableClient.QueryAsync<TableEntity>(
             filter: $"PartitionKey eq '{PART_WORKFORCE}'"))
         {
             totalWorkers++;
-            int locId   = e.GetInt32("LocationId") ?? 0;
-            string status = GetEffectiveStatus(e);
+            var (status, locId, _) = Effective(e, overlay);
 
             if (!byLocation.ContainsKey(locId))
                 byLocation[locId] = (0, 0, 0, 0);
@@ -233,11 +232,12 @@ public class WorkforceService
     public async Task<List<WorkerStatus>> GetDetailAsync()
     {
         var result = new List<WorkerStatus>();
+        var overlay = await GetOverlayAsync();
 
         await foreach (var e in _tableClient.QueryAsync<TableEntity>(
             filter: $"PartitionKey eq '{PART_WORKFORCE}'"))
         {
-            result.Add(EntityToWorkerStatus(e));
+            result.Add(EntityToWorkerStatus(e, overlay));
         }
 
         return result
@@ -256,11 +256,17 @@ public class WorkforceService
     /// </summary>
     public async Task<WorkerAssignment?> AssignOperatorAsync(int locationId, int workOrderId, string operationDescription)
     {
+        await InitializeAsync();
+        var overlay = await GetOverlayAsync();
         var candidates = new List<TableEntity>();
-        await foreach (var e in _tableClient.QueryAsync<TableEntity>(
-            filter: $"PartitionKey eq '{PART_WORKFORCE}' and LocationId eq {locationId}"))
+        // A published roster can place workers away from their default pool location, so scan the partition.
+        var filter = overlay.HasPublishedRoster
+            ? $"PartitionKey eq '{PART_WORKFORCE}'"
+            : $"PartitionKey eq '{PART_WORKFORCE}' and LocationId eq {locationId}";
+        await foreach (var e in _tableClient.QueryAsync<TableEntity>(filter: filter))
         {
-            if (GetEffectiveStatus(e) == "available")
+            var (status, effectiveLocation, _) = Effective(e, overlay);
+            if (status == "available" && effectiveLocation == locationId)
                 candidates.Add(e);
         }
 
@@ -310,11 +316,44 @@ public class WorkforceService
 
     // ── Internal helpers ────────────────────────────────────────────────────────
 
+    private async Task<RosterOverlaySnapshot> GetOverlayAsync() =>
+        await WorkforceRosterOverlay.GetAsync(_connectionString, _logger);
+
+    /// <summary>
+    /// Effective status and location after the People roster overlay: approved leave → "on-leave";
+    /// with a published roster for today, rostered workers follow their rostered shift and location
+    /// and unrostered workers are off-shift; without one, the default shift-hours behaviour applies.
+    /// </summary>
+    internal static (string Status, int LocationId, string LocationName) Effective(
+        TableEntity e, RosterOverlaySnapshot? overlay, DateTime? nowUtc = null)
+    {
+        var now = nowUtc ?? DateTime.UtcNow;
+        var locationId = e.GetInt32("LocationId") ?? 0;
+        var locationName = e.GetString("LocationName") ?? "";
+        var stored = e.GetString("Status") ?? "available";
+        var applied = stored == "working" || overlay == null || !int.TryParse(e.RowKey, out var beid)
+            ? null
+            : overlay.Apply(beid, now);
+        if (applied is not { } a)
+            return (GetEffectiveStatus(e, now), locationId, locationName);
+
+        if (a.LocationId is { } rosteredLocation)
+        {
+            locationId = rosteredLocation;
+            locationName = a.LocationName ?? LocationNames.GetValueOrDefault(rosteredLocation, rosteredLocation.ToString());
+        }
+        if (a.Status != null)
+            return (a.Status, locationId, locationName);
+
+        var vacHours = e.GetInt32("VacationHours") ?? 40;
+        return (vacHours <= 0 ? "unavailable" : "available", locationId, locationName);
+    }
+
     /// <summary>
     /// Determines effective status, considering shift hours.
     /// Workers marked "available" are "off-shift" if outside their shift window.
     /// </summary>
-    private static string GetEffectiveStatus(TableEntity e)
+    private static string GetEffectiveStatus(TableEntity e, DateTime? nowUtc = null)
     {
         string stored = e.GetString("Status") ?? "available";
         if (stored == "working") return "working";
@@ -327,7 +366,7 @@ public class WorkforceService
         // Check if within shift hours (UTC approximate — AdventureWorks times are local but we treat as UTC for sim)
         int shiftStart = e.GetInt32("ShiftStartHour") ?? 7;
         int shiftEnd   = e.GetInt32("ShiftEndHour") ?? 15;
-        int currentHour = DateTime.UtcNow.Hour;
+        int currentHour = (nowUtc ?? DateTime.UtcNow).Hour;
 
         bool onShift = shiftStart < shiftEnd
             ? currentHour >= shiftStart && currentHour < shiftEnd   // day/evening
@@ -343,10 +382,10 @@ public class WorkforceService
         return "available";
     }
 
-    private static WorkerStatus EntityToWorkerStatus(TableEntity e)
+    private static WorkerStatus EntityToWorkerStatus(TableEntity e, RosterOverlaySnapshot? overlay)
     {
         int empId        = int.TryParse(e.RowKey, out int id) ? id : 0;
-        string status    = GetEffectiveStatus(e);
+        var (status, effectiveLocationId, effectiveLocationName) = Effective(e, overlay);
         double tenure    = e.GetDouble("TenureYears") ?? 0;
         double scrap     = e.GetDouble("ScrapRateMultiplier") ?? 1.0;
         int?   currentWo = e.GetInt32("CurrentWorkOrderId");
@@ -355,14 +394,13 @@ public class WorkforceService
             EmployeeId:          empId,
             Name:                e.GetString("FullName") ?? "",
             JobTitle:            e.GetString("JobTitle") ?? "",
-            LocationId:          e.GetInt32("LocationId") ?? 0,
-            LocationName:        e.GetString("LocationName") ?? "",
+            LocationId:          effectiveLocationId,
+            LocationName:        effectiveLocationName,
             ShiftId:             e.GetInt32("ShiftId") ?? 1,
             ShiftName:           e.GetString("ShiftName") ?? "Day",
             Status:              status,
             CurrentWorkOrderId:  status == "working" ? currentWo : null,
             CurrentOperation:    status == "working" ? e.GetString("CurrentOperation") : null,
-            HourlyRate:          e.GetDouble("HourlyRate") ?? 12.0,
             TenureYears:         tenure,
             ScrapRateMultiplier: scrap);
     }

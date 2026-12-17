@@ -6,10 +6,18 @@ using System.Text;
 
 namespace AddressFunctions.Services;
 
+public interface IPasswordService
+{
+    Task<CreatedCustomerAccount?> CreateCustomerAccountAsync(string email, string password, string firstName, string lastName);
+    Task<bool> IsIndividualCustomerAsync(int businessEntityId);
+    Task<bool> StorePasswordAsync(int businessEntityId, string password);
+    Task<bool> VerifyPasswordAsync(int businessEntityId, string password);
+}
+
 /// <summary>
 /// Service for managing password hashing and verification using PBKDF2
 /// </summary>
-public class PasswordService
+public class PasswordService : IPasswordService
 {
     private readonly string _connectionString;
     private const int SaltSize = 6; // 6 bytes -> 8 chars base64 (fits varchar(10))
@@ -34,7 +42,7 @@ public class PasswordService
     /// <summary>
     /// Generates a cryptographically secure random salt
     /// </summary>
-    private string GenerateSalt()
+    private static string GenerateSalt()
     {
         byte[] saltBytes = new byte[SaltSize];
         using (var rng = RandomNumberGenerator.Create())
@@ -47,7 +55,7 @@ public class PasswordService
     /// <summary>
     /// Hashes a password using PBKDF2 with the provided salt
     /// </summary>
-    private string HashPassword(string password, string salt)
+    private static string HashPassword(string password, string salt)
     {
         byte[] saltBytes = Convert.FromBase64String(salt);
 
@@ -60,6 +68,15 @@ public class PasswordService
             byte[] hash = pbkdf2.GetBytes(HashSize);
             return Convert.ToBase64String(hash);
         }
+    }
+
+    /// <summary>
+    /// Creates a new salt and PBKDF2 hash in the Person.Password column format.
+    /// </summary>
+    public static (string Hash, string Salt) CreatePasswordHash(string password)
+    {
+        var salt = GenerateSalt();
+        return (HashPassword(password, salt), salt);
     }
 
     /// <summary>
@@ -138,6 +155,76 @@ public class PasswordService
 
             return rowsAffected > 0;
         }
+    }
+
+    /// <summary>
+    /// True when the business entity is an individual e-shop customer (Person.PersonType = 'IN').
+    /// </summary>
+    public async Task<bool> IsIndividualCustomerAsync(int businessEntityId)
+    {
+        using var connection = await CreateConnectionAsync();
+        var personType = await connection.ExecuteScalarAsync<string?>(
+            "SELECT PersonType FROM [Person].[Person] WHERE BusinessEntityID = @BusinessEntityId",
+            new { BusinessEntityId = businessEntityId });
+        return string.Equals(personType?.Trim(), "IN", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Creates an individual customer (BusinessEntity, Person 'IN', EmailAddress, Password) in a
+    /// single serializable transaction. Returns null when the email address is already registered
+    /// (pre-check or the <c>UQ_EmailAddress_EmailAddress</c> constraint).
+    /// </summary>
+    public async Task<CreatedCustomerAccount?> CreateCustomerAccountAsync(
+        string email, string password, string firstName, string lastName)
+    {
+        string salt = GenerateSalt();
+        string hash = HashPassword(password, salt);
+
+        using var connection = await CreateConnectionAsync();
+        using var transaction = connection.BeginTransaction(System.Data.IsolationLevel.Serializable);
+
+        var exists = await connection.ExecuteScalarAsync<int>(
+            "SELECT COUNT(1) FROM [Person].[EmailAddress] WITH (UPDLOCK, HOLDLOCK) WHERE EmailAddress = @Email",
+            new { Email = email }, transaction) > 0;
+        if (exists)
+        {
+            transaction.Rollback();
+            return null;
+        }
+
+        var businessEntityId = await connection.ExecuteScalarAsync<int>(@"
+            INSERT INTO [Person].[BusinessEntity] (rowguid, ModifiedDate)
+            OUTPUT INSERTED.BusinessEntityID
+            VALUES (NEWID(), GETDATE())", transaction: transaction);
+
+        await connection.ExecuteAsync(@"
+            INSERT INTO [Person].[Person]
+                (BusinessEntityID, PersonType, NameStyle, FirstName, LastName, EmailPromotion, rowguid, ModifiedDate)
+            VALUES (@Id, 'IN', 0, @FirstName, @LastName, 0, NEWID(), GETDATE())",
+            new { Id = businessEntityId, FirstName = firstName, LastName = lastName }, transaction);
+
+        int emailAddressId;
+        try
+        {
+            emailAddressId = await connection.ExecuteScalarAsync<int>(@"
+                INSERT INTO [Person].[EmailAddress] (BusinessEntityID, EmailAddress, rowguid, ModifiedDate)
+                OUTPUT INSERTED.EmailAddressID
+                VALUES (@Id, @Email, NEWID(), GETDATE())",
+                new { Id = businessEntityId, Email = email }, transaction);
+        }
+        catch (SqlException ex) when (api_functions.Services.DuplicateEmailAddressException.IsDuplicateKeyError(ex))
+        {
+            transaction.Rollback();
+            return null;
+        }
+
+        await connection.ExecuteAsync(@"
+            INSERT INTO [Person].[Password] (BusinessEntityID, PasswordHash, PasswordSalt, rowguid, ModifiedDate)
+            VALUES (@Id, @Hash, @Salt, NEWID(), GETDATE())",
+            new { Id = businessEntityId, Hash = hash, Salt = salt }, transaction);
+
+        transaction.Commit();
+        return new CreatedCustomerAccount(businessEntityId, emailAddressId);
     }
 
     /// <summary>

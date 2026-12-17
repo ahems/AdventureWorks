@@ -78,7 +78,10 @@ ensure_foundry_account() {
   fi
   
   # Check if account exists
-  if az cognitiveservices account show -n "$acct" -g "$rg" --subscription "$sub_id" &>/dev/null; then
+  local state
+  state=$(az cognitiveservices account show -n "$acct" -g "$rg" --subscription "$sub_id" \
+    --query properties.provisioningState -o tsv 2>/dev/null || true)
+  if [[ -n "$state" && "$state" != "Failed" ]]; then
     local existing_loc
     existing_loc=$(az cognitiveservices account show -n "$acct" -g "$rg" --subscription "$sub_id" --query location -o tsv)
     if [[ "$existing_loc" != "$loc" ]]; then
@@ -101,20 +104,39 @@ ensure_foundry_account() {
     fi
   else
     color_green "Creating Microsoft Foundry account '$acct' in $loc..."
-    # --allow-project-management enables the new Microsoft Foundry portal experience
-    # (the "New Foundry" toggle defaults to on). Without this flag the account is created
-    # in classic mode and the toggle defaults to off.
-    az cognitiveservices account create \
-      --name "$acct" \
-      --resource-group "$rg" \
-      --subscription "$sub_id" \
-      --kind AIServices \
-      --sku S0 \
-      --location "$loc" \
-      --custom-domain "$acct" \
-      --allow-project-management \
-      --yes \
-      >/dev/null
+    # Account creation can fail with a transient service error (for example HTTP 500) and
+    # leave the account in the Failed state. Create is an idempotent PUT, so resend it a
+    # bounded number of times until the account reports Succeeded.
+    local attempt
+    for attempt in 1 2 3; do
+      # --allow-project-management enables the new Microsoft Foundry portal experience
+      # (the "New Foundry" toggle defaults to on). Without this flag the account is created
+      # in classic mode and the toggle defaults to off.
+      if az cognitiveservices account create \
+        --name "$acct" \
+        --resource-group "$rg" \
+        --subscription "$sub_id" \
+        --kind AIServices \
+        --sku S0 \
+        --location "$loc" \
+        --custom-domain "$acct" \
+        --allow-project-management \
+        --yes \
+        >/dev/null; then
+        return 0
+      fi
+      state=$(az cognitiveservices account show -n "$acct" -g "$rg" --subscription "$sub_id" \
+        --query properties.provisioningState -o tsv 2>/dev/null || true)
+      if [[ "$state" == "Succeeded" ]]; then
+        return 0
+      fi
+      if (( attempt < 3 )); then
+        color_yellow "Foundry account create attempt $attempt failed (state: ${state:-absent}); retrying in ${FOUNDRY_CREATE_RETRY_DELAY:-30}s..."
+        sleep "${FOUNDRY_CREATE_RETRY_DELAY:-30}"
+      fi
+    done
+    color_red "Error: Could not create Microsoft Foundry account '$acct' after 3 attempts."
+    exit 1
   fi
 }
 
@@ -262,7 +284,7 @@ if [[ -n "$_existing_acct" ]] && [[ -n "$_existing_rg" ]] && \
     if [[ -n "$_acct_scope" ]] && [[ -n "$_identity_principal" ]]; then
       for _check_role in "64702f94-c441-49e6-a78b-ef80e0188fee" "a001fd3d-188f-4b5d-821b-7da978bf7442"; do
         _ra_ids=$(az role assignment list --scope "$_acct_scope" \
-          --assignee "$_identity_principal" --role "$_check_role" \
+          --assignee-object-id "$_identity_principal" --role "$_check_role" \
           --query "[].id" -o tsv 2>/dev/null)
         while IFS= read -r _ra_id; do
           [[ -z "$_ra_id" ]] && continue
@@ -283,6 +305,37 @@ if [[ -n "$_existing_acct" ]] && [[ -n "$_existing_rg" ]] && \
 fi
 # User role assignments are Bicep-created (version 5 UUIDs) and idempotent — no skip needed.
 set_azd_value "SKIP_LOCAL_DEV_ROLE_ASSIGNMENTS" "false"
+
+# Optional fixed-model deployments (model router, gpt-6-luna for the Decisions API). Probed once per
+# environment before the early exit so existing environments also get a decision; an empty
+# version means "unavailable" and Bicep skips the deployment (callers fall back).
+select_optional_model() {
+  local key=$1 model_name=$2 model_version=$3 model_format=$4 location=$5
+  if [[ -n "$(get_azd_value "${key}Probed")" ]]; then
+    return
+  fi
+  local pick
+  pick=$(get_model_quota "$subscription_id" "$location" "$model_name" "$model_version" "$model_format" \
+    | jq -s -c '
+        map(select(.SkuName | test("^(GlobalStandard|DataZoneStandard)$")))
+        | sort_by(if .SkuName == "GlobalStandard" then 0 else 1 end)
+        | first // null' 2>/dev/null || echo "null")
+  if [[ -n "$pick" ]] && [[ "$pick" != "null" ]]; then
+    set_azd_value "${key}DeploymentVersion" "$model_version"
+    set_azd_value "${key}SkuName" "$(echo "$pick" | jq -r '.SkuName')"
+    set_azd_value "${key}AvailableCapacity" "$(echo "$pick" | jq -r '.AvailableCapacity')"
+    color_green "Selected optional model: $model_name $model_version SKU $(echo "$pick" | jq -r '.SkuName')"
+  else
+    set_azd_value "${key}DeploymentVersion" ""
+    color_yellow "Optional model $model_name $model_version has no quota in '$location'; it will not be deployed."
+  fi
+  set_azd_value "${key}Probed" "true"
+}
+
+optional_model_location=$(get_azd_value "FOUNDRY_LOCATION")
+[[ -z "$optional_model_location" ]] && optional_model_location=$(get_azd_value "AZURE_LOCATION" "eastus2")
+select_optional_model "modelRouter" "model-router" "2025-11-18" "OpenAI" "$optional_model_location"
+select_optional_model "decisionModel" "gpt-6-luna" "2026-09-22" "OpenAI" "$optional_model_location"
 
 # Azure AI Foundry provisioning + model selection (skip if already fully selected)
 existing_chat_complete=""
@@ -404,14 +457,14 @@ fi
 # Ensure resource group exists before querying its id (use rg_location for resource group)
 ensure_resource_group "$subscription_id" "$resource_group" "$rg_location"
 
-# Compute Foundry account name as in Bicep: 'av-ai-${uniqueString(resourceGroup().id)}'
-# Note: Bicep's uniqueString uses ONLY resourceGroup().id, not environment name or location
+# Compute a deterministic Foundry account name from the resource group id:
+# 'av-ai-' + the first 13 hex chars of its SHA-1 hash. It is passed to Bicep through
+# AZURE_OPENAI_ACCOUNT_NAME, so Bicep's uniqueString() default is not used.
 resource_group_id=$(az group show -n "$resource_group" --subscription "$subscription_id" --query id -o tsv 2>/dev/null || true)
 if [[ -z "$resource_group_id" ]]; then
   color_red "Error: Could not retrieve resource group id for $resource_group."
   exit 1
 fi
-# Use Python to compute uniqueString matching Bicep's uniqueString(resourceGroup().id)
 account_name=$(python3 -c "import hashlib; print('av-ai-' + hashlib.sha1('$resource_group_id'.encode('utf-8')).hexdigest()[:13].lower())")
 set_azd_value "AZURE_OPENAI_ACCOUNT_NAME" "$account_name"
 color_cyan "Microsoft Foundry account name: $account_name"
@@ -523,13 +576,75 @@ color_green "Sorting quota results..."
 # Sort by AvailableCapacity descending
 sorted=$(echo "$all_quota" | jq -c 'sort_by(-.AvailableCapacity)')
 
-# Select chat model with preference for 'mini' models, then exclude 'nano', then any available
-chat_pick=$(echo "$sorted" | jq -c 'first(.[] | select(.ModelName | test("mini"; "i")))' 2>/dev/null || echo "null")
-if [[ "$chat_pick" == "null" ]] || [[ -z "$chat_pick" ]]; then
-  chat_pick=$(echo "$sorted" | jq -c 'first(.[] | select(.ModelName | test("nano"; "i") | not))' 2>/dev/null || echo "null")
+# Select a current, general-purpose chat model. Capacity is a gate/tie-breaker,
+# not the primary ranking: sorting by capacity first tended to choose old mini models.
+# Override with: azd env set CHAT_MODEL_NAME_REGEX '^(gpt-4\.1|gpt-4o)$'
+# Set CHAT_MODEL_COST_TIER to economy, balanced (default), or premium.
+# CHAT_MODEL_EXCLUDE_REGEX removes models that the catalog advertises for Responses
+# but that return empty output through the Foundry project endpoint used by agents.
+# gpt-6.2-astra exhibits this behavior. Set the value to '^$' to exclude nothing.
+chat_model_name_regex=$(get_azd_value "CHAT_MODEL_NAME_REGEX" "")
+chat_model_exclude_regex=$(get_azd_value "CHAT_MODEL_EXCLUDE_REGEX" '^gpt-6\.2-astra$')
+chat_model_cost_tier=$(get_azd_value "CHAT_MODEL_COST_TIER" "balanced")
+chat_min_capacity=$(get_azd_value "CHAT_MODEL_MIN_CAPACITY" "1")
+
+if ! chat_pick=$(echo "$all_quota" | jq -c   --arg preferred "$chat_model_name_regex"   --arg exclude "$chat_model_exclude_regex"   --arg tier "$chat_model_cost_tier"   --argjson mincap "$chat_min_capacity" '
+  def lname: (.ModelName | ascii_downcase);
+  def is_chat:
+    (lname | test("embedding|dall-e|image|tts|whisper|audio|realtime|transcri|moderation"; "i") | not);
+  def is_reasoning: (lname | test("^(o[1-9]|codex)|reasoning"; "i"));
+  def size_penalty:
+    if (lname | test("nano|micro"; "i")) then 3
+    elif (lname | test("mini|small|lite"; "i")) then 1
+    else 0 end;
+  # Known lineage helps when names are comparable. Unknown future names still rank
+  # by their service-supplied version date rather than silently going to the bottom.
+  def family_rank:
+    if (lname | test("^gpt-([6-9]|[1-9][0-9])")) then 600
+    elif (lname | test("^gpt-5")) then 500
+    elif (lname | test("^gpt-4\\.1")) then 410
+    elif (lname | test("^gpt-4o")) then 400
+    elif (lname | test("^gpt-4")) then 390
+    elif (lname | test("^gpt-3\\.5|^gpt-35")) then 300
+    else 350 end;
+  def version_rank:
+    # Azure versions are commonly YYYY-MM-DD; removing punctuation preserves order.
+    ((.ModelVersion // "") | gsub("[^0-9]"; "") | .[0:8] | tonumber? // 0);
+  def sku_rank:
+    if (.SkuName | test("GlobalStandard"; "i")) then 3
+    elif (.SkuName | test("DataZoneStandard"; "i")) then 2
+    elif (.SkuName | test("Standard"; "i")) then 1
+    else 0 end;
+  [ .[]
+    | select(.AvailableCapacity >= $mincap)
+    | select(is_chat)
+    | select(.ModelName | test($exclude; "i") | not)
+    | select(($preferred == "") or (.ModelName | test($preferred; "i")))
+    | select(if $tier == "economy" then (size_penalty >= 1)
+             elif $tier == "premium" then true
+             else ((size_penalty <= 1) and (is_reasoning | not)) end)
+    | . + { _rank: [family_rank, version_rank,
+                     (if $tier == "economy" then size_penalty else -size_penalty end),
+                     sku_rank, .AvailableCapacity] }
+  ] | sort_by(._rank) | reverse | first // null
+  | if . == null then null else del(._rank) end
+'); then
+  color_red "Error: Failed to evaluate preferred chat policy. Check CHAT_MODEL_NAME_REGEX, CHAT_MODEL_EXCLUDE_REGEX, CHAT_MODEL_COST_TIER, and CHAT_MODEL_MIN_CAPACITY and the jq diagnostics above."
+  exit 1
 fi
+
+# If a strict override or tier produced no match, retain safety by falling back to
+# any non-specialized, non-nano chat model, newest version first.
 if [[ "$chat_pick" == "null" ]] || [[ -z "$chat_pick" ]]; then
-  chat_pick=$(echo "$sorted" | jq -c 'first(.[])' 2>/dev/null || echo "null")
+  color_yellow "Preferred chat policy had no match; using safe general-chat fallback."
+  chat_pick=$(echo "$all_quota" | jq -c --arg exclude "$chat_model_exclude_regex" '
+    [ .[]
+      | select(.ModelName | test("embedding|dall-e|image|tts|whisper|audio|realtime|transcri|moderation|nano"; "i") | not)
+      | select(.ModelName | test($exclude; "i") | not)
+      | . + { _v: ((.ModelVersion // "") | gsub("[^0-9]"; "") | .[0:8] | tonumber? // 0) }
+    ] | sort_by([._v, .AvailableCapacity]) | reverse | first // null
+      | if . == null then null else del(._v) end
+  ' 2>/dev/null || echo "null")
 fi
 
 if [[ "$chat_pick" != "null" ]] && [[ -n "$chat_pick" ]]; then

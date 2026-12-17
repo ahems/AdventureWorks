@@ -31,7 +31,7 @@ public class ManufacturingAgentRunEntity : ITableEntity
 
     /// <summary>
     /// The agent's response text — its findings summary.
-    /// Previously discarded; now persisted so the manufacturing UI can display it.
+    /// Persisted so the manufacturing UI can display it.
     /// </summary>
     public string? FindingsSummary { get; set; }
 
@@ -50,11 +50,33 @@ public class ManufacturingAgentRunEntity : ITableEntity
     /// </summary>
     public string? StepsJson { get; set; }
 
+    public string? ToolEvidenceJson { get; set; }
+    public string? MetricsJson { get; set; }
+
+    /// <summary>JSON array of supply bottlenecks the agent could not resolve (see ManufacturingAttentionItem).</summary>
+    public string? AttentionJson { get; set; }
+
+    /// <summary>Mirrors a non-empty AttentionJson so history can filter on it server-side.</summary>
+    public bool NeedsAttention { get; set; }
+
+    // Usage counts copied from MetricsJson so range cost totals never hydrate detail chunks.
+    public string? Model { get; set; }
+    public long? InputTokens { get; set; }
+    public long? OutputTokens { get; set; }
+    public long? CachedTokens { get; set; }
+
+    // Large details live in immutable chunk rows in this same provisioned table.
+    public string? DetailPartitionKey { get; set; }
+    public int DetailChunkCount { get; set; }
+
     // ── Retry tracking ────────────────────────────────────────────────────────
 
     public int RetryCount { get; set; }
     public DateTimeOffset? RetryAfterUtc { get; set; }
     public string? LastError { get; set; }
+
+    /// <summary>True while the run is deferred by the shared model-capacity backoff.</summary>
+    public bool WaitingForModelCapacity { get; set; }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
@@ -67,7 +89,9 @@ public record ManufacturingAgentQueueMessage(
     int SalesOrderId,
     int CustomerId,
     string RunId,
-    int RetryCount = 0);
+    int RetryCount = 0,
+    api_functions.Services.QueueTelemetryContext? Telemetry = null,
+    int ThrottleCount = 0);
 
 /// <summary>Step update payload posted by the hosted agent to the step-callback endpoint.</summary>
 public record ManufacturingAgentStepUpdate(

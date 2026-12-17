@@ -17,13 +17,16 @@ public class AutoPromotionControlFunction
 {
     private readonly ILogger<AutoPromotionControlFunction> _logger;
     private readonly AutoPromotionConfigService _configService;
+    private readonly ActivityHistoryService _history;
 
     public AutoPromotionControlFunction(
         ILogger<AutoPromotionControlFunction> logger,
-        AutoPromotionConfigService configService)
+        AutoPromotionConfigService configService,
+        ActivityHistoryService history)
     {
         _logger = logger;
         _configService = configService;
+        _history = history;
     }
 
     [Function("AutoPromotion_GetConfig")]
@@ -31,6 +34,8 @@ public class AutoPromotionControlFunction
         [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "auto-promotion/config")]
         HttpRequestData req)
     {
+        if (req.Query["history"] == "true")
+            return await _history.ReadAsync(req, "promotions");
         var config = await _configService.GetConfigAsync();
         var resp = req.CreateResponse(HttpStatusCode.OK);
         await resp.WriteAsJsonAsync(new

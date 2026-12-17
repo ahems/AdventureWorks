@@ -32,7 +32,7 @@ namespace api_functions.Functions;
 ///     4. Get next routing op → enqueue Phase 1 for it (visibility 0).
 ///        OR if last op: CompleteWorkOrder, then check for newly unblocked parent assemblies.
 ///
-/// The container scales to zero once the queue drains.
+/// Flex Consumption adjusts queue-triggered capacity as the queue drains.
 /// </summary>
 public class WorkOrderOperationProcessorFunction
 {
@@ -77,6 +77,7 @@ public class WorkOrderOperationProcessorFunction
         [QueueTrigger(QUEUE_NAME, Connection = "AzureWebJobsStorage")]
         BinaryData queueMessage)
     {
+        using var attempt = BackgroundWorkTelemetry.Begin("work-order-operation", queueMessage.ToString());
         WorkOrderOperationMessage? msg;
         try
         {
@@ -84,12 +85,14 @@ public class WorkOrderOperationProcessorFunction
         }
         catch (Exception ex)
         {
+            attempt.SetOutcome("rejected");
             _logger.LogError(ex, "Failed to deserialise WorkOrderOperationMessage — dropping message.");
             return; // Let runtime delete the message; avoids poison-queue loops on bad payloads
         }
 
         if (msg == null || msg.WorkOrderId <= 0)
         {
+            attempt.SetOutcome("rejected");
             _logger.LogWarning("Received null or invalid WorkOrderOperationMessage — discarding.");
             return;
         }
@@ -98,6 +101,7 @@ public class WorkOrderOperationProcessorFunction
             await ProcessCompletionPhaseAsync(msg);
         else
             await ProcessStartPhaseAsync(msg);
+        attempt.Complete();
     }
 
     // ── Phase 1: Start ────────────────────────────────────────────────────────
@@ -118,6 +122,7 @@ public class WorkOrderOperationProcessorFunction
             {
                 // Not yet time — re-enqueue with remaining delay
                 var remaining = msg.ScheduledStartUtc - now;
+                BackgroundWorkTelemetry.Outcome("retrying");
                 await RequeueAsync(queueClient, msg, remaining);
                 return;
             }
@@ -152,9 +157,10 @@ public class WorkOrderOperationProcessorFunction
                         msg.WorkOrderId, requiredQty, componentProductId, componentName,
                         available, msg.MaterialRetryCount + 1, retryDelaySec);
 
-                    await _webPubSub.SendToGroupAsync("manufacturing-ops", new { @event = "shortage-updated", productId = componentProductId, workOrderId = msg.WorkOrderId });
+                    await _webPubSub.SendCoalescedAsync("manufacturing-ops", "shortage-updated", new { @event = "shortage-updated", productId = componentProductId, workOrderId = msg.WorkOrderId });
 
                     var retryMsg = msg with { MaterialRetryCount = msg.MaterialRetryCount + 1 };
+                    BackgroundWorkTelemetry.Outcome("retrying");
                     await RequeueAsync(queueClient, retryMsg, TimeSpan.FromSeconds(retryDelaySec));
                     return;
                 }
@@ -163,7 +169,7 @@ public class WorkOrderOperationProcessorFunction
                 await _sim.ClearShortageAsync(msg.WorkOrderId, componentProductId);
                 if (msg.MaterialRetryCount > 0)
                 {
-                    await _webPubSub.SendToGroupAsync("manufacturing-ops", new { @event = "shortage-updated", productId = componentProductId, workOrderId = msg.WorkOrderId });
+                    await _webPubSub.SendCoalescedAsync("manufacturing-ops", "shortage-updated", new { @event = "shortage-updated", productId = componentProductId, workOrderId = msg.WorkOrderId });
                 }
                 _logger.LogDebug("Consumed {Qty} units of ProductID={ComponentId} for WO={WorkOrderId}",
                     requiredQty, componentProductId, msg.WorkOrderId);
@@ -176,6 +182,7 @@ public class WorkOrderOperationProcessorFunction
 
         if (!claimed)
         {
+            BackgroundWorkTelemetry.Outcome("retrying");
             // ETag conflict — short backoff, try again
             _logger.LogDebug("ETag conflict claiming slot for Location={LocationId}, re-enqueueing with backoff.", msg.LocationId);
             await RequeueAsync(queueClient, msg, TimeSpan.FromSeconds(5));
@@ -194,6 +201,7 @@ public class WorkOrderOperationProcessorFunction
 
         if (startDelay > TimeSpan.Zero)
         {
+            BackgroundWorkTelemetry.Outcome("retrying");
             // Location busy — slot reserved for a future time; re-enqueue to fire at slot-start
             _logger.LogDebug(
                 "Location={LocationId} busy; slot reserved, starts in {Delay:F0}s for WO={WorkOrderId}.",
@@ -263,6 +271,7 @@ public class WorkOrderOperationProcessorFunction
         // Self-reschedule: if not yet due, put message back with remaining visibility
         if (msg.ScheduledCompletionUtc > DateTime.UtcNow)
         {
+            BackgroundWorkTelemetry.Outcome("retrying");
             var remaining = msg.ScheduledCompletionUtc - DateTime.UtcNow;
             _logger.LogDebug(
                 "[Complete] WO={WorkOrderId} Op={OpSeq} not yet due (in {Sec:F0}s) — rescheduling.",
@@ -290,6 +299,7 @@ public class WorkOrderOperationProcessorFunction
 
         if (!completed)
         {
+            BackgroundWorkTelemetry.Outcome("skipped");
             _logger.LogDebug(
                 "ActualEndDate already set for WO={WorkOrderId} Op={OpSeq} — idempotent skip.",
                 msg.WorkOrderId, msg.OperationSequence);
@@ -308,26 +318,26 @@ public class WorkOrderOperationProcessorFunction
         }
 
         // Notify clients that a routing operation completed (distinct from wo-completed which fires only on final op)
-        await _webPubSub.SendToGroupAsync("manufacturing-ops", new { @event = "routing-updated", workOrderId = msg.WorkOrderId, operationSequence = msg.OperationSequence });
+        await _webPubSub.SendCoalescedAsync("manufacturing-ops", "routing-updated", new { @event = "routing-updated", workOrderId = msg.WorkOrderId, operationSequence = msg.OperationSequence });
 
         // Bank: payroll charge for this routing operation
         if (msg.AssignedEmployeeId.HasValue && msg.AssignedHourlyRate > 0)
         {
-            try
+            var laborCost = actualHrs * (decimal)msg.AssignedHourlyRate;
+            if (laborCost > 0m)
             {
-                var laborCost = actualHrs * (decimal)msg.AssignedHourlyRate;
-                await _bank.InitializeAsync();
-                await _bank.PostTransactionAsync(new BankTransactionRequest(
+                await _bank.TryPostAsync(new BankTransactionRequest(
                     CurrencyCode:    "USD",
                     Amount:          -laborCost,
                     Description:     $"Payroll: {msg.AssignedWorkerName ?? "Operator"} \u2014 WO-{msg.WorkOrderId} Op-{msg.OperationSequence} @ Location {msg.LocationId}",
                     ReferenceId:     $"WO-{msg.WorkOrderId}-OP-{msg.OperationSequence}",
-                    TransactionType: "payroll"));
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "[Bank] Failed to record payroll for WO={WorkOrderId} Op={OpSeq} — continuing.",
-                    msg.WorkOrderId, msg.OperationSequence);
+                    Category:        CashCategories.Payroll,
+                    TransactionType: "payroll",
+                    SourceType:      "WorkOrderOperation",
+                    ProductId:       msg.ProductId,
+                    WorkOrderId:     msg.WorkOrderId,
+                    LocationId:      (short)msg.LocationId,
+                    EmployeeId:      msg.AssignedEmployeeId));
             }
         }
 
@@ -338,6 +348,7 @@ public class WorkOrderOperationProcessorFunction
 
         if (isScrapped)
         {
+            BackgroundWorkTelemetry.Outcome("partial");
             int reasonId = scrapConfig.ScrapReasonIds[
                 Random.Shared.Next(scrapConfig.ScrapReasonIds.Length)];
             string reasonName = await _sim.GetScrapReasonNameAsync(reasonId);
@@ -386,13 +397,19 @@ public class WorkOrderOperationProcessorFunction
                 if (standardCost > 0m)
                 {
                     var productName = await GetProductNameAsync(msg.ProductId);
-                    await _bank.InitializeAsync();
-                    await _bank.PostTransactionAsync(new BankTransactionRequest(
+                    await _bank.TryPostAsync(new BankTransactionRequest(
                         CurrencyCode:    "USD",
                         Amount:          -standardCost,
                         Description:     $"Scrap write-off: {productName} \u2014 {reasonName}{(suppVendorId.HasValue ? $" (Supplier: {suppVendorName})" : "")}",
-                        ReferenceId:     $"SCRAP-WO-{msg.WorkOrderId}",
-                        TransactionType: "other"));
+                        ReferenceId:     $"SCRAP-WO-{msg.WorkOrderId}-OP-{msg.OperationSequence}",
+                        Category:        CashCategories.Scrap,
+                        TransactionType: "write-off",
+                        SourceType:      "WorkOrderOperation",
+                        VendorId:        suppVendorId,
+                        ProductId:       msg.ProductId,
+                        WorkOrderId:     msg.WorkOrderId,
+                        LocationId:      (short)msg.LocationId,
+                        EmployeeId:      msg.AssignedEmployeeId));
                 }
             }
             catch (Exception ex)
@@ -405,7 +422,7 @@ public class WorkOrderOperationProcessorFunction
                 msg.WorkOrderId, msg.LocationId, reasonName, isTotalFailure,
                 suppVendorId.HasValue ? $" AttributedVendor={suppVendorId}({suppVendorName})" : "");
 
-            await _webPubSub.SendToGroupAsync("manufacturing-ops", new { @event = "scrap-event", workOrderId = msg.WorkOrderId, productId = msg.ProductId, locationId = msg.LocationId, scrappedQty = 1 });
+            await _webPubSub.SendCoalescedAsync("manufacturing-ops", "scrap-event", new { @event = "scrap-event", workOrderId = msg.WorkOrderId, productId = msg.ProductId, locationId = msg.LocationId, scrappedQty = 1 });
 
             if (isTotalFailure)
             {
@@ -447,7 +464,7 @@ public class WorkOrderOperationProcessorFunction
         // ── All ops done — complete the WorkOrder ─────────────────────────────
         await _sim.CompleteWorkOrderAsync(msg.WorkOrderId);
 
-        await _webPubSub.SendToGroupAsync("manufacturing-ops", new { @event = "wo-completed", workOrderId = msg.WorkOrderId, productId = msg.ProductId });
+        await _webPubSub.SendCoalescedAsync("manufacturing-ops", "wo-completed", new { @event = "wo-completed", workOrderId = msg.WorkOrderId, productId = msg.ProductId });
         await _webPubSub.SendToGroupAsync("warehouse", new { @event = "inventory-updated", productId = msg.ProductId });
 
         // ── Unblock parent assemblies via BOM chain ────────────────────────────
@@ -496,7 +513,7 @@ public class WorkOrderOperationProcessorFunction
             ? TimeSpan.FromDays(7)
             : visibility < TimeSpan.Zero ? TimeSpan.Zero : visibility;
 
-        await queueClient.SendMessageAsync(
+        await queueClient.SendObservedMessageAsync(
             JsonSerializer.Serialize(msg),
             visibilityTimeout: safeVisibility,
             timeToLive: null);

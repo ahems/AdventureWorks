@@ -1,105 +1,121 @@
-# AdventureWorks E-Commerce Application
+---
+title: Storefront app (app/) — React SPA on Azure Static Web Apps
+summary: Component README for the AdventureWorks customer storefront; how to run, build, test, configure and deploy it, with links to the full storefront guide.
+audience: [developer, ai-agent]
+components: [app]
+related: [docs/apps/storefront.md, docs/architecture/realtime-eventing.md, docs/features/monitoring/HEALTH_DIAGNOSTICS.md, docs/operations/deployment.md]
+---
 
-A modern e-commerce web application built with React, TypeScript, and Vite, featuring a GraphQL API integration with the AdventureWorks database.
+# Storefront app (`app/`)
 
-## Features
+The customer-facing AdventureWorks e-shop: browse and search the catalog, manage a
+cart, check out, view orders and receipts, chat with the AI assistant and switch
+between 23 locales. It reads catalog data from the DAB GraphQL API, calls Azure
+Functions for business workflows and signs users in through the api-mcp OAuth server.
+For the page-by-page guide, see **[docs/apps/storefront.md](../docs/apps/storefront.md)**.
 
-- 🛒 Full-featured e-commerce with shopping cart and wishlist
-- 🎨 Modern UI with doodle-style design system
-- 📱 Responsive design for all devices
-- 🔍 Advanced search and filtering
-- 🎯 Product categories and subcategories
-- ⭐ Product reviews and ratings
-- 🔐 User authentication
-- 🌐 GraphQL API integration
-- 🏥 **Health page** (`/health`) — status of all backend services (GraphQL API, MCP, Azure Functions) and the **Seed Job** (whether the database seed has finished; when running, shows “Running for X minutes Y seconds”)
+**Tech and hosting:** React 19, TypeScript, Vite, Tailwind CSS, shadcn/ui and TanStack
+Query, built locally and deployed to **Azure Static Web Apps** (azd service `app`).
 
-## GraphQL API Integration
+## Key folders
 
-This app fetches data from a GraphQL API powered by Microsoft Data API Builder. See [GRAPHQL_INTEGRATION.md](./GRAPHQL_INTEGRATION.md) for detailed documentation.
+| Path | Contents |
+|---|---|
+| `src/pages/`, `src/components/` | Routes and UI components |
+| `src/data/apiService.ts`, `src/hooks/` | GraphQL data service and React Query hooks |
+| `src/hooks/useRealTimeUpdates.ts` | Web PubSub event → query-invalidation dispatcher |
+| `src/locales/` | Bundled translation JSON (23 locales) |
+| `scripts/` | Build-time config generation and `node --test` regression tests |
+| `staticwebapp.config.template.json` | SPA fallback, sitemap redirect and security headers |
 
-### Quick Start
+## Build and test
 
-1. Copy the environment template:
-
-```bash
-cp .env.example .env
-```
-
-2. Update `.env` with your API URL:
-
-```env
-VITE_API_URL=https://your-api-url.azurecontainerapps.io/graphql
-```
-
-3. Install dependencies and run:
+The storefront runs only in Azure; build and test locally, then deploy.
 
 ```bash
-npm install
-npm run dev
+cd app
+npm ci
+npm run build        # generates config.js and builds dist/
+npm run lint
+npm run typecheck    # tsc --noEmit for tsconfig.app.json and tsconfig.node.json
+node --test scripts/*.test.mjs
 ```
 
-## Project info
+The storefront has no `npm test` script; run the `node --test` files directly. The
+cross-frontend live-updates regression is
+`node --experimental-vm-modules --test tests/scripts/test-live-updates.mjs` (from the repo root).
 
-## How can I edit this code?
+## Demo cold starts
 
-There are several ways of editing your application.
+Every new document load shows a full-screen, bike-themed **Demo pit stop** until
+the existing quick health checks pass: a real DAB GraphQL/SQL catalog read,
+Functions liveness, and required dependencies including SQL, storage and MCP/OAuth
+readiness. Shop routes, sign-in, data providers and realtime connections mount only
+afterward; navigating within the ready SPA does not repeat the gate.
 
-**Use your preferred IDE**
+Startup checks retry serially with a five-second pause, have a three-minute total
+deadline, and stop on success, failure or unmount. There is no background keep-warm
+traffic or change to push-based data freshness. A timeout keeps the shop blocked
+and offers a deliberate retry or `/health` diagnostics, which bypasses the gate.
+Optional AI/email capabilities do not block opening and are not invoked by startup.
+The rotating local icons/text respect reduced-motion preferences; startup copy uses
+the common translation namespace (English fallback for untranslated locales).
 
-Clone this repo and push changes.
+The gate also links to the other demo apps (new tab) using `APP_ADMIN_URL` and
+`APP_MANUFACTURING_URL` from runtime `config.js`. `scripts/hooks/predeploy.sh` copies
+these optional azd outputs into `.env.production`. A link is hidden when its value is
+unset or not an absolute `https:` URL.
 
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
+Beside the gate, a shuffled **Things to try** carousel showcases features across the
+shop, Admin and Manufacturing apps. Admin and Manufacturing tips appear only when that
+app's link is configured. Add a tip as a `tips` entry in `StorefrontWarmup.tsx` plus
+`warmup.tips.items.<key>.{title,body,where}` in `src/locales/en/common.json`;
+`scripts/storefront-warmup.test.mjs` checks the two stay in sync.
 
-Follow these steps:
+Run `node --test scripts/storefront-warmup.test.mjs scripts/health-checks.test.mjs`
+for offline startup/readiness regressions. After deployment, open a fresh tab after
+the backend has gone idle: navigation/sign-in must be absent during warm-up, then
+appear automatically after readiness passes. Check a direct `/auth` visit too.
+Verify failure/retry and that no startup requests continue after the shop opens.
 
-```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
+## Browser observability
 
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
+The existing Application Insights browser SDK sends W3C correlation only to configured
+solution API hosts. Request/response header capture is disabled; the outbound
+`telemetrySafety` gate removes URL queries/fragments, normalizes identifier-bearing
+routes and redacts nested/serialized credential and error content.
+React boundaries and query/mutation cache callbacks report failures without changing
+toasts, retries or error screens. HTTP-200 GraphQL errors are distinct from transport
+success. Bounded response inspection is supplemented by GraphQL-client handled errors.
+LCP, INP and CLS are reported once per document when measurable; missing measurements
+are explicitly unavailable. Realtime telemetry records connection outcomes, not messages
+or signed negotiate URLs. `VITE_BUILD_VERSION` identifies a supplied build, otherwise
+version is explicitly unknown. Storefront `/health` remains a separate diagnostics view.
 
-# Step 3: Install the necessary dependencies.
-npm i
+Run `node --test scripts/telemetry-privacy.test.mjs` for all three apps' redaction tests.
 
-# Step 4: Start the development server with auto-reloading and an instant preview.
-npm run dev
+## Configuration
+
+Runtime values come from `window.APP_CONFIG` in `/config.js` (generated during
+`azd deploy`), falling back to `VITE_API_URL`, `VITE_API_FUNCTIONS_URL` and
+`VITE_API_MCP_URL`, which `predeploy.sh` writes to `.env.production`. See
+[runtime configuration](../docs/apps/storefront.md#runtime-configuration) and the
+[environment variables reference](../docs/reference/environment-variables.md).
+
+## Deploy
+
+```bash
+azd deploy app --no-prompt
 ```
 
-**Edit a file directly in GitHub**
-
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
-
-**Use GitHub Codespaces**
-
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
-
-## What technologies are used for this project?
-
-This project is built with:
-
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
-
-## How can I deploy this project?
-
-Deploy using `azd up` — see [QUICKSTART.md](../QUICKSTART.md) for details.
+The predeploy hook writes `.env.production` and `staticwebapp.config.json`; see
+[deployment](../docs/operations/deployment.md).
 
 ## Related docs
 
-- Overall solution architecture and services: [README.md](../README.md)
-- Azure deployment and azd workflow: [QUICKSTART.md](../QUICKSTART.md)
-- Frontend local development details: [app/LOCAL_DEVELOPMENT.md](LOCAL_DEVELOPMENT.md)
-- Data API Builder service and container config: [api/README.md](../api/README.md)
-- Azure Functions and AI/MCP workflows: [api-functions/README.md](../api-functions/README.md)
-- GraphQL naming rules from the AdventureWorks schema: [docs/architecture/DAB_NAMING_CONVENTIONS.md](../docs/architecture/DAB_NAMING_CONVENTIONS.md)
+- [Storefront guide](../docs/apps/storefront.md)
+- [Health diagnostics (`/health`)](../docs/features/monitoring/HEALTH_DIAGNOSTICS.md)
+- [Real-time eventing](../docs/architecture/realtime-eventing.md)
+- [Localization](../docs/features/i18n/localization.md)
+- [DAB naming conventions](../docs/architecture/dab-naming-conventions.md)
+- [Testing strategy](../docs/testing/testing-strategy.md)

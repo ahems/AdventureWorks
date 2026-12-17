@@ -1,5 +1,5 @@
 import { graphqlClient } from "@/lib/graphql-client";
-import { getRestApiUrl } from "@/lib/utils";
+import { fetchAllPages } from "@/lib/graphql-pagination";
 import { trackError } from "@/lib/appInsights";
 import {
   GET_CATEGORIES,
@@ -35,6 +35,8 @@ import {
 // Type definitions for GraphQL responses
 interface GraphQLResponse<T> {
   items: T[];
+  hasNextPage?: boolean | null;
+  endCursor?: string | null;
 }
 
 interface CategoriesResponse {
@@ -376,12 +378,15 @@ const attachInventoryToProducts = async (
     // Fetch inventory data in batches
     const allInventories: ProductInventory[] = [];
     for (const chunk of chunks) {
-      const inventoryData =
-        await graphqlClient.request<ProductInventoriesResponse>(
-          GET_PRODUCTS_INVENTORY,
-          { productIds: chunk },
-        );
-      allInventories.push(...inventoryData.productInventories.items);
+      const inventories = await fetchAllPages(
+        (page) =>
+          graphqlClient.request<ProductInventoriesResponse>(
+            GET_PRODUCTS_INVENTORY,
+            { productIds: chunk, ...page },
+          ),
+        (data) => data.productInventories,
+      );
+      allInventories.push(...inventories);
     }
 
     // Create a map of ProductID -> Total Quantity (sum across all locations)
@@ -507,8 +512,10 @@ export const getProducts = async (
   cultureId: string = "en",
 ): Promise<Product[]> => {
   try {
-    const data = await graphqlClient.request<ProductsResponse>(GET_PRODUCTS);
-    let products = data.products.items;
+    let products = await fetchAllPages(
+      (page) => graphqlClient.request<ProductsResponse>(GET_PRODUCTS, page),
+      (data) => data.products,
+    );
 
     // Always attach discounts (in given culture) and inventory
     products = await attachDiscountsToProducts(products, cultureId);
@@ -628,11 +635,14 @@ export const getProductsBySubcategory = async (
   cultureId: string = "en",
 ): Promise<Product[]> => {
   try {
-    const data = await graphqlClient.request<ProductsResponse>(
-      GET_PRODUCTS_BY_SUBCATEGORY,
-      { subcategoryId },
+    let products = await fetchAllPages(
+      (page) =>
+        graphqlClient.request<ProductsResponse>(GET_PRODUCTS_BY_SUBCATEGORY, {
+          subcategoryId,
+          ...page,
+        }),
+      (data) => data.products,
     );
-    let products = data.products.items;
     products = await attachDiscountsToProducts(products, cultureId);
     products = await attachInventoryToProducts(products);
     return await attachPhotosToProducts(products);
@@ -665,11 +675,14 @@ export const getProductsByCategory = async (
     }
 
     // Then fetch products that belong to any of these subcategories using the 'in' filter
-    const data = await graphqlClient.request<ProductsResponse>(
-      GET_PRODUCTS_BY_SUBCATEGORY_IDS,
-      { subcategoryIds },
+    let products = await fetchAllPages(
+      (page) =>
+        graphqlClient.request<ProductsResponse>(
+          GET_PRODUCTS_BY_SUBCATEGORY_IDS,
+          { subcategoryIds, ...page },
+        ),
+      (data) => data.products,
     );
-    let products = data.products.items;
     products = await attachDiscountsToProducts(products, cultureId);
     products = await attachInventoryToProducts(products);
     return await attachPhotosToProducts(products);
@@ -794,173 +807,13 @@ export const getSaleProducts = async (
   }
 };
 
-// Export arrays for backwards compatibility (these will be loaded asynchronously)
-export let categories: ProductCategory[] = [];
-export let subcategories: ProductSubcategory[] = [];
-export let products: Product[] = [];
-
-// Initialize data on module load (default culture "en" for categories/subcategories)
-(async () => {
-  try {
-    [categories, subcategories, products] = await Promise.all([
-      getCategories("en"),
-      getSubcategories("en"),
-      getProducts(),
-    ]);
-  } catch (error) {
-    trackError("Error initializing data", error, {
-      service: "apiService",
-      context: "moduleInitialization",
-    });
-  }
-})();
-
-// Shopping Cart API Functions
-import {
-  GET_SHOPPING_CART_ITEMS,
-  CREATE_CART_ITEM,
-  UPDATE_CART_ITEM,
-  DELETE_CART_ITEM,
-} from "@/lib/graphql-queries";
-import { ShoppingCartItem } from "@/types/product";
-
-interface ShoppingCartItemsResponse {
-  shoppingCartItems: GraphQLResponse<ShoppingCartItem>;
-}
-
-interface CreateCartItemResponse {
-  createShoppingCartItem: ShoppingCartItem;
-}
-
-interface UpdateCartItemResponse {
-  updateShoppingCartItem: ShoppingCartItem;
-}
-
-interface DeleteCartItemResponse {
-  deleteShoppingCartItem: { ShoppingCartItemID: number };
-}
-
-// Get shopping cart items for a user
-export const getShoppingCartItems = async (
-  shoppingCartId: string,
-): Promise<ShoppingCartItem[]> => {
-  try {
-    const data = await graphqlClient.request<ShoppingCartItemsResponse>(
-      GET_SHOPPING_CART_ITEMS,
-      { shoppingCartId },
-    );
-    return data.shoppingCartItems.items;
-  } catch (error) {
-    trackError("Error fetching shopping cart items", error, {
-      service: "apiService",
-      function: "getShoppingCartItems",
-    });
-    return [];
-  }
-};
-
-// Create a new shopping cart item
-export const createCartItem = async (
-  shoppingCartId: string,
-  productId: number,
-  quantity: number,
-): Promise<ShoppingCartItem | null> => {
-  try {
-    // Use REST API instead of GraphQL to avoid DateTime default value issues
-    const restApiUrl = getRestApiUrl();
-
-    const response = await fetch(`${restApiUrl}/ShoppingCartItem`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        ShoppingCartID: shoppingCartId,
-        ProductID: productId,
-        Quantity: quantity,
-      }),
-    });
-
-    if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`);
-    }
-
-    const data = await response.json();
-    // REST API returns { value: [...] }
-    return data.value && data.value.length > 0 ? data.value[0] : null;
-  } catch (error) {
-    trackError("Error creating cart item", error, {
-      service: "apiService",
-      function: "createCartItem",
-      productId: productId,
-    });
-    return null;
-  }
-};
-
-// Update cart item quantity
-export const updateCartItemQuantity = async (
-  shoppingCartItemId: number,
-  quantity: number,
-): Promise<ShoppingCartItem | null> => {
-  try {
-    const data = await graphqlClient.request<UpdateCartItemResponse>(
-      UPDATE_CART_ITEM,
-      {
-        shoppingCartItemId,
-        item: {
-          Quantity: quantity,
-        },
-      },
-    );
-    return data.updateShoppingCartItem;
-  } catch (error) {
-    trackError("Error updating cart item", error, {
-      service: "apiService",
-      function: "updateCartItemQuantity",
-      shoppingCartItemId: shoppingCartItemId,
-    });
-    return null;
-  }
-};
-
-// Delete a cart item
-export const deleteCartItem = async (
-  shoppingCartItemId: number,
-): Promise<boolean> => {
-  try {
-    await graphqlClient.request<DeleteCartItemResponse>(DELETE_CART_ITEM, {
-      shoppingCartItemId,
-    });
-    return true;
-  } catch (error) {
-    trackError("Error deleting cart item", error, {
-      service: "apiService",
-      function: "deleteCartItem",
-      shoppingCartItemId: shoppingCartItemId,
-    });
-    return false;
-  }
-};
-
-// Delete all cart items for a user
-export const clearShoppingCart = async (
-  shoppingCartId: string,
-): Promise<boolean> => {
-  try {
-    const items = await getShoppingCartItems(shoppingCartId);
-    await Promise.all(
-      items.map((item) => deleteCartItem(item.ShoppingCartItemID)),
-    );
-    return true;
-  } catch (error) {
-    trackError("Error clearing shopping cart", error, {
-      service: "apiService",
-      function: "clearShoppingCart",
-    });
-    return false;
-  }
-};
+export {
+  getShoppingCartItems,
+  createCartItem,
+  updateCartItemQuantity,
+  deleteCartItem,
+  clearShoppingCart,
+} from "@/services/ownedCart";
 
 // Fetch a single large photo on-demand (for fullscreen view)
 // This avoids OutOfMemoryException by loading large photos only when needed

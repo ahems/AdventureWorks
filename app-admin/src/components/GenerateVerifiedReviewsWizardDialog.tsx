@@ -1,4 +1,5 @@
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import React, { useState, useRef, useCallback, useEffect } from "react";
+import { useLiveUpdates } from "@/hooks/useLiveUpdates";
 import { createPortal } from "react-dom";
 import {
   Star,
@@ -20,7 +21,17 @@ import {
 
 type Step = "configure" | "running" | "done";
 
-const GenerateVerifiedReviewsWizardDialog: React.FC = () => {
+interface GenerateVerifiedReviewsWizardDialogProps {
+  /** "card" for launch grids, "button" for page toolbars. */
+  variant?: "card" | "button";
+  /** Opens the wizard on mount, e.g. from a `?wizard=generate` deep link. */
+  defaultOpen?: boolean;
+}
+
+const GenerateVerifiedReviewsWizardDialog: React.FC<GenerateVerifiedReviewsWizardDialogProps> = ({
+  variant = "card",
+  defaultOpen = false,
+} = {}) => {
   const [isOpen, setIsOpen] = useState(false);
   const [step, setStep] = useState<Step>("configure");
 
@@ -39,7 +50,6 @@ const GenerateVerifiedReviewsWizardDialog: React.FC = () => {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const isStarting = useRef(false);
-  const pollTimer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // ── helpers ─────────────────────────────────────────────────────────────
 
@@ -65,25 +75,18 @@ const GenerateVerifiedReviewsWizardDialog: React.FC = () => {
     setIsOpen(true);
     setStep("configure");
     setErrorMessage(null);
-    try {
-      const status = await getVerifiedReviewsJobStatus();
-      if (status.isRunning) {
-        setExistingJobRunning(true);
-        setJobState(status);
-      } else {
-        setExistingJobRunning(false);
-      }
-    } catch {
-      /* non-critical */
-    }
     await fetchSummary();
   }, [fetchSummary]);
 
-  const handleClose = useCallback(() => {
-    if (pollTimer.current) {
-      clearInterval(pollTimer.current);
-      pollTimer.current = null;
+  const autoOpened = useRef(false);
+  useEffect(() => {
+    if (defaultOpen && !autoOpened.current) {
+      autoOpened.current = true;
+      void handleOpen();
     }
+  }, [defaultOpen, handleOpen]);
+
+  const handleClose = useCallback(() => {
     setIsOpen(false);
     setStep("configure");
     setSummary(null);
@@ -94,28 +97,19 @@ const GenerateVerifiedReviewsWizardDialog: React.FC = () => {
     isStarting.current = false;
   }, []);
 
-  const startPolling = useCallback(() => {
-    if (pollTimer.current) clearInterval(pollTimer.current);
-    pollTimer.current = setInterval(async () => {
-      try {
-        const status = await getVerifiedReviewsJobStatus();
-        setJobState(status);
-        if (!status.isRunning) {
-          clearInterval(pollTimer.current!);
-          pollTimer.current = null;
-          setStep("done");
-        }
-      } catch {
-        /* ignore poll errors */
-      }
-    }, 3000);
+  const refreshJobStatus = useCallback(async () => {
+    try {
+      const status = await getVerifiedReviewsJobStatus();
+      if (isStarting.current) return;
+      setJobState(status);
+      setExistingJobRunning(status.isRunning);
+      if (!status.isRunning) setStep(current => current === "running" ? "done" : current);
+      setErrorMessage(status.lastError);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Unable to load generation status.");
+    }
   }, []);
-
-  useEffect(() => {
-    return () => {
-      if (pollTimer.current) clearInterval(pollTimer.current);
-    };
-  }, []);
+  useLiveUpdates(["reviews"], refreshJobStatus, isOpen);
 
   const handleStart = useCallback(async () => {
     if (!summary || summary.qualifyingProductCount === 0 || isStarting.current)
@@ -130,6 +124,8 @@ const GenerateVerifiedReviewsWizardDialog: React.FC = () => {
       );
       const initialState: VerifiedReviewsJobState = {
         isRunning: true,
+        isStale: false,
+        jobId: result.jobId,
         productId: 0,
         productName: "",
         processedCount: 0,
@@ -137,10 +133,12 @@ const GenerateVerifiedReviewsWizardDialog: React.FC = () => {
         productsProcessed: 0,
         productsTotal: result.productsTotal,
         startedAt: new Date().toISOString(),
+        lastProgressAt: null,
         lastError: null,
       };
       setJobState(initialState);
-      startPolling();
+      isStarting.current = false;
+      await refreshJobStatus();
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : "Failed to start generation";
@@ -149,7 +147,7 @@ const GenerateVerifiedReviewsWizardDialog: React.FC = () => {
       isStarting.current = false;
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [summary, productCount, reviewsPerProduct, startPolling]);
+  }, [summary, productCount, reviewsPerProduct, refreshJobStatus]);
 
   // ── derived values ───────────────────────────────────────────────────────
 
@@ -158,14 +156,30 @@ const GenerateVerifiedReviewsWizardDialog: React.FC = () => {
   const effectiveProductCount = Math.max(1, Math.min(productCount || maxProducts, maxProducts));
   const effectiveReviewsPerProduct = Math.max(1, Math.min(reviewsPerProduct, Math.max(1, maxPerProduct)));
   const isAllProducts = maxProducts > 0 && effectiveProductCount === maxProducts;
+  const isIncomplete = jobState !== null &&
+    (jobState.processedCount < jobState.totalCount ||
+      jobState.productsProcessed < jobState.productsTotal);
 
   const canStart =
     !summaryLoading &&
-    !existingJobRunning &&
+    (!existingJobRunning || jobState?.isStale === true) &&
     summary !== null &&
     summary.qualifyingProductCount > 0;
 
   // ── card trigger (closed state) ──────────────────────────────────────────
+
+  if (!isOpen && variant === "button") {
+    return (
+      <button
+        type="button"
+        onClick={handleOpen}
+        className="inline-flex items-center gap-1 h-8 px-3 rounded-md border border-input bg-background font-doodle text-sm hover:bg-accent"
+      >
+        <Star className="w-4 h-4" />
+        Generate Verified Reviews
+      </button>
+    );
+  }
 
   if (!isOpen) {
     return (
@@ -232,7 +246,8 @@ const GenerateVerifiedReviewsWizardDialog: React.FC = () => {
                 const minutesSinceActivity = lastActivity
                   ? (Date.now() - new Date(lastActivity).getTime()) / 60_000
                   : null;
-                const appearsStuck = minutesSinceActivity !== null && minutesSinceActivity > 10;
+                const appearsStuck = jobState.isStale === true ||
+                  (minutesSinceActivity !== null && minutesSinceActivity > 10);
                 return (
                   <div className={`flex items-start gap-3 p-3 border-2 rounded-xl ${
                     appearsStuck
@@ -252,28 +267,9 @@ const GenerateVerifiedReviewsWizardDialog: React.FC = () => {
                           : ""}
                         {jobState.processedCount}/{jobState.totalCount} reviews.
                         {appearsStuck
-                          ? ` No progress for ${Math.round(minutesSinceActivity!)} min.`
+                          ? ` No progress for ${Math.round(minutesSinceActivity ?? 10)} min. It is released automatically, or you can start a new generation to replace it.`
                           : " Wait for it to finish before starting a new one."}
                       </p>
-                      {appearsStuck && (
-                        <button
-                          onClick={async () => {
-                            // Calling GET /status triggers the backend auto-reset for orphaned jobs
-                            try {
-                              const fresh = await getVerifiedReviewsJobStatus();
-                              if (!fresh.isRunning) {
-                                setExistingJobRunning(false);
-                                setJobState(null);
-                              } else {
-                                setJobState(fresh);
-                              }
-                            } catch { /* ignore */ }
-                          }}
-                          className="mt-2 text-xs underline text-red-600 hover:no-underline"
-                        >
-                          Check again &amp; clear if resolved
-                        </button>
-                      )}
                     </div>
                   </div>
                 );
@@ -527,17 +523,18 @@ const GenerateVerifiedReviewsWizardDialog: React.FC = () => {
           {/* ── Done step ── */}
           {step === "done" && jobState && (
             <div className="space-y-4 text-center">
-              <CheckCircle className="w-14 h-14 text-doodle-green mx-auto" />
+              {isIncomplete
+                ? <AlertTriangle className="w-14 h-14 text-yellow-600 mx-auto" />
+                : <CheckCircle className="w-14 h-14 text-doodle-green mx-auto" />}
               <div>
-                <p className="font-doodle text-lg font-bold text-doodle-text">Done!</p>
+                <p className="font-doodle text-lg font-bold text-doodle-text">
+                  {isIncomplete ? "Generation stopped" : "Done!"}
+                </p>
                 <p className="font-doodle text-sm text-doodle-text/70 mt-1">
-                  Generated{" "}
-                  <strong>{jobState.processedCount.toLocaleString()}</strong>{" "}
-                  verified {jobState.processedCount === 1 ? "review" : "reviews"}{" "}
-                  across{" "}
-                  <strong>{jobState.productsTotal.toLocaleString()}</strong>{" "}
-                  {jobState.productsTotal === 1 ? "product" : "products"} using
-                  real customer identities from delivered orders.
+                  Processed <strong>{jobState.processedCount.toLocaleString()}</strong>{" "}
+                  of <strong>{jobState.totalCount.toLocaleString()}</strong> review requests.{" "}
+                  <strong>{jobState.productsProcessed.toLocaleString()}</strong>{" "}
+                  of <strong>{jobState.productsTotal.toLocaleString()}</strong> products completed.
                 </p>
               </div>
 
@@ -545,7 +542,8 @@ const GenerateVerifiedReviewsWizardDialog: React.FC = () => {
                 <div className="flex items-start gap-2 p-2 bg-yellow-50 border border-yellow-300 rounded-lg text-left">
                   <AlertTriangle className="w-4 h-4 text-yellow-600 shrink-0 mt-0.5" />
                   <p className="font-doodle text-xs text-yellow-700">
-                    Some reviews may have failed: {jobState.lastError}
+                    {isIncomplete ? "Generation stopped: " : "Some reviews may have failed: "}
+                    {jobState.lastError}
                   </p>
                 </div>
               )}

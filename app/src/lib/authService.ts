@@ -1,7 +1,17 @@
 import { graphqlClient } from "./graphql-client";
 import { gql } from "graphql-request";
-import { getFunctionsApiUrl, getRestApiUrl } from "./utils";
+import { getFunctionsApiUrl } from "./utils";
+import {
+  clearEshopOAuthSession,
+  signInWithEshopCredentials,
+  signInAsRandomDemoUser,
+  getEshopAccessToken,
+  DemoSignInError,
+  type DemoSignInFailure,
+} from "@/services/eshopOAuth";
+import { decodeTokenClaims } from "@/services/dabAuth";
 import { trackError } from "@/lib/appInsights";
+import { functionsFetch } from "@/services/functionsAuth";
 
 export interface AuthUser {
   businessEntityId: number;
@@ -14,6 +24,7 @@ export interface AuthUser {
 export interface AuthResult {
   success: boolean;
   error?: string;
+  errorCode?: DemoSignInFailure;
   user?: AuthUser;
 }
 
@@ -42,28 +53,6 @@ interface CheckUserLoginResponse {
 interface GetPersonByIdResponse {
   people: {
     items: PersonItem[];
-  };
-}
-
-interface CreateBusinessEntityResponse {
-  createBusinessEntity: {
-    BusinessEntityID: number;
-  };
-}
-
-interface CreatePersonResponse {
-  createPerson: {
-    BusinessEntityID: number;
-    FirstName: string;
-    LastName: string;
-  };
-}
-
-interface CreateEmailAddressResponse {
-  createEmailAddress: {
-    EmailAddressID: number;
-    BusinessEntityID: number;
-    EmailAddress: string;
   };
 }
 
@@ -106,47 +95,6 @@ const GET_PERSON_BY_ID = gql`
   }
 `;
 
-const CREATE_BUSINESS_ENTITY = gql`
-  mutation CreateBusinessEntity {
-    createBusinessEntity(item: {}) {
-      BusinessEntityID
-    }
-  }
-`;
-
-const CREATE_PERSON = gql`
-  mutation CreatePerson(
-    $businessEntityId: Int!
-    $firstName: String!
-    $lastName: String!
-  ) {
-    createPerson(
-      item: {
-        BusinessEntityID: $businessEntityId
-        FirstName: $firstName
-        LastName: $lastName
-        PersonType: "IN"
-      }
-    ) {
-      BusinessEntityID
-      FirstName
-      LastName
-    }
-  }
-`;
-
-const CREATE_EMAIL_ADDRESS = gql`
-  mutation CreateEmailAddress($businessEntityId: Int!, $emailAddress: String!) {
-    createEmailAddress(
-      item: { BusinessEntityID: $businessEntityId, EmailAddress: $emailAddress }
-    ) {
-      EmailAddressID
-      BusinessEntityID
-      EmailAddress
-    }
-  }
-`;
-
 const UPDATE_PERSON = gql`
   mutation UpdatePerson(
     $businessEntityId: Int!
@@ -184,6 +132,8 @@ export async function loginUser(
   password: string,
 ): Promise<AuthResult> {
   try {
+    await signInWithEshopCredentials(email, password);
+
     // Check if user exists
     const response = await graphqlClient.request<CheckUserLoginResponse>(
       CHECK_USER_LOGIN,
@@ -195,6 +145,7 @@ export async function loginUser(
     const emailAddresses = response.emailAddresses?.items || [];
 
     if (emailAddresses.length === 0) {
+      clearEshopOAuthSession();
       return {
         success: false,
         error: "No account found with this email address.",
@@ -203,68 +154,77 @@ export async function loginUser(
 
     const emailAddress = emailAddresses[0];
 
-    // Verify password using password functions API
-    const functionsUrl = getFunctionsApiUrl();
-    const verifyResponse = await fetch(`${functionsUrl}/api/password/verify`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        businessEntityID: emailAddress.BusinessEntityID,
-        password: password,
-      }),
-    });
-
-    if (!verifyResponse.ok) {
-      return {
-        success: false,
-        error: "An error occurred during login. Please try again.",
-      };
-    }
-
-    const verifyResult = await verifyResponse.json();
-
-    if (!verifyResult.isValid) {
-      return {
-        success: false,
-        error: "Invalid email or password.",
-      };
-    }
-
-    // Get person details
-    const personResponse = await graphqlClient.request<GetPersonByIdResponse>(
-      GET_PERSON_BY_ID,
-      {
-        businessEntityId: emailAddress.BusinessEntityID,
-      },
-    );
-
-    const person = personResponse.people?.items?.[0];
-
-    if (!person) {
-      return {
-        success: false,
-        error: "Account data not found.",
-      };
-    }
-
-    return {
-      success: true,
-      user: {
-        businessEntityId: person.BusinessEntityID,
-        email: email,
-        firstName: person.FirstName,
-        lastName: person.LastName,
-        emailAddressId: emailAddress.EmailAddressID,
-      },
-    };
+    return await loadUserProfile(emailAddress.BusinessEntityID, emailAddress);
   } catch (error) {
+    clearEshopOAuthSession();
     trackError("Login error", error, {
       service: "authService",
       function: "loginUser",
     });
     return {
       success: false,
-      error: "An error occurred during login. Please try again.",
+      error:
+        error instanceof Error && error.message.startsWith("Sign-in failed.")
+          ? error.message
+          : "An error occurred during login. Please try again.",
+    };
+  }
+}
+
+async function loadUserProfile(
+  businessEntityId: number,
+  loginEmail?: EmailAddressItem,
+): Promise<AuthResult> {
+  const personResponse = await graphqlClient.request<GetPersonByIdResponse>(
+    GET_PERSON_BY_ID,
+    { businessEntityId },
+  );
+
+  const person = personResponse.people?.items?.[0];
+
+  const emailAddress = loginEmail ?? person?.emailAddresses?.items
+    .filter(item => item.EmailAddress?.trim())
+    .sort((a, b) => a.EmailAddressID - b.EmailAddressID)[0];
+
+  if (!person || person.BusinessEntityID !== businessEntityId || !emailAddress) {
+    clearEshopOAuthSession();
+    return {
+      success: false,
+      error: "Account data not found.",
+    };
+  }
+
+  return {
+    success: true,
+    user: {
+      businessEntityId: person.BusinessEntityID,
+      email: emailAddress.EmailAddress,
+      firstName: person.FirstName,
+      lastName: person.LastName,
+      emailAddressId: emailAddress.EmailAddressID,
+    },
+  };
+}
+
+export async function loginRandomDemoUser(locale: string): Promise<AuthResult> {
+  try {
+    await signInAsRandomDemoUser(locale);
+    const token = await getEshopAccessToken("dab");
+    const claims = token ? decodeTokenClaims(token) : null;
+    const businessEntityId = Number(claims?.business_entity_id);
+    if (!Number.isSafeInteger(businessEntityId) || businessEntityId <= 0 || claims?.category !== "consumer") {
+      throw new Error("The demo session has no valid consumer identity.");
+    }
+    return await loadUserProfile(businessEntityId);
+  } catch (error) {
+    clearEshopOAuthSession();
+    trackError("Random demo login error", error, {
+      service: "authService",
+      function: "loginRandomDemoUser",
+    });
+    return {
+      success: false,
+      errorCode: error instanceof DemoSignInError ? error.code : "failed",
     };
   }
 }
@@ -290,99 +250,61 @@ export async function signupUser(
 
   async function doSignup(): Promise<AuthResult> {
     try {
-      // Check if user already exists
-      const checkResponse = await graphqlClient.request<CheckUserLoginResponse>(
-        CHECK_USER_LOGIN,
-        {
-          email,
-        },
-      );
-      const existingEmails = checkResponse.emailAddresses?.items || [];
-
-      if (existingEmails.length > 0) {
-        return {
-          success: false,
-          error: "An account with this email already exists.",
-        };
-      }
-
-      // Create business entity first (required by Person table)
-      const businessEntityResponse =
-        await graphqlClient.request<CreateBusinessEntityResponse>(
-          CREATE_BUSINESS_ENTITY,
-        );
-
-      const businessEntityId =
-        businessEntityResponse.createBusinessEntity.BusinessEntityID;
-
-      // Create person record
-      const personResponse = await graphqlClient.request<CreatePersonResponse>(
-        CREATE_PERSON,
-        {
-          businessEntityId,
-          firstName,
-          lastName,
-        },
-      );
-
-      const newPerson = personResponse.createPerson;
-
-      if (!newPerson) {
-        return {
-          success: false,
-          error: "Failed to create account. Please try again.",
-        };
-      }
-
-      // Create email address record
-      const emailResponse =
-        await graphqlClient.request<CreateEmailAddressResponse>(
-          CREATE_EMAIL_ADDRESS,
-          {
-            businessEntityId: newPerson.BusinessEntityID,
-            emailAddress: email,
-          },
-        );
-
-      const newEmailAddress = emailResponse.createEmailAddress;
-
-      // Create password using password functions API (timeout for cold start / hung backend)
+      // One server-side transaction creates BusinessEntity, Person, EmailAddress and the
+      // hashed password, so the identity tables need no anonymous DAB access.
       const functionsUrl = getFunctionsApiUrl();
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 75000);
-      let passwordResponse: Response;
+      let signupResponse: Response;
       try {
-        passwordResponse = await fetch(`${functionsUrl}/api/password`, {
+        signupResponse = await fetch(`${functionsUrl}/api/signup`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            businessEntityID: newPerson.BusinessEntityID,
-            password: password,
-          }),
+          body: JSON.stringify({ email, password, firstName, lastName }),
           signal: controller.signal,
         });
       } finally {
         clearTimeout(timeoutId);
       }
 
-      if (!passwordResponse.ok) {
+      if (signupResponse.status === 409) {
         return {
           success: false,
-          error: "Failed to create account password. Please try again.",
+          error: "An account with this email already exists.",
         };
       }
+      if (!signupResponse.ok) {
+        const body = await signupResponse.json().catch(() => null);
+        return {
+          success: false,
+          error:
+            signupResponse.status === 400 && body?.error
+              ? body.error
+              : "Failed to create account. Please try again.",
+        };
+      }
+
+      const created = (await signupResponse.json()) as {
+        businessEntityId: number;
+        emailAddressId: number;
+        firstName: string;
+        lastName: string;
+      };
+
+      await signInWithEshopCredentials(email, password);
 
       return {
         success: true,
         user: {
-          businessEntityId: newPerson.BusinessEntityID,
-          email: email,
-          firstName: newPerson.FirstName,
-          lastName: newPerson.LastName,
-          emailAddressId: newEmailAddress?.EmailAddressID,
+          businessEntityId: created.businessEntityId,
+          email,
+          firstName: created.firstName,
+          lastName: created.lastName,
+          emailAddressId: created.emailAddressId,
         },
       };
     } catch (error) {
+      clearEshopOAuthSession();
       trackError("Signup error", error, {
         service: "authService",
         function: "signupUser",
@@ -475,7 +397,9 @@ export async function changePassword(
     const functionsUrl = getFunctionsApiUrl();
 
     // First verify the current password
-    const verifyResponse = await fetch(`${functionsUrl}/api/password/verify`, {
+    // Both calls carry the consumer's Functions token; the API only lets a consumer
+    // verify or change their own password.
+    const verifyResponse = await functionsFetch(`${functionsUrl}/api/password/verify`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -501,7 +425,7 @@ export async function changePassword(
     }
 
     // Update to new password
-    const updateResponse = await fetch(`${functionsUrl}/api/password`, {
+    const updateResponse = await functionsFetch(`${functionsUrl}/api/password`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -530,304 +454,6 @@ export async function changePassword(
       success: false,
       error:
         "An error occurred while changing your password. Please try again.",
-    };
-  }
-}
-
-/**
- * Delete user account and all associated data
- * This includes: Person, EmailAddresses, Addresses, Orders, Shopping Cart, Password
- */
-export async function deleteAccount(
-  businessEntityId: number,
-): Promise<AuthResult> {
-  try {
-    const functionsUrl = getFunctionsApiUrl();
-    const restApiUrl = getRestApiUrl();
-
-    // Delete in order to handle foreign key constraints
-
-    // 1. Delete shopping cart items
-    try {
-      const cartResponse = await fetch(
-        `${restApiUrl}/ShoppingCartItem?$filter=ShoppingCartID eq '${businessEntityId}'`,
-      );
-      if (cartResponse.ok) {
-        const cartData = await cartResponse.json();
-        const cartItems = cartData.value || [];
-        for (const item of cartItems) {
-          await fetch(
-            `${restApiUrl}/ShoppingCartItem/ShoppingCartItemID/${item.ShoppingCartItemID}`,
-            { method: "DELETE" },
-          );
-        }
-      }
-    } catch (error) {
-      trackError(
-        "Error deleting shopping cart items during account deletion",
-        error as Error,
-        {
-          service: "authService",
-          operation: "deleteAccount",
-          businessEntityId: businessEntityId.toString(),
-        },
-      );
-    }
-
-    // 2. Delete sales order details, then orders (if customer exists)
-    try {
-      // First get Customer ID
-      const customerResponse = await fetch(
-        `${restApiUrl}/Customer?$filter=PersonID eq ${businessEntityId}`,
-      );
-      if (customerResponse.ok) {
-        const customerData = await customerResponse.json();
-        const customer = customerData.value?.[0];
-        if (customer) {
-          // Get all orders for this customer
-          const ordersResponse = await fetch(
-            `${restApiUrl}/SalesOrderHeader?$filter=CustomerID eq ${customer.CustomerID}`,
-          );
-          if (ordersResponse.ok) {
-            const ordersData = await ordersResponse.json();
-            const orders = ordersData.value || [];
-
-            for (const order of orders) {
-              // Delete order details first
-              const detailsResponse = await fetch(
-                `${restApiUrl}/SalesOrderDetail?$filter=SalesOrderID eq ${order.SalesOrderID}`,
-              );
-              if (detailsResponse.ok) {
-                const detailsData = await detailsResponse.json();
-                const details = detailsData.value || [];
-                for (const detail of details) {
-                  await fetch(
-                    `${restApiUrl}/SalesOrderDetail/SalesOrderID/${detail.SalesOrderID}/SalesOrderDetailID/${detail.SalesOrderDetailID}`,
-                    { method: "DELETE" },
-                  );
-                }
-              }
-
-              // Delete order header
-              await fetch(
-                `${restApiUrl}/SalesOrderHeader/SalesOrderID/${order.SalesOrderID}`,
-                { method: "DELETE" },
-              );
-            }
-          }
-
-          // Delete customer
-          await fetch(
-            `${restApiUrl}/Customer/CustomerID/${customer.CustomerID}`,
-            { method: "DELETE" },
-          );
-        }
-      }
-    } catch (error) {
-      trackError(
-        "Error deleting orders/customer during account deletion",
-        error as Error,
-        {
-          service: "authService",
-          operation: "deleteAccount",
-          businessEntityId: businessEntityId.toString(),
-        },
-      );
-    }
-
-    // 3. Delete addresses
-    try {
-      // Get BusinessEntityAddress links
-      const beaResponse = await fetch(
-        `${restApiUrl}/BusinessEntityAddress?$filter=BusinessEntityID eq ${businessEntityId}`,
-      );
-      if (beaResponse.ok) {
-        const beaData = await beaResponse.json();
-        const beaLinks = beaData.value || [];
-
-        for (const link of beaLinks) {
-          // Delete BusinessEntityAddress link
-          await fetch(
-            `${restApiUrl}/BusinessEntityAddress/BusinessEntityID/${link.BusinessEntityID}/AddressID/${link.AddressID}/AddressTypeID/${link.AddressTypeID}`,
-            { method: "DELETE" },
-          );
-
-          // Delete the address itself from Functions API
-          try {
-            await fetch(`${functionsUrl}/api/addresses/${link.AddressID}`, {
-              method: "DELETE",
-            });
-          } catch (error) {
-            trackError(
-              "Error deleting individual address during account deletion",
-              error as Error,
-              {
-                service: "authService",
-                operation: "deleteAccount",
-                addressId: link.AddressID?.toString() || "unknown",
-              },
-            );
-          }
-        }
-      }
-    } catch (error) {
-      trackError(
-        "Error deleting addresses during account deletion",
-        error as Error,
-        {
-          service: "authService",
-          operation: "deleteAccount",
-          businessEntityId: businessEntityId.toString(),
-        },
-      );
-    }
-
-    // 4. Delete phone numbers
-    try {
-      const phoneResponse = await fetch(
-        `${restApiUrl}/PersonPhone?$filter=BusinessEntityID eq ${businessEntityId}`,
-      );
-      if (phoneResponse.ok) {
-        const phoneData = await phoneResponse.json();
-        const phones = phoneData.value || [];
-        for (const phone of phones) {
-          await fetch(
-            `${restApiUrl}/PersonPhone/BusinessEntityID/${phone.BusinessEntityID}/PhoneNumber/${encodeURIComponent(phone.PhoneNumber)}/PhoneNumberTypeID/${phone.PhoneNumberTypeID}`,
-            { method: "DELETE" },
-          );
-        }
-      }
-    } catch (error) {
-      trackError(
-        "Error deleting phone numbers during account deletion",
-        error as Error,
-        {
-          service: "authService",
-          operation: "deleteAccount",
-          businessEntityId: businessEntityId.toString(),
-        },
-      );
-    }
-
-    // 5. Delete email addresses
-    try {
-      const emailResponse = await fetch(
-        `${restApiUrl}/EmailAddress?$filter=BusinessEntityID eq ${businessEntityId}`,
-      );
-      if (emailResponse.ok) {
-        const emailData = await emailResponse.json();
-        const emails = emailData.value || [];
-        for (const email of emails) {
-          // Use GraphQL mutation for delete to handle composite keys properly
-          const DELETE_EMAIL = gql`
-            mutation DeleteEmail(
-              $businessEntityId: Int!
-              $emailAddressId: Int!
-            ) {
-              deleteEmailAddress(
-                BusinessEntityID: $businessEntityId
-                EmailAddressID: $emailAddressId
-              ) {
-                EmailAddressID
-              }
-            }
-          `;
-          await graphqlClient.request(DELETE_EMAIL, {
-            businessEntityId: businessEntityId,
-            emailAddressId: email.EmailAddressID,
-          });
-        }
-      }
-    } catch (error) {
-      trackError(
-        "Error deleting email addresses during account deletion",
-        error as Error,
-        {
-          service: "authService",
-          operation: "deleteAccount",
-          businessEntityId: businessEntityId.toString(),
-        },
-      );
-    }
-
-    // 6. Delete password
-    try {
-      await fetch(
-        `${restApiUrl}/Password/BusinessEntityID/${businessEntityId}`,
-        { method: "DELETE" },
-      );
-    } catch (error) {
-      trackError(
-        "Error deleting password during account deletion",
-        error as Error,
-        {
-          service: "authService",
-          operation: "deleteAccount",
-          businessEntityId: businessEntityId.toString(),
-        },
-      );
-    }
-
-    // 7. Delete Person record (use GraphQL to ensure proper key handling)
-    try {
-      const DELETE_PERSON = gql`
-        mutation DeletePerson($businessEntityId: Int!) {
-          deletePerson(BusinessEntityID: $businessEntityId) {
-            BusinessEntityID
-          }
-        }
-      `;
-      await graphqlClient.request(DELETE_PERSON, {
-        businessEntityId: businessEntityId,
-      });
-    } catch (error) {
-      trackError(
-        "Error deleting person record during account deletion",
-        error as Error,
-        {
-          service: "authService",
-          operation: "deleteAccount",
-          businessEntityId: businessEntityId.toString(),
-        },
-      );
-    }
-
-    // 8. Delete BusinessEntity (use GraphQL to ensure proper key handling)
-    try {
-      const DELETE_BUSINESS_ENTITY = gql`
-        mutation DeleteBusinessEntity($businessEntityId: Int!) {
-          deleteBusinessEntity(BusinessEntityID: $businessEntityId) {
-            BusinessEntityID
-          }
-        }
-      `;
-      await graphqlClient.request(DELETE_BUSINESS_ENTITY, {
-        businessEntityId: businessEntityId,
-      });
-    } catch (error) {
-      trackError(
-        "Error deleting business entity during account deletion",
-        error as Error,
-        {
-          service: "authService",
-          operation: "deleteAccount",
-          businessEntityId: businessEntityId.toString(),
-        },
-      );
-    }
-
-    return {
-      success: true,
-    };
-  } catch (error) {
-    trackError("Account deletion failed", error as Error, {
-      service: "authService",
-      operation: "deleteAccount",
-      businessEntityId: businessEntityId.toString(),
-    });
-    return {
-      success: false,
-      error: "An error occurred while deleting your account. Please try again.",
     };
   }
 }

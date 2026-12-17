@@ -6,6 +6,8 @@ import { gql } from "graphql-request";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { getFunctionsApiUrl } from "@/lib/utils";
+import { functionsFetch } from "@/services/functionsAuth";
+import { fetchOwnedOrderDetails } from "@/services/orderDetails";
 import { graphqlClient } from "@/lib/graphql-client";
 import { trackError, trackEvent } from "@/lib/appInsights";
 import { CURRENCY_SYMBOLS } from "@/lib/currencies";
@@ -26,19 +28,6 @@ const GET_ORDER_BY_PK = gql`
       CustomerID
       shipMethod {
         Name
-      }
-      salesOrderDetails {
-        items {
-          ProductID
-          OrderQty
-          UnitPrice
-          UnitPriceDiscount
-          LineTotal
-          product {
-            ProductID
-            Name
-          }
-        }
       }
     }
   }
@@ -232,16 +221,6 @@ const OrderConfirmationPage: React.FC = () => {
             ShipToAddressID: number;
             CustomerID: number;
             shipMethod: { Name: string } | null;
-            salesOrderDetails: {
-              items: Array<{
-                ProductID: number;
-                OrderQty: number;
-                UnitPrice: number;
-                UnitPriceDiscount: number;
-                LineTotal: number;
-                product: { ProductID: number; Name: string } | null;
-              }>;
-            };
           } | null;
         }>(GET_ORDER_BY_PK, { salesOrderId });
 
@@ -254,6 +233,8 @@ const OrderConfirmationPage: React.FC = () => {
           setLoading(false);
           return;
         }
+
+        const orderDetails = await fetchOwnedOrderDetails([salesOrderId]);
 
         // Fetch shipping address from Azure Functions API (Address is not in DAB)
         const shipToAddressId = Number(orderData.ShipToAddressID);
@@ -269,7 +250,7 @@ const OrderConfirmationPage: React.FC = () => {
         if (Number.isInteger(shipToAddressId) && shipToAddressId > 0) {
           const functionsApiUrl = getFunctionsApiUrl();
           const addressApiUrl = `${functionsApiUrl}/api/addresses/${shipToAddressId}`;
-          const addressRes = await fetch(addressApiUrl);
+          const addressRes = await functionsFetch(addressApiUrl);
           if (addressRes.ok) {
             // Functions API uses camelCase (JsonNamingPolicy.CamelCase)
             const raw = (await addressRes.json()) as Record<string, unknown>;
@@ -398,12 +379,12 @@ const OrderConfirmationPage: React.FC = () => {
         const order: Order = {
           id: orderId,
           salesOrderNumber: orderData.SalesOrderNumber,
-          items: orderData.salesOrderDetails.items.map((detail) => ({
-            ProductID: detail.ProductID,
-            Name: detail.product?.Name || "Unknown Product",
-            ListPrice: detail.UnitPrice,
-            quantity: detail.OrderQty,
-            discount: detail.UnitPriceDiscount,
+          items: orderDetails.map((detail) => ({
+            ProductID: detail.productId,
+            Name: detail.productName,
+            ListPrice: detail.unitPrice,
+            quantity: detail.orderQty,
+            discount: detail.unitPriceDiscount,
           })),
           shipping: {
             firstName,
@@ -433,7 +414,7 @@ const OrderConfirmationPage: React.FC = () => {
         localStorage.removeItem("checkout_email_id");
 
         // Post-order processing (receipt generation, status pipeline, and manufacturing agent)
-        // is now handled server-side by OrderPlacedSqlTrigger via SQL Change Tracking.
+        // is handled server-side by the Functions DatabaseChanges trigger via SQL Change Event Streaming.
       } catch (error) {
         trackError("Error fetching order", error, {
           page: "OrderConfirmationPage",
@@ -578,7 +559,7 @@ const OrderConfirmationPage: React.FC = () => {
                 {t("orderTracking.continueShopping")}
               </Link>
               <Link
-                to="/orders"
+                to="/account"
                 className="font-doodle text-center py-3 px-4 rounded-lg border border-doodle-border text-doodle-text hover:bg-doodle-bg/5 transition-colors"
               >
                 {t("orderTracking.viewOrders")}

@@ -1,4 +1,5 @@
 import React from "react";
+import { useLiveUpdates } from "@/hooks/useLiveUpdates";
 import { Link } from "react-router-dom";
 import {
   Bot,
@@ -18,6 +19,7 @@ import { Slider } from "@/components/ui/slider";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import AdminHeader from "@/components/AdminHeader";
+import ActivityHistory from "@/components/ActivityHistory";
 import Footer from "@/components/Footer";
 import {
   getAutoPromotionConfig,
@@ -26,8 +28,8 @@ import {
   type AutoPromotionConfig,
 } from "@/services/utilityService";
 import { toast } from "@/hooks/use-toast";
-
-const POLL_INTERVAL_MS = 30_000;
+import { useCan } from "@/hooks/useCan";
+import { Scopes } from "@/lib/permissions";
 
 function formatTimestamp(iso: string | null): string {
   if (!iso) return "Never";
@@ -38,6 +40,8 @@ function formatTimestamp(iso: string | null): string {
 }
 
 export default function AutoPromotionsPage() {
+  // Saving the config and resetting counters require admin.write.
+  const canWrite = useCan(Scopes.AdminWrite);
   const [config, setConfig] = React.useState<AutoPromotionConfig | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [saving, setSaving] = React.useState(false);
@@ -73,11 +77,7 @@ export default function AutoPromotionsPage() {
     }
   }, []);
 
-  React.useEffect(() => {
-    fetchConfig();
-    const id = setInterval(fetchConfig, POLL_INTERVAL_MS);
-    return () => clearInterval(id);
-  }, [fetchConfig]);
+  useLiveUpdates(["promotions", "orders"], fetchConfig);
 
   const handleSave = async () => {
     setSaving(true);
@@ -151,20 +151,6 @@ export default function AutoPromotionsPage() {
               thresholds are reached
             </p>
           </div>
-          <div className="ml-auto">
-            <Button
-              variant="outline"
-              size="sm"
-              className="doodle-button p-1.5"
-              onClick={fetchConfig}
-              disabled={loading}
-              title="Refresh"
-            >
-              <RefreshCw
-                className={`w-4 h-4 ${loading ? "animate-spin" : ""}`}
-              />
-            </Button>
-          </div>
         </div>
 
         {/* Error */}
@@ -197,7 +183,7 @@ export default function AutoPromotionsPage() {
               <Switch
                 checked={enabled}
                 onCheckedChange={setEnabled}
-                disabled={loading}
+                disabled={loading || !canWrite}
               />
             </div>
 
@@ -225,7 +211,7 @@ export default function AutoPromotionsPage() {
                     if (!v && !triggerStore) return;
                     setTriggerConsumer(v);
                   }}
-                  disabled={loading}
+                  disabled={loading || !canWrite}
                 />
               </div>
               <div className="flex items-center justify-between">
@@ -247,7 +233,7 @@ export default function AutoPromotionsPage() {
                     if (!v && !triggerConsumer) return;
                     setTriggerStore(v);
                   }}
-                  disabled={loading}
+                  disabled={loading || !canWrite}
                 />
               </div>
             </div>
@@ -269,7 +255,7 @@ export default function AutoPromotionsPage() {
                   step={10}
                   value={[consumerThreshold]}
                   onValueChange={([v]) => setConsumerThreshold(v)}
-                  disabled={loading}
+                  disabled={loading || !canWrite}
                   className="w-full"
                 />
                 <div className="flex justify-between">
@@ -300,7 +286,7 @@ export default function AutoPromotionsPage() {
                   step={10}
                   value={[storeThreshold]}
                   onValueChange={([v]) => setStoreThreshold(v)}
-                  disabled={loading}
+                  disabled={loading || !canWrite}
                   className="w-full"
                 />
                 <div className="flex justify-between">
@@ -318,7 +304,7 @@ export default function AutoPromotionsPage() {
             <div className="pt-2">
               <Button
                 onClick={handleSave}
-                disabled={!canSave || !isDirty}
+                disabled={!canWrite || !canSave || !isDirty}
                 className="doodle-button doodle-button-primary w-full flex items-center gap-2 justify-center py-3"
               >
                 {saving ? (
@@ -407,6 +393,7 @@ export default function AutoPromotionsPage() {
                   size="sm"
                   className="doodle-button font-doodle text-xs"
                   onClick={handleReset}
+                  disabled={!canWrite}
                 >
                   <RotateCcw className="w-3 h-3 mr-1" />
                   Reset Counters
@@ -457,6 +444,7 @@ export default function AutoPromotionsPage() {
             </ul>
           </CardContent>
         </Card>
+        <ActivityHistory feature="promotions" showRecent />
       </main>
       <Footer />
     </div>

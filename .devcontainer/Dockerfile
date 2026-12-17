@@ -14,8 +14,8 @@ RUN apt-get update && export DEBIAN_FRONTEND=noninteractive \
     && git lfs install \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Node.js 22.x (LTS - Node 20 reaches EOL April 2026)
-RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
+# Install Node.js 24.x (Active LTS; bundles OpenSSL 3.5 with post-quantum hybrid TLS key exchange)
+RUN curl -fsSL https://deb.nodesource.com/setup_24.x | bash - \
     && apt-get install -y nodejs \
     && rm -rf /var/lib/apt/lists/*
 

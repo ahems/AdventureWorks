@@ -1,211 +1,129 @@
-# AdventureWorks Infrastructure (`infra`)
+---
+title: Infrastructure as code (infra/) — Bicep modules for the AdventureWorks Azure environment
+summary: Component README for the Bicep templates that azd provisions, covering the module list, private networking, deployer role-assignment limits with the RBAC condition, and SQL idle-cost behavior, with links to the full Azure resource and networking references.
+audience: [developer, operator, security-reviewer, ai-agent]
+components: [infra]
+related: [docs/reference/azure-resources.md, docs/architecture/networking.md, docs/operations/deployment.md, docs/AZD_DEPLOYER_PERMISSIONS.md, docs/reference/storage-resources.md]
+---
 
-This folder contains the Infrastructure‑as‑Code for the AdventureWorks e‑commerce solution, written in **Azure Bicep** and orchestrated by **Azure Developer CLI (azd)**.
+# Infrastructure as code (`infra/`)
 
-For a visual overview of all Azure components and their network topology, see the [architecture diagram](../docs/AdventureWorks-Reference-Architecture.svg).
+This folder contains the **Azure Bicep** templates that the Azure Developer CLI (azd)
+provisions for the AdventureWorks demo: Azure Container Apps (DAB API, api-mcp, admin
+and manufacturing portals, MCP Inspector and the seed job), Azure Functions Flex
+Consumption, Azure Static Web Apps, Azure SQL (serverless), Storage, Key Vault,
+Microsoft Foundry and Azure OpenAI, Azure Communication Services, Web PubSub,
+Application Insights, managed identities and the private network. For every resource,
+see **[docs/reference/azure-resources.md](../docs/reference/azure-resources.md)**; for the
+network design, see **[docs/architecture/networking.md](../docs/architecture/networking.md)**.
+The visual overview is the [architecture diagram](../docs/AdventureWorks-Reference-Architecture.svg).
 
-At a high level, these templates provision:
+## Files
 
-- An Azure Container Apps environment hosting:
-  - Data API Builder (`api`) container
-  - Azure Functions (`api-functions`) container
-  - MCP server (`api-mcp`) container
-  - Admin portal (`app-admin`) container (scale-to-zero)
-- An Azure Static Web App for the React frontend (`app`)
-- Azure SQL Database with the AdventureWorks schema
-- Azure OpenAI / Azure AI resources
-- Storage accounts for blobs and queues
-- Azure Communication Services for email
-- Application Insights and related monitoring
-- Managed identities for passwordless authentication
+| Path | Purpose |
+|---|---|
+| `main.bicep` | Root template; composes all modules and exports azd outputs |
+| `main.parameters.json` | Maps azd environment values to Bicep parameters |
+| `azd-role-assignment-allowlist.json` | Built-in role IDs that Bicep and hooks may assign |
+| `azd-deployer-role.json` | Custom deployer role (role-assignment write/delete only) |
+| `testing/auth-assurance-job.bicep` | Test-only resources for the authentication assurance suite |
 
-## Serverless SQL and idle cost behavior
+## Modules (`modules/`)
 
-`modules/database.bicep` provisions Azure SQL Database as General Purpose serverless with `autoPauseDelay: 60` minutes and a minimum capacity of `0.5` vCores. Auto-pause is therefore enabled, but it requires no active sessions and no user-workload CPU during the delay.
+| Module | Provisions |
+|---|---|
+| `identity.bicep` | Runtime and seed user-assigned managed identities |
+| `keyvault.bicep` | Key Vault (RBAC) for the api-mcp token-signing certificate |
+| `storage.bicep` | Storage account: blob containers, application queues (+ poison), tables, the `seed-job-logs` file share and private endpoints |
+| `communication.bicep` | Azure Communication Services and Email |
+| `webpubsub.bicep` | Azure Web PubSub (Free tier) with local auth disabled |
+| `aiservices.bicep` | Foundry account and project, model deployments and connections |
+| `eshop-chat-guardrails.bicep` | Content-filter (RAI) policy and blocklist for the storefront chat (called from `aiservices.bicep`) |
+| `database.bicep` | Azure SQL server and serverless database; seed identity as Entra administrator |
+| `sql-private-network.bicep` | VNet, subnets, SQL private endpoint and private DNS |
+| `acr.bicep` | Azure Container Registry for remote builds |
+| `applicationinsights.bicep` | Application Insights and Log Analytics |
+| `aca.bicep` | Container Apps environment and the seed-log storage mount |
+| `aca-api.bicep`, `aca-api-mcp.bicep` | DAB API and OAuth/MCP server Container Apps |
+| `aca-app-admin.bicep`, `aca-app-manufacturing.bicep`, `aca-mcp-inspector.bicep` | Internal frontends and the MCP Inspector Container Apps |
+| `aca-seed-job.bicep` | Seed Container Apps job |
+| `flex-api-functions.bicep` | Functions Flex Consumption app, VNet integration; no always-ready instances |
+| `eventhubs.bicep` | Event Hubs Standard namespace `av-evh-*` and the `sql-changes` hub that receives Azure SQL Change Event Streaming events |
+| `healthmodel.bicep` | Azure Monitor health model (preview) for the three user journeys and their platform services; skipped when `ENABLE_HEALTH_MODEL=false` |
+| `swa-app.bicep` | Static Web App for the storefront |
 
-The `api-functions` module has an important exception to the otherwise scale-to-zero demo design. `modules/flex-api-functions.bicep` configures one always-ready Flex Consumption instance for `function:OrderPlacedSqlTrigger`. This Azure SQL trigger polls Change Tracking on `Sales.SalesOrderHeader` so that new orders reliably start receipt, order-status, and manufacturing-agent processing. Because the listener polls SQL while the environment is deployed, it can keep the SQL Database from auto-pausing even when the Container Apps show zero replicas and no one is using the frontends.
+Storage queues, tables and containers are declared only here; application code never
+creates them. See [storage resources](../docs/reference/storage-resources.md).
 
-The hourly `OrderDelivery_Timer` and weekly `ArchiveTransactionHistoryTimer` also open SQL connections when their schedules fire. They are periodic wake-ups rather than the continuous cause. The shopping simulator timer is stopped by default and reads its idle state from Table Storage before doing any SQL work.
+## Private networking
 
-### Recommended lifecycle for this demo
+SQL and Storage are private: public network access is disabled and services reach them
+through VNet integration, private endpoints and private DNS zones. Key Vault uses a
+private endpoint with a deny-by-default network ACL. The seed
+job initializes SQL through the private endpoint and grants the runtime identity its
+database access; `postprovision.sh` never opens private-only SQL to the deployment host
+(its firewall and role-assignment path applies only to legacy public-enabled servers).
+Local tools outside the VNet cannot reach SQL or Storage directly; use the deployed APIs.
+The seed job's `/logs` file share is mounted with the environment's managed identity
+(SMB OAuth, no account key). Details: [networking](../docs/architecture/networking.md).
 
-The deployment is intended to be used intermittently. To avoid paying for an idle deployed environment, delete it when the demo is not needed and recreate it for the next session:
+## Azure role assignments and deployer limits
 
-```bash
-azd down --no-prompt
-azd up --no-prompt
+The templates create no custom role definitions. Runtime identities receive built-in roles,
+each scoped to the Communication, Web PubSub or Foundry resource it uses. Every built-in
+role ID that Bicep or the hooks assign is listed in
+[azd-role-assignment-allowlist.json](./azd-role-assignment-allowlist.json).
+
+The Functions runtime needs only two Web PubSub data actions: `group/send/action` for
+`SendToGroup` and `clientConnection/generateToken/action` for the negotiate route's
+Entra-signed client URL. The only built-in Web PubSub roles are **Web PubSub Service
+Owner** (`WebPubSub/*`) and **Web PubSub Service Reader** (read only, which can do
+neither). A narrower custom role would need `Microsoft.Authorization/roleDefinitions/write`,
+which the conditioned deployer deliberately lacks, and a per-tenant role ID that a static
+allowlist cannot pin. The template therefore assigns Service Owner scoped to the single
+Web PubSub resource, which has local (key) auth disabled.
+
+The deployer needs Contributor plus the subscription-specific
+[deployer role](./azd-deployer-role.json), which adds only
+`Microsoft.Authorization/roleAssignments/write` and `.../delete`. That role is assigned
+with an Azure RBAC condition (version `2.0`) that limits both actions to the allow-listed
+role IDs:
+
+```text
+((!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})) OR
+ (@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {<allowlisted GUIDs>}))
+AND
+((!(ActionMatches{'Microsoft.Authorization/roleAssignments/delete'})) OR
+ (@Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {<allowlisted GUIDs>}))
 ```
 
-This is a resource-lifecycle workaround, not a change to the application. Do not run `azd down` during local development that depends on the deployed Azure resources. The seed job and deployment hooks will run again during `azd up`.
+Use the same comma-separated GUID set from the JSON file in both clauses, and update the
+allowlist whenever Bicep or a hook adds a role assignment. For the full rationale and the
+grant commands, see [Deployer permissions](../docs/AZD_DEPLOYER_PERMISSIONS.md).
 
-### Possible future code or architecture changes
+## Serverless SQL and idle cost
 
-If retaining the environment while idle becomes important, possible designs include:
+`database.bicep` provisions a General Purpose serverless database with auto-pause after
+15 minutes. New orders reach Functions through Azure SQL Change Event Streaming and
+Event Hubs, so no always-ready Functions instance keeps a SQL session open and the
+database can auto-pause when the apps are idle. The Event Hubs Standard namespace has a
+fixed hourly throughput-unit cost. For an
+intermittently used demo, the environment owner can delete it when finished and
+recreate it for the next session (see [deployment](../docs/operations/deployment.md)).
+See [data stores](../docs/architecture/data-stores.md).
 
-- Replace the SQL Change Tracking trigger with an order-creation outbox or queue write in the order transaction, allowing the Functions app and SQL listener to scale down.
-- Move the SQL-trigger function into a separate Function App and start that component only during demonstrations that require automatic order processing.
-- Disable the hourly delivery and weekly archive timers when the demo is idle, while retaining manual administrative endpoints.
-- Accept delayed or manually initiated order processing and remove the always-ready listener entirely.
+## How these templates are used
 
-These alternatives require code, reliability, or operational changes. Removing the always-ready setting alone is not sufficient: Flex Consumption can assign a `NoOpListener`, and new orders may be missed.
+`azd provision` (part of `azd up`) deploys `main.bicep`. The bash hooks in
+`scripts/hooks/` run around it; see [deployment](../docs/operations/deployment.md) for
+the full lifecycle. Agents must not run `azd provision`, `azd up` or `azd down`;
+infrastructure changes reach Azure when the user recreates the demo environment.
 
----
+## Related docs
 
-## Top‑Level Templates
-
-### `main.bicep`
-
-- **Role**: Root orchestration template for the entire environment.
-- **What it does**:
-  - Declares global parameters (location, environment name, revision suffix, model names, etc.).
-  - Composes and wires all module Bicep files in `modules/`.
-  - Is the primary entry point used by `azd` for `azd provision`.
-
-### `main.json`
-
-- **Role**: ARM JSON output generated from `main.bicep`.
-- **What it does**: Allows deployment with tooling that expects ARM templates rather than Bicep. Not edited manually.
-
-### `main.parameters.json`
-
-- **Role**: Parameter file for `main.bicep` / `main.json`.
-- **What it does**: Supplies values for parameters such as environment name, location, OpenAI model names, and other configuration injected by `azd`.
-
----
-
-## Module Templates (`modules/`)
-
-Each module focuses on a single Azure resource or closely related resource set. `main.bicep` composes these modules.
-
-### `identity.bicep`
-
-- **Purpose**: Creates the managed identities used by the application.
-- **Typical resources**:
-  - User‑assigned or system‑assigned managed identities.
-  - Role assignments granting access to Azure SQL, storage, and other services.
-- **Usage**: Other modules (database, container apps, storage) take identity IDs from this module to enable passwordless access.
-
-### `database.bicep` / `database.json`
-
-- **Purpose**: Provisions the Azure SQL resources.
-- **Typical resources**:
-  - Azure SQL Server and AdventureWorks database.
-  - Configuration for Entra ID admin / managed identity access.
-- **Notes**: Works together with post‑provision scripts (see docs) to load schema and sample data.
-
-### `acr.bicep`
-
-- **Purpose**: Creates an **Azure Container Registry**.
-- **Typical resources**:
-  - ACR instance used for remote container builds of `api`, `api-functions`, and `api-mcp`.
-- **Notes**: `azure.yaml` is configured so azd uses this registry for remote builds.
-
-### `aca.bicep`
-
-- **Purpose**: Sets up the **Azure Container Apps environment** shared by backend services.
-- **Typical resources**:
-  - Container Apps environment (vNet‑integrated as appropriate).
-  - Shared networking and logging configuration.
-- **Notes**: Other modules (aca-api, aca-api-functions, aca-api-mcp) deploy apps into this environment.
-
-### `aca-api.bicep`
-
-- **Purpose**: Deploys the **Data API Builder (DAB)** container app.
-- **Typical responsibilities**:
-  - Define the Container App for the `api` image.
-  - Configure environment variables (connection strings via managed identity, DAB config, CORS for prod).
-  - Wire to the Container Apps environment and ACR image.
-
-### `aca-api-functions.bicep`
-
-- **Purpose**: Deploys the **Azure Functions** container app (`api-functions`).
-- **Typical responsibilities**:
-  - Define the Container App running the .NET isolated Functions.
-  - Pass environment values (SQL connection string using AAD, MCP service URL, storage settings, AI endpoints, etc.).
-  - Attach managed identity for SQL, Storage, and OpenAI access.
-
-### `aca-api-mcp.bicep`
-
-- **Purpose**: Deploys the **MCP server** container (`api-mcp`).
-- **Typical responsibilities**:
-  - Define the Container App that exposes the Model Context Protocol server endpoint.
-  - Configure networking so the Functions app can call it securely.
-
-### `swa-app.bicep`
-
-- **Purpose**: Provisions the **Azure Static Web App** running the `app/` React frontend.
-- **Typical responsibilities**:
-  - Define the Static Web App resource and its environment.
-  - Configure authentication/authorization and API backend URLs (Functions + DAB).
-  - Wire runtime config for the frontend (e.g., `config.js` endpoints).
-
-### `aca-app-admin.bicep`
-
-- **Purpose**: Deploys the **admin portal** (`app-admin/`) as an Azure Container App.
-- **Typical responsibilities**:
-  - Define the Container App for the admin React SPA image (ACR remote build).
-  - Set `minReplicas: 0` (scale-to-zero) to avoid idle cost.
-  - Inject runtime config (API Functions URL, admin redirect URI, etc.).
-  - Runs independently of the customer-facing Static Web App.
-
-### `storage.bicep`
-
-- **Purpose**: Creates **storage accounts** used by Functions.
-- **Typical responsibilities**:
-  - Blob containers for receipts, images, logs, and translations.
-  - Queue storage for background jobs (image generation, thumbnailing, receipts, email, etc.).
-  - Appropriate access policies for managed identities.
-
-### `applicationinsights.bicep`
-
-- **Purpose**: Sets up **Application Insights** and related monitoring.
-- **Typical responsibilities**:
-  - Application Insights resource.
-  - Connection string and instrumentation key outputs consumed by Functions, Container Apps, and Static Web Apps.
-
-### `aiservices.bicep` / `aiservices.json`
-
-- **Purpose**: Provisions **Azure OpenAI / Azure AI Services** used for embeddings, chat, translations, and image generation.
-- **Typical responsibilities**:
-  - Azure OpenAI resource and deployments for chat + embeddings models.
-  - Key endpoints and model names exported as outputs/parameters into the app layer.
-
-### `communication.bicep` / `communication.json`
-
-- **Purpose**: Provisions **Azure Communication Services (Email)**.
-- **Typical responsibilities**:
-  - Communication Services resource with email enabled.
-  - Configuration outputs (connection string or endpoint) used by the Functions email service.
-
-### `webpubsub.bicep`
-
-- **Purpose**: Provisions **Azure Web PubSub (Free tier)** for real-time push notifications to all frontend apps.
-- **Typical responsibilities**:
-  - Web PubSub resource (`Microsoft.SignalRService/webPubSub`) with `Free_F1` SKU.
-  - Grants the user-assigned managed identity the `Web PubSub Service Owner` role for passwordless auth.
-  - Outputs `webPubSubHostName` consumed by Functions and frontend Container Apps.
-
----
-
-## How These Templates Are Used
-
-- **Azure Developer CLI (`azd`)**
-  - `azd up` → runs the full lifecycle: `preup` → `provision` (deploy Bicep) → `deploy` (containers / SWA) → `postdeploy` (app wiring).
-  - `azure.yaml` controls which services are mapped to which modules and how remote builds target ACR.
-
-- **Post‑Provision Scripts**
-  - PowerShell scripts (described in the repo docs) run after infrastructure deployment to:
-    - Configure SQL roles and load AdventureWorks sample data.
-    - Update redirect URIs and CORS.
-    - Discover available OpenAI models and set environment values.
-
-If you want to understand where a specific Azure resource comes from, start at `main.bicep` and follow its module references into `modules/*.bicep` for the detailed resource declarations.
-
-## Related documentation
-
-- High-level application overview: [README.md](../README.md)
-- Azure deployment flow and hooks: [QUICKSTART.md](../QUICKSTART.md), [scripts/README.md](../scripts/README.md)
-- Database seeding and data loading: [seed-job/README.md](../seed-job/README.md)
-- SQL schema, roles, and seed data: [seed-job/sql/README.md](../seed-job/sql/README.md)
-- AI agent automation and MCP wiring: [docs/AI_AGENT_AUTOMATION.md](../docs/AI_AGENT_AUTOMATION.md), [docs/AI_AGENT_DEPLOYMENT_SUMMARY.md](../docs/AI_AGENT_DEPLOYMENT_SUMMARY.md)
-- Application Insights integration and flow: [docs/features/monitoring/](../docs/features/monitoring/)
+- [Azure resources reference](../docs/reference/azure-resources.md)
+- [Networking](../docs/architecture/networking.md)
+- [Deployment](../docs/operations/deployment.md) and [CI/CD](../docs/operations/ci-cd.md)
+- [Deployer permissions](../docs/AZD_DEPLOYER_PERMISSIONS.md)
+- [Environment variables](../docs/reference/environment-variables.md)
+- [Seed job](../seed-job/README.md)

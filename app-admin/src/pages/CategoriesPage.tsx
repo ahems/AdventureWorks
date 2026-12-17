@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   FolderOpen,
   Plus,
@@ -17,6 +17,8 @@ import Footer from "@/components/Footer";
 import { TableSkeleton } from "@/components/LoadingSkeletons";
 import GenerateProductsWizardDialog from "@/components/GenerateProductsWizardDialog";
 import { useAuth } from "@/context/AuthContext";
+import { useCan } from "@/hooks/useCan";
+import { Scopes } from "@/lib/permissions";
 import {
   useAdminCategories,
   useAdminAllSubcategories,
@@ -265,13 +267,15 @@ const DeleteSubcategoryDialog: React.FC<DeleteSubcategoryDialogProps> = ({
 // ─── Create Category Dialog ────────────────────────────────────────────────────
 
 interface CreateCategoryDialogProps {
+  defaultOpen?: boolean;
   onCreated: () => void;
 }
 
 const CreateCategoryDialog: React.FC<CreateCategoryDialogProps> = ({
   onCreated,
+  defaultOpen = false,
 }) => {
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(defaultOpen);
   const [name, setName] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
@@ -504,6 +508,9 @@ const CreateSubcategoryDialog: React.FC<CreateSubcategoryDialogProps> = ({
 
 const CategoriesPage: React.FC = () => {
   const { isAuthenticated } = useAuth();
+  // Category create/delete/AI routes require admin.write.
+  const canManage = useCan(Scopes.AdminWrite);
+  const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const [expandedCategories, setExpandedCategories] = useState<Set<number>>(
     new Set(),
@@ -614,7 +621,12 @@ const CategoriesPage: React.FC = () => {
               Manage product categories and subcategories
             </p>
           </div>
-          <CreateCategoryDialog onCreated={invalidate} />
+          {canManage && (
+            <CreateCategoryDialog
+              onCreated={invalidate}
+              defaultOpen={searchParams.get("wizard") === "generate"}
+            />
+          )}
         </div>
 
         {/* Table */}
@@ -695,6 +707,7 @@ const CategoriesPage: React.FC = () => {
                           </Link>
                         </td>
                         <td className="px-4 py-3 text-right">
+                          {canManage && (
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
@@ -717,6 +730,7 @@ const CategoriesPage: React.FC = () => {
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
+                          )}
                         </td>
                       </tr>
 
@@ -748,6 +762,7 @@ const CategoriesPage: React.FC = () => {
                                   </Link>
                                 </td>
                                 <td className="px-4 py-2 text-right">
+                                  {canManage && (
                                   <div className="flex items-center justify-end gap-2">
                                     <GenerateProductsWizardDialog
                                       defaultCategoryId={cat.ProductCategoryID}
@@ -775,11 +790,13 @@ const CategoriesPage: React.FC = () => {
                                       <Trash2 className="w-4 h-4" />
                                     </button>
                                   </div>
+                                  )}
                                 </td>
                               </tr>
                             );
                           })}
                           {/* Add subcategory row */}
+                          {canManage && (
                           <tr className="border-b border-doodle-text/10 bg-doodle-text/[0.02]">
                             <td className="px-4 py-2 pl-10" colSpan={4}>
                               <div className="flex items-center gap-2">
@@ -808,6 +825,7 @@ const CategoriesPage: React.FC = () => {
                               </div>
                             </td>
                           </tr>
+                          )}
                         </>
                       )}
                     </React.Fragment>

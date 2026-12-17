@@ -5,9 +5,8 @@
 #
 # Sourced by every agent script in the parent directory and by the orchestrator
 # (create-foundry-agents.sh).  Exports environment variables, logging helpers,
-# and the three main functions used by all agent scripts:
+# and the two main functions used by all agent scripts:
 #
-#   setup_shared_connections   — create / verify the DAB MCP project connection
 #   upsert_memory_store        — create (or return existing) a memory store
 #   upsert_agent               — create or update a "kind: prompt" Foundry agent
 # =============================================================================
@@ -19,9 +18,26 @@ success() { echo -e "${GREEN}[OK]${NC}     $*"; }
 warn()    { echo -e "${YELLOW}[WARN]${NC}  $*"; }
 error()   { echo -e "${RED}[ERROR]${NC}  $*" >&2; }
 
+AGENT_TEMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/adventureworks-agent.XXXXXXXX") || {
+    error "Could not create a private agent deployment temporary directory."
+    exit 1
+}
+cleanup_agent_temp() {
+    rm -f -- "$AGENT_TEMP_DIR/memory-store.json" \
+        "$AGENT_TEMP_DIR/agent-get.json" "$AGENT_TEMP_DIR/agent-response.json"
+    rmdir -- "$AGENT_TEMP_DIR"
+}
+trap cleanup_agent_temp EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 # ── Read a single value from the azd environment ─────────────────────────────
 get_azd_value() {
-    azd env get-value "$1" 2>/dev/null | tr -d '\n\r '
+    local environment_args=()
+    if [[ -n "${AZURE_ENV_NAME:-}" ]]; then
+        environment_args=(--environment "$AZURE_ENV_NAME")
+    fi
+    azd env get-value "$1" "${environment_args[@]}" --no-prompt 2>/dev/null | tr -d '\n\r '
 }
 
 # ── Environment variables — loaded once at source time ───────────────────────
@@ -29,9 +45,10 @@ PROJECT_ENDPOINT=$(get_azd_value "AI_FOUNDRY_PROJECT_ENDPOINT")
 MCP_SERVICE_URL=$(get_azd_value "MCP_SERVICE_URL")
 API_URL=$(get_azd_value "API_URL")
 CHAT_GPT_DEPLOYMENT=$(get_azd_value "chatGptDeploymentName")
+# Optional Foundry Model Router deployment (empty when the region/subscription has no capacity).
+MODEL_ROUTER_DEPLOYMENT=$(get_azd_value "MODEL_ROUTER_DEPLOYMENT")
 EMBEDDING_DEPLOYMENT="embedding"   # deployment name (not the model name)
 AZURE_SUBSCRIPTION_ID=$(get_azd_value "AZURE_SUBSCRIPTION_ID")
-AZURE_RESOURCE_GROUP=$(get_azd_value "AZURE_RESOURCE_GROUP")
 APPINSIGHTS_CONNECTION_STRING=$(get_azd_value "APPLICATIONINSIGHTS_CONNECTION_STRING")
 
 # Derive the DAB MCP URL from the GraphQL API URL:
@@ -40,6 +57,10 @@ DAB_MCP_URL="${API_URL%/graphql/}/mcp"
 
 # Foundry data-plane API version
 API_VERSION="v1"
+
+# A newly provisioned Foundry endpoint can briefly fail name resolution or connections.
+# curl retries only transient failures (DNS, timeouts, refused connections, 408/429/5xx).
+FOUNDRY_CURL_OPTS=(--connect-timeout 20 --max-time 120 --retry 6 --retry-delay 10 --retry-connrefused)
 
 # ── Validate required values ──────────────────────────────────────────────────
 if [ -z "$PROJECT_ENDPOINT" ]; then
@@ -54,170 +75,26 @@ if [ -z "$CHAT_GPT_DEPLOYMENT" ]; then
     error "chatGptDeploymentName is not set. Run 'azd provision' first."
     exit 1
 fi
+if [ -z "$AZURE_SUBSCRIPTION_ID" ]; then
+    error "AZURE_SUBSCRIPTION_ID is not set in the selected azd environment."
+    exit 1
+fi
 
-# Connection ID exported by setup_shared_connections; used as
-# project_connection_id in DAB MCP tool configs.
-DAB_MCP_CONNECTION_ID=""
+# ── Model selection ───────────────────────────────────────────────────────────
+# Tool-free content-generation agents use Model Router so each request is served by the
+# best-value model; agents that call MCP tools stay pinned to the chat deployment.
+content_model_deployment() {
+    echo "${MODEL_ROUTER_DEPLOYMENT:-$CHAT_GPT_DEPLOYMENT}"
+}
 
 # ── Get a fresh Azure AI Foundry bearer token ─────────────────────────────────
 get_ai_token() {
-    az account get-access-token --resource "https://ai.azure.com/" \
+    az account get-access-token --subscription "$AZURE_SUBSCRIPTION_ID" --resource "https://ai.azure.com/" \
         --query accessToken -o tsv 2>/dev/null | tr -d '\n\r '
 }
 
-# ── Get an Azure management-plane token ───────────────────────────────────────
-_get_mgmt_token() {
-    az account get-access-token --resource "https://management.azure.com/" \
-        --query accessToken -o tsv 2>/dev/null | tr -d '\n\r '
-}
-
-# ── Extract project name from the Foundry endpoint URL ───────────────────────
-# PROJECT_ENDPOINT: https://{account}.services.ai.azure.com/api/projects/{project}
-_get_project_name() {
-    echo "$PROJECT_ENDPOINT" | python3 -c "
-import sys, re
-m = re.search(r'/projects/([^/?#]+)', sys.stdin.read())
-print(m.group(1) if m else '')
-"
-}
-
 # =============================================================================
-# setup_shared_connections
-#
-# Creates (or verifies) a project connection for the DAB MCP endpoint so that
-# Foundry manages the stateful Streamable HTTP session handshake on behalf of
-# agents that use DAB MCP tools.
-#
-# Without a project_connection_id, DAB's Streamable HTTP transport rejects
-# Foundry requests with 400 "Mcp-Session-Id header is required" because Foundry
-# skips the MCP initialize handshake.  With project_connection_id, Foundry's
-# backend performs the full handshake automatically.
-#
-# On success exports DAB_MCP_CONNECTION_ID (the connection name).
-# On failure warns and continues — agents are still created, but DAB MCP tools
-# may not function until the connection is added manually.
-# =============================================================================
-setup_shared_connections() {
-    info "Setting up shared project connections..."
-
-    local conn_name="adventureworks-dab-mcp"
-    local token
-    token=$(get_ai_token)
-
-    if [ -z "$token" ]; then
-        warn "Could not obtain Azure AI token — skipping connection setup"
-        return 0
-    fi
-
-    if [ -z "$DAB_MCP_URL" ] || [ "$DAB_MCP_URL" = "/mcp" ]; then
-        warn "Could not derive DAB MCP URL from API_URL ($API_URL) — skipping connection setup"
-        return 0
-    fi
-
-    # ── Check whether the connection already exists (Foundry data plane) ──────
-    local get_status
-    get_status=$(curl -s -o /tmp/_aw_conn_get.json -w "%{http_code}" \
-        -H "Authorization: Bearer $token" \
-        "${PROJECT_ENDPOINT}/connections/${conn_name}?api-version=${API_VERSION}" 2>/dev/null)
-
-    if [ "$get_status" = "200" ]; then
-        DAB_MCP_CONNECTION_ID="$conn_name"
-        success "DAB MCP connection already exists: $DAB_MCP_CONNECTION_ID"
-        return 0
-    fi
-
-    # ── Try to create via Foundry data-plane API ──────────────────────────────
-    local fp_body
-    fp_body=$(python3 -c "
-import json, sys
-print(json.dumps({
-    'name':            sys.argv[1],
-    'connection_type': 'HttpEndpoint',
-    'target':          sys.argv[2],
-    'auth':            {'type': 'none'}
-}))
-" "$conn_name" "$DAB_MCP_URL")
-
-    local fp_status
-    fp_status=$(curl -s -o /tmp/_aw_conn_create.json -w "%{http_code}" -X POST \
-        -H "Authorization: Bearer $token" \
-        -H "Content-Type: application/json" \
-        -d "$fp_body" \
-        "${PROJECT_ENDPOINT}/connections?api-version=${API_VERSION}" 2>/dev/null)
-
-    if [ "$fp_status" = "200" ] || [ "$fp_status" = "201" ]; then
-        DAB_MCP_CONNECTION_ID="$conn_name"
-        success "Created DAB MCP project connection (Foundry API): $DAB_MCP_CONNECTION_ID"
-        return 0
-    fi
-
-    # ── Fall back to ARM REST API (CognitiveServices/accounts/projects path) ──
-    local mgmt_token
-    mgmt_token=$(_get_mgmt_token)
-
-    # Extract account and project names from the project endpoint URL:
-    #   https://{account}.services.ai.azure.com/api/projects/{project}
-    local account_name project_name
-    account_name=$(echo "$PROJECT_ENDPOINT" | python3 -c "
-import sys, re
-m = re.match(r'https://([^.]+)\.', sys.stdin.read())
-print(m.group(1) if m else '')
-")
-    project_name=$(_get_project_name)
-
-    if [ -n "$mgmt_token" ] && [ -n "$account_name" ] && [ -n "$project_name" ] && \
-       [ -n "$AZURE_SUBSCRIPTION_ID" ] && [ -n "$AZURE_RESOURCE_GROUP" ]; then
-
-        local arm_url
-        arm_url="https://management.azure.com/subscriptions/${AZURE_SUBSCRIPTION_ID}"
-        arm_url+="/resourceGroups/${AZURE_RESOURCE_GROUP}"
-        arm_url+="/providers/Microsoft.CognitiveServices/accounts/${account_name}"
-        arm_url+="/projects/${project_name}"
-        arm_url+="/connections/${conn_name}?api-version=2025-04-01-preview"
-
-        local arm_body
-        arm_body=$(python3 -c "
-import json, sys
-print(json.dumps({
-    'properties': {
-        'category': 'CustomKeys',
-        'target':   sys.argv[1],
-        'authType': 'None',
-        'credentials': {}
-    }
-}))
-" "$DAB_MCP_URL")
-
-        local arm_status
-        arm_status=$(curl -s -o /tmp/_aw_conn_arm.json -w "%{http_code}" -X PUT \
-            -H "Authorization: Bearer $mgmt_token" \
-            -H "Content-Type: application/json" \
-            -d "$arm_body" \
-            "$arm_url" 2>/dev/null)
-
-        if [ "$arm_status" = "200" ] || [ "$arm_status" = "201" ]; then
-            DAB_MCP_CONNECTION_ID="$conn_name"
-            success "Created DAB MCP project connection (ARM API): $DAB_MCP_CONNECTION_ID"
-            return 0
-        fi
-
-        local arm_resp
-        arm_resp=$(cat /tmp/_aw_conn_arm.json 2>/dev/null || echo "")
-        warn "ARM connection creation returned HTTP $arm_status: ${arm_resp:0:200}"
-    fi
-
-    # ── Both methods failed — continue without a connection ───────────────────
-    local fp_resp
-    fp_resp=$(cat /tmp/_aw_conn_create.json 2>/dev/null || echo "")
-    warn "Could not create DAB MCP project connection (Foundry HTTP $fp_status: ${fp_resp:0:150})."
-    warn "Agents requiring DAB MCP will be created with a direct server_url."
-    warn "DAB MCP tool calls may fail until the connection is added manually in the Foundry portal."
-    DAB_MCP_CONNECTION_ID=""
-    return 0
-}
-
-# =============================================================================
-# upsert_memory_store <name> <description> <schema_description>
+# upsert_memory_store <name> <description> <schema_description> [options_json]
 #
 # Creates a 'kind: default' memory store.  If a store with the same name
 # already exists the API returns it unchanged (idempotent).
@@ -231,6 +108,7 @@ upsert_memory_store() {
     local name="$1"
     local description="${2:-}"
     local schema_description="${3:-}"
+    local options_json="${4:-}"
 
     # Combine description + schema guidance into the API description field
     local full_description="$description"
@@ -258,12 +136,14 @@ d = {
         'embedding_model': sys.argv[4]
     }
 }
+if sys.argv[5]:
+    d['definition']['options'] = json.loads(sys.argv[5])
 print(json.dumps(d))
-" "$name" "$full_description" "$CHAT_GPT_DEPLOYMENT" "$EMBEDDING_DEPLOYMENT")
+" "$name" "$full_description" "$CHAT_GPT_DEPLOYMENT" "$EMBEDDING_DEPLOYMENT" "$options_json") || return 1
 
-    local resp_file="/tmp/_aw_memstore_${name}.json"
+    local resp_file="$AGENT_TEMP_DIR/memory-store.json"
     local http_code
-    http_code=$(curl -s -o "$resp_file" -w "%{http_code}" -X POST \
+    http_code=$(curl "${FOUNDRY_CURL_OPTS[@]}" -s -o "$resp_file" -w "%{http_code}" -X POST \
         -H "Authorization: Bearer $token" \
         -H "Content-Type: application/json" \
         -H "Foundry-Features: MemoryStores=V1Preview" \
@@ -273,7 +153,9 @@ print(json.dumps(d))
     local response
     response=$(cat "$resp_file" 2>/dev/null || echo "{}")
 
-    if [ "$http_code" = "200" ] || [ "$http_code" = "201" ]; then
+    # An existing store may predate TTL support. When options are required, always
+    # read back the effective definition rather than trusting a create/conflict.
+    if [[ -z "$options_json" && ( "$http_code" = 200 || "$http_code" = 201 ) ]]; then
         local store_name
         store_name=$(echo "$response" | python3 -c \
             "import json,sys; d=json.load(sys.stdin); print(d.get('name',''))" 2>/dev/null || echo "")
@@ -289,20 +171,30 @@ print(json.dumps(d))
         "import json,sys; d=json.load(sys.stdin); print(d.get('error',{}).get('code',''))" \
         2>/dev/null || echo "")
 
-    if [ "$err_code" = "already_exists" ] || [ "$err_code" = "conflict" ] || \
-       [ "$err_code" = "ResourceAlreadyExists" ]; then
+    if [[ -z "$options_json" && ( "$err_code" = already_exists || "$err_code" = conflict ||
+                                 "$err_code" = ResourceAlreadyExists ) ]]; then
         echo "$name"
         return 0
     fi
 
     # Try to read the existing store by name as a last resort
     local get_code
-    get_code=$(curl -s -o "$resp_file" -w "%{http_code}" \
+    get_code=$(curl "${FOUNDRY_CURL_OPTS[@]}" -s -o "$resp_file" -w "%{http_code}" \
         -H "Authorization: Bearer $token" \
         -H "Foundry-Features: MemoryStores=V1Preview" \
         "${PROJECT_ENDPOINT}/memory_stores/${name}?api-version=${API_VERSION}" 2>/dev/null)
 
     if [ "$get_code" = "200" ]; then
+        if [[ -n "$options_json" ]] && ! python3 -c '
+import json, sys
+store = json.load(sys.stdin)
+options = store.get("definition", {}).get("options", {})
+required = json.loads(sys.argv[2])
+sys.exit(0 if store.get("name") == sys.argv[1] and all(options.get(k) == v for k, v in required.items()) else 1)
+' "$name" "$options_json" < "$resp_file"; then
+            error "Memory store '$name' does not enforce the required memory and retention options."
+            return 1
+        fi
         echo "$name"
         return 0
     fi
@@ -318,7 +210,8 @@ print(json.dumps(d))
 # =============================================================================
 # upsert_agent <name> <display_name> <instructions> <memory_store_name>
 #              <description> <starter_prompts_json> <structured_inputs_json>
-#              [allowed_tools_json="[]"] [include_dabmcp="true"]
+#              [allowed_tools_json="[]"] [include_dabmcp="false"]
+#              [allowed_dab_tools_json="[]"]
 #
 # Creates or updates a 'kind: prompt' Foundry agent.
 #
@@ -333,11 +226,11 @@ print(json.dumps(d))
 #   structured_inputs  — JSON object declaring Handlebars template variables,
 #                        e.g. '{"userId":{"type":"string","default_value":""}}'
 #                        Pass "" or "{}" to omit.
-#   allowed_tools      — JSON array of tool names to allow on adventureworks_mcp,
-#                        e.g. '["search_products","get_order_details"]'.
-#                        Pass "[]" or "{}" to allow all tools.
-#   include_dabmcp     — "true" (default) to attach the DAB MCP server as an
-#                        additional tool; "false" to omit it.
+#   allowed_tools      — explicit JSON array of api-mcp tool names.
+#                        An empty array omits the api-mcp server.
+#   include_dabmcp     — "true" only when a DAB MCP allow-list is provided;
+#                        defaults to "false".
+#   allowed_dab_tools  — explicit JSON array of DAB MCP tool names.
 #
 # Outputs the agent ID to stdout.  Returns 1 on failure.
 # =============================================================================
@@ -350,7 +243,8 @@ upsert_agent() {
     local starter_prompts="${6:-}"
     local structured_inputs="${7:-}"
     local allowed_tools="${8:-[]}"
-    local include_dabmcp="${9:-true}"
+    local include_dabmcp="${9:-false}"
+    local allowed_dab_tools="${10:-[]}"
 
     local token
     token=$(get_ai_token)
@@ -359,53 +253,14 @@ upsert_agent() {
         return 1
     fi
 
-    # ── Build the tools array ─────────────────────────────────────────────────
+    # ── Build the least-privilege tools array ─────────────────────────────────
     local tools_json
-    tools_json=$(python3 -c "
-import json, sys
-
-mcp_url      = sys.argv[1]
-dab_mcp_url  = sys.argv[2]
-raw_tools    = sys.argv[3]
-include_dab  = sys.argv[4].lower() == 'true'
-conn_id      = sys.argv[5]
-
-# Parse allowed_tools — accept JSON array or empty/object → all tools
-try:
-    allowed = json.loads(raw_tools)
-    if not isinstance(allowed, list):
-        allowed = []
-except Exception:
-    allowed = []
-
-tools = []
-
-# adventureworks_mcp tool
-mcp_tool = {
-    'type':             'mcp',
-    'server_label':     'adventureworks_mcp',
-    'server_url':       mcp_url,
-    'require_approval': 'never',
-    'allowed_tools':    allowed
-}
-tools.append(mcp_tool)
-
-# DAB MCP tool (optional)
-if include_dab and dab_mcp_url:
-    dab_tool = {
-        'type':             'mcp',
-        'server_label':     'dabmcp',
-        'require_approval': 'never',
-        'allowed_tools':    []
-    }
-    if conn_id:
-        dab_tool['project_connection_id'] = conn_id
-    else:
-        dab_tool['server_url'] = dab_mcp_url
-    tools.append(dab_tool)
-
-print(json.dumps(tools))
-" "$MCP_SERVICE_URL" "$DAB_MCP_URL" "$allowed_tools" "$include_dabmcp" "$DAB_MCP_CONNECTION_ID")
+    if ! tools_json=$(python3 "$(dirname "${BASH_SOURCE[0]}")/build-agent-tools.py" \
+        "$MCP_SERVICE_URL" "$DAB_MCP_URL" "$allowed_tools" "$include_dabmcp" \
+        "$allowed_dab_tools"); then
+        error "Could not build a fail-closed MCP tool configuration for $name."
+        return 1
+    fi
 
     # ── Build the complete agent request body ─────────────────────────────────
     local body
@@ -437,9 +292,12 @@ if starter_s and starter_s not in ('', '[]'):
 definition = {
     'kind':         'prompt',
     'model':        model,
-    'instructions': instructions,
-    'tools':        json.loads(tools_json)
+    'instructions': instructions
 }
+
+tools = json.loads(tools_json)
+if tools:
+    definition['tools'] = tools
 
 if memory_name:
     definition['memory_stores'] = [{'name': memory_name}]
@@ -459,14 +317,14 @@ d = {
 }
 print(json.dumps(d))
 " "$name" "$display_name" "$instructions" "$memory_store_name" \
-  "$description" "$tools_json" "$CHAT_GPT_DEPLOYMENT" \
+  "$description" "$tools_json" "${AGENT_MODEL_DEPLOYMENT:-$CHAT_GPT_DEPLOYMENT}" \
   "$structured_inputs" "$starter_prompts")
 
-    local resp_file="/tmp/_aw_agent_${name}.json"
+    local resp_file="$AGENT_TEMP_DIR/agent-response.json"
 
     # ── Check whether the agent already exists ────────────────────────────────
     local get_status
-    get_status=$(curl -s -o /tmp/_aw_agent_get_${name}.json -w "%{http_code}" \
+    get_status=$(curl "${FOUNDRY_CURL_OPTS[@]}" -s -o "$AGENT_TEMP_DIR/agent-get.json" -w "%{http_code}" \
         -H "Authorization: Bearer $token" \
         "${PROJECT_ENDPOINT}/agents/${name}?api-version=${API_VERSION}" 2>/dev/null)
 
@@ -477,14 +335,14 @@ print(json.dumps(d))
         update_body=$(echo "$body" | python3 -c \
             "import json,sys; d=json.load(sys.stdin); d.pop('name',None); print(json.dumps(d))")
 
-        http_code=$(curl -s -o "$resp_file" -w "%{http_code}" -X POST \
+        http_code=$(curl "${FOUNDRY_CURL_OPTS[@]}" -s -o "$resp_file" -w "%{http_code}" -X POST \
             -H "Authorization: Bearer $token" \
             -H "Content-Type: application/json" \
             -d "$update_body" \
             "${PROJECT_ENDPOINT}/agents/${name}?api-version=${API_VERSION}" 2>/dev/null)
     else
         # ── Create: POST /agents ──────────────────────────────────────────────
-        http_code=$(curl -s -o "$resp_file" -w "%{http_code}" -X POST \
+        http_code=$(curl "${FOUNDRY_CURL_OPTS[@]}" -s -o "$resp_file" -w "%{http_code}" -X POST \
             -H "Authorization: Bearer $token" \
             -H "Content-Type: application/json" \
             -d "$body" \

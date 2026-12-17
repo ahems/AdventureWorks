@@ -1,8 +1,10 @@
 import React, { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { Loader2, Eye, EyeOff, Shield } from "lucide-react";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
+import { Loader2, Eye, EyeOff, Shield, Check } from "lucide-react";
 import AdminLogo from "@/components/AdminLogo";
 import { useAuth } from "@/context/AuthContext";
+import { DEMO_PERSONAS, personaAvatarClass, personaForRole } from "@/lib/personas";
+import { cn } from "@/lib/utils";
 import { z } from "zod";
 
 const loginSchema = z.object({
@@ -10,15 +12,26 @@ const loginSchema = z.object({
   password: z.string().min(1, { message: "Password is required" }),
 });
 
+const initials = (name: string) =>
+  name
+    .split(" ")
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2);
+
 const LoginPage: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const preselected = personaForRole(searchParams.get("persona"));
+  const [email, setEmail] = useState(preselected?.email ?? "");
+  const [password, setPassword] = useState(preselected?.password ?? "");
+  const selected = DEMO_PERSONAS.find((p) => p.email === email && p.password === password);
 
   const { login, isLoading } = useAuth();
-  const navigate = useNavigate();
+  const authError = (location.state as { authError?: string } | null)?.authError;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -36,10 +49,12 @@ const LoginPage: React.FC = () => {
       return;
     }
 
-    const success = await login(email, password);
-    if (success) {
-      navigate("/", { replace: true });
-    }
+    // On success the browser is redirected through the api-mcp authorization
+    // server to obtain the data-access token and returns via /oauth/callback.
+    // login() only accepts same-origin relative paths for returnTo.
+    const returnTo =
+      searchParams.get("returnTo") ?? (location.state as { returnTo?: unknown } | null)?.returnTo;
+    await login(email, password, typeof returnTo === "string" ? returnTo : "/");
   };
 
   return (
@@ -57,7 +72,7 @@ const LoginPage: React.FC = () => {
                   Adventure<span className="text-doodle-accent">Works</span>
                 </span>
                 <span className="font-doodle text-xs text-doodle-text/60 -mt-1">
-                  Admin Portal
+                  Business Management Portal
                 </span>
               </div>
             </Link>
@@ -67,7 +82,7 @@ const LoginPage: React.FC = () => {
 
       {/* Main Content */}
       <main className="flex-1 flex items-center justify-center p-4">
-        <div className="w-full max-w-md">
+        <div className="w-full max-w-md sm:max-w-lg md:max-w-xl">
           {/* Auth Card */}
           <div className="doodle-card p-6 md:p-8">
             <div className="text-center mb-6">
@@ -81,6 +96,15 @@ const LoginPage: React.FC = () => {
                 Sign in with your corporate credentials
               </p>
             </div>
+
+            {authError && (
+              <div
+                role="alert"
+                className="mb-4 border-2 border-doodle-accent bg-doodle-accent/10 p-3 font-doodle text-sm text-doodle-text"
+              >
+                {authError}
+              </div>
+            )}
 
             <form onSubmit={handleSubmit} className="space-y-4">
               {/* Email */}
@@ -159,42 +183,74 @@ const LoginPage: React.FC = () => {
               </button>
             </form>
 
-            {/* Demo Credentials */}
+            {/* Demo personas: pick one to fill the form, then Sign In. */}
             <div className="mt-6 pt-4 border-t-2 border-dashed border-doodle-text/20">
               <p className="font-doodle text-sm text-doodle-text/70 mb-3 text-center">
-                Demo Credentials
+                Sign in as a demo employee
               </p>
-              <div className="doodle-border-light p-3 bg-doodle-text/5 space-y-2">
-                <p className="font-doodle text-xs text-doodle-text">
-                  <span className="text-doodle-text/60">Email:</span>{" "}
-                  <button
-                    type="button"
-                    className="underline hover:no-underline"
-                    onClick={() => setEmail("demo.admin@adventureworks.com")}
-                  >
-                    demo.admin@adventureworks.com
-                  </button>
-                </p>
-                <p className="font-doodle text-xs text-doodle-text">
-                  <span className="text-doodle-text/60">Password:</span>{" "}
-                  <button
-                    type="button"
-                    className="underline hover:no-underline"
-                    onClick={() => setPassword("Admin1234!")}
-                  >
-                    Admin1234!
-                  </button>
-                </p>
-                <p className="font-doodle text-xs text-doodle-text/50 italic pt-1">
-                  Seeded into the database at deploy time. Click to fill.
-                </p>
+              <div
+                role="radiogroup"
+                aria-label="Demo employees"
+                className="grid grid-cols-2 md:grid-cols-4 gap-2"
+              >
+                {DEMO_PERSONAS.map((persona) => {
+                  const isSelected = selected?.email === persona.email;
+                  return (
+                    <button
+                      key={persona.email}
+                      type="button"
+                      role="radio"
+                      aria-checked={isSelected}
+                      data-testid={`persona-${persona.role}`}
+                      onClick={() => {
+                        setEmail(persona.email);
+                        setPassword(persona.password);
+                        setErrors({});
+                      }}
+                      title={`${persona.name}, ${persona.jobTitle}`}
+                      className={cn(
+                        "relative flex items-center gap-2 p-2 border-2 rounded-md text-left font-doodle transition-colors",
+                        isSelected
+                          ? "border-doodle-text bg-doodle-green/15"
+                          : "border-doodle-text/20 hover:border-doodle-text/60 bg-doodle-text/5",
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-white text-xs font-bold",
+                          personaAvatarClass(persona.role),
+                        )}
+                        aria-hidden="true"
+                      >
+                        {initials(persona.name)}
+                      </span>
+                      <span className="flex flex-col min-w-0 leading-tight">
+                        <span className="text-sm font-semibold truncate">{persona.firstName}</span>
+                        <span className="text-[11px] text-doodle-text/60 truncate">{persona.tileLabel ?? persona.roleLabel}</span>
+                      </span>
+                      {isSelected && (
+                        <Check className="absolute top-1 right-1 w-3.5 h-3.5 text-doodle-green" aria-hidden="true" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="mt-3 min-h-[3.5rem] font-doodle text-xs text-doodle-text/70 text-center" aria-live="polite">
+                {selected ? (
+                  <>
+                    <p className="font-semibold text-doodle-text">
+                      {selected.name} · {selected.jobTitle}
+                    </p>
+                    <p>{selected.summary}</p>
+                    <p className="text-doodle-text/50">
+                      {selected.email} · {selected.password}
+                    </p>
+                  </>
+                ) : (
+                  <p className="pt-3">Each employee sees only the features their role allows.</p>
+                )}
               </div>
             </div>
-
-            {/* Help Text */}
-            <p className="font-doodle text-xs text-center text-doodle-text/50 mt-4">
-              Forgot your password? Contact IT support.
-            </p>
           </div>
         </div>
       </main>

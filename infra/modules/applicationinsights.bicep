@@ -3,6 +3,8 @@ param workspaceName string = 'av-workspace-${toLower(uniqueString(resourceGroup(
 param location string = resourceGroup().location
 param identityName string = ''
 param aadAdminObjectId string = ''
+@allowed([ 'User', 'ServicePrincipal' ])
+param deployerPrincipalType string = 'User'
 param skipLocalDevRoleAssignments bool = false
 
 // Use Azure Verified Module for Log Analytics Workspace
@@ -35,6 +37,21 @@ resource appInsightsResource 'Microsoft.Insights/components@2020-02-02' existing
   name: appName
 }
 
+resource workspaceResource 'Microsoft.OperationalInsights/workspaces@2023-09-01' existing = {
+  name: workspaceName
+}
+
+resource workspaceMonitoringReader 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(identityName)) {
+  name: guid(workspaceResource.id, identityName, '73c42c96-874c-492b-b04d-ab87d138a893')
+  scope: workspaceResource
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '73c42c96-874c-492b-b04d-ab87d138a893')
+    principalId: azidentity!.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+  dependsOn: [workspace]
+}
+
 // Reference the user-assigned managed identity used by AI Foundry
 resource azidentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' existing = if (!empty(identityName)) {
   name: identityName
@@ -46,20 +63,20 @@ resource appInsightsReaderRoleAssignment 'Microsoft.Authorization/roleAssignment
   scope: appInsightsResource
   properties: {
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'acdd72a7-3385-48ef-bd42-f606fba81ae7') // Reader
-    principalId: azidentity.properties.principalId
+    principalId: azidentity!.properties.principalId
     principalType: 'ServicePrincipal'
   }
   dependsOn: [appInsights]
 }
 
-// Grant the local dev user Reader on Application Insights for trace access
+// Grant the configured deployer principal Reader on Application Insights for trace access
 resource appInsightsReaderLocalRoleAssignment 'Microsoft.Authorization/roleAssignments@2020-04-01-preview' = if (!skipLocalDevRoleAssignments && !empty(aadAdminObjectId)) {
   name: guid(appInsightsResource.id, aadAdminObjectId, 'acdd72a7-3385-48ef-bd42-f606fba81ae7')
   scope: appInsightsResource
   properties: {
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'acdd72a7-3385-48ef-bd42-f606fba81ae7') // Reader
     principalId: aadAdminObjectId
-    principalType: 'User'
+    principalType: deployerPrincipalType
   }
   dependsOn: [appInsights]
 }
@@ -68,3 +85,5 @@ output resourceId string = appInsights.outputs.resourceId
 output instrumentationKey string = appInsights.outputs.instrumentationKey
 output connectionString string = appInsights.outputs.connectionString
 output name string = appInsights.outputs.name
+output workspaceResourceId string = workspace.outputs.resourceId
+output workspaceCustomerId string = workspace.outputs.logAnalyticsWorkspaceId

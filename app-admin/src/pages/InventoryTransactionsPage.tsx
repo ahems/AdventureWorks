@@ -145,18 +145,6 @@ const InventoryTransactionsPage: React.FC = () => {
         {/* Header */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
           <div>
-            <div className="flex items-center gap-2 mb-1">
-              <Link
-                to="/"
-                className="font-doodle text-sm text-doodle-text/60 hover:text-doodle-accent"
-              >
-                Dashboard
-              </Link>
-              <span className="font-doodle text-sm text-doodle-text/40">/</span>
-              <span className="font-doodle text-sm text-doodle-text">
-                Inventory Transactions
-              </span>
-            </div>
             <h1 className="font-doodle text-3xl font-bold text-doodle-text flex items-center gap-2">
               {showArchive ? (
                 <Archive className="w-7 h-7" />

@@ -66,7 +66,7 @@ public class ReviewBatchAgentService
     {
         if (reviews.Count == 0) return new Dictionary<int, string>();
 
-        using var operation = _telemetryClient.StartOperation<RequestTelemetry>("ReviewBatchAgent.Replies");
+        using var operation = _telemetryClient.StartOperation<DependencyTelemetry>("ReviewBatchAgent.Replies");
         operation.Telemetry.Properties["ReviewCount"] = reviews.Count.ToString();
 
         try
@@ -104,6 +104,11 @@ public class ReviewBatchAgentService
             return (parsed ?? new List<ReviewReplyItem>())
                 .Where(r => !string.IsNullOrWhiteSpace(r.Reply))
                 .ToDictionary(r => r.ReviewId, r => r.Reply!);
+        }
+        catch (FoundryToolPolicyException)
+        {
+            operation.Telemetry.Success = false;
+            throw;
         }
         catch (Exception ex)
         {
@@ -188,7 +193,7 @@ public class ReviewBatchAgentService
                 return generatedReviews;
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not FoundryToolPolicyException)
         {
             _logger.LogError(ex, "Failed to generate reviews for ProductID {ProductID}", product.ProductID);
         }

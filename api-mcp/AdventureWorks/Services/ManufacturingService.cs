@@ -1,17 +1,21 @@
+using System.Globalization;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Dapper;
+using Microsoft.Data.SqlClient;
 
 namespace AdventureWorks.Services;
 
 /// <summary>
-/// Calls the api-functions manufacturing and planning endpoints on behalf of MCP tools.
+/// Calls api-functions for manufacturing workflows and SQL for tabular reads on behalf of MCP tools.
 /// Base URL is read from the API_FUNCTIONS_URL environment variable / configuration.
 /// </summary>
 public class ManufacturingService
 {
     private readonly HttpClient _http;
+    private readonly string _connectionString;
     private static readonly JsonSerializerOptions _json = new()
     {
         PropertyNameCaseInsensitive = true,
@@ -19,7 +23,12 @@ public class ManufacturingService
         WriteIndented = false,
     };
 
-    public ManufacturingService(HttpClient http) => _http = http;
+    public ManufacturingService(HttpClient http, IConfiguration configuration)
+    {
+        _http = http;
+        _connectionString = configuration.GetConnectionString("AdventureWorks")
+            ?? throw new InvalidOperationException("AdventureWorks connection string is required.");
+    }
 
     // ── Manufacturing Status ─────────────────────────────────────────────────
 
@@ -80,31 +89,33 @@ public class ManufacturingService
 
     public async Task<string> GetActiveOperationsAsync()
     {
-        var resp = await _http.GetAsync("api/manufacturing/active");
-        if (!resp.IsSuccessStatusCode)
-            return $"Error retrieving active operations: {resp.StatusCode}";
-
-        var json = await resp.Content.ReadAsStringAsync();
-        using var doc = JsonDocument.Parse(json);
-        var root = doc.RootElement;
+        await using var conn = new SqlConnection(_connectionString);
+        var operations = (await conn.QueryAsync(@"
+            SELECT wor.WorkOrderID, p.Name AS ProductName, wor.OperationSequence,
+                   l.Name AS LocationName,
+                   DATEDIFF(SECOND, wor.ActualStartDate, GETDATE()) / 60.0 AS ElapsedMinutes
+            FROM Production.WorkOrderRouting wor
+            INNER JOIN Production.Product p ON wor.ProductID = p.ProductID
+            INNER JOIN Production.Location l ON wor.LocationID = l.LocationID
+            WHERE wor.ActualStartDate IS NOT NULL AND wor.ActualEndDate IS NULL
+            ORDER BY wor.ActualStartDate")).AsList();
 
         var sb = new StringBuilder();
         sb.AppendLine("## Active Manufacturing Operations");
         sb.AppendLine();
 
-        var arr = root.ValueKind == JsonValueKind.Array ? root : default;
-        if (arr.ValueKind != JsonValueKind.Array || arr.GetArrayLength() == 0)
+        if (operations.Count == 0)
         {
             sb.AppendLine("No operations currently in progress.");
             return sb.ToString();
         }
 
-        sb.AppendLine($"Total active: {arr.GetArrayLength()}");
+        sb.AppendLine($"Total active: {operations.Count}");
         sb.AppendLine();
-        foreach (var op in arr.EnumerateArray().Take(20))
+        foreach (var op in operations.Take(20))
         {
-            sb.AppendLine($"- WO {op.GetIntOrDefault("workOrderId")} | {op.GetStringOrDefault("productName")} | Op {op.GetIntOrDefault("operationSequence")} — {op.GetStringOrDefault("operationName")}");
-            sb.AppendLine($"  Location: {op.GetStringOrDefault("locationName")}, Elapsed: {op.GetStringOrDefault("elapsedDisplay")}, Qty: {op.GetIntOrDefault("qty")}");
+            sb.AppendLine($"- WO {op.WorkOrderID} | {op.ProductName} | Op {op.OperationSequence}");
+            sb.AppendLine($"  Location: {op.LocationName}, Elapsed: {op.ElapsedMinutes:N1} minutes");
         }
 
         return sb.ToString();
@@ -170,10 +181,19 @@ public class ManufacturingService
         sb.AppendLine("## Manufacturing Workforce Summary");
         sb.AppendLine();
 
-        if (root.TryGetProperty("totalWorkers", out var total))
-            sb.AppendLine($"Total Workers: {total.GetInt32()}");
-        if (root.TryGetProperty("activeWorkers", out var active))
-            sb.AppendLine($"Active (On Shift): {active.GetInt32()}");
+        var total = root.GetIntOrDefault("totalActiveWorkers");
+        sb.AppendLine($"Total Workers: {total}");
+        sb.AppendLine($"Working Now: {root.GetIntOrDefault("currentlyWorking")}");
+        sb.AppendLine($"Available Now: {root.GetIntOrDefault("availableNow")}");
+        sb.AppendLine($"Off Shift: {root.GetIntOrDefault("offShift")}");
+        sb.AppendLine($"Unavailable: {root.GetIntOrDefault("unavailable")}");
+
+        if (total == 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("The shop-floor workforce pool is empty because the manufacturing simulation has not been started. This is a valid result, not an error.");
+            return sb.ToString();
+        }
 
         if (root.TryGetProperty("byLocation", out var byLocation) && byLocation.ValueKind == JsonValueKind.Array)
         {
@@ -181,7 +201,7 @@ public class ManufacturingService
             sb.AppendLine("### By Location");
             foreach (var loc in byLocation.EnumerateArray())
             {
-                sb.AppendLine($"  - {loc.GetStringOrDefault("locationName")} (ID {loc.GetIntOrDefault("locationId")}): {loc.GetIntOrDefault("headcount")} workers");
+                sb.AppendLine($"  - {loc.GetStringOrDefault("locationName")} (ID {loc.GetIntOrDefault("locationId")}): {loc.GetIntOrDefault("headcount")} workers, {loc.GetIntOrDefault("working")} working, {loc.GetIntOrDefault("available")} available, {loc.GetIntOrDefault("offShift")} off shift");
             }
         }
 
@@ -344,11 +364,10 @@ public class ManufacturingService
 
     public async Task<string> GetFeasibilityAsync(int productId, int qty = 1, bool withProcurement = true)
     {
-        var resp = await _http.GetAsync($"api/plan/feasibility/{productId}?qty={qty}&withProcurement={withProcurement}");
+        using var resp = await _http.GetAsync($"api/plan/feasibility/{productId}?qty={qty}&withProcurement={withProcurement}");
         if (resp.StatusCode == System.Net.HttpStatusCode.NotFound)
             return $"ProductID {productId} not found or is not a manufactured finished good.";
-        if (!resp.IsSuccessStatusCode)
-            return $"Error retrieving feasibility for ProductID {productId}: {resp.StatusCode}";
+        resp.EnsureSuccessStatusCode();
 
         var json = await resp.Content.ReadAsStringAsync();
         using var doc = JsonDocument.Parse(json);
@@ -356,25 +375,39 @@ public class ManufacturingService
 
         var sb = new StringBuilder();
         sb.AppendLine($"## Feasibility for ProductID {productId}");
-        sb.AppendLine($"Product: {root.GetStringOrDefault("productName")}");
-        sb.AppendLine($"Requested Qty: {qty}");
-        sb.AppendLine($"Max Producible Now: {root.GetIntOrDefault("maxProducibleNow")}");
-        sb.AppendLine($"Can Meet Request: {root.GetBoolOrDefault("canMeetRequest")}");
+        var requestedQty = root.GetProperty("requestedQty").GetInt32();
+        var maxProducibleNow = root.GetProperty("maxProducibleNow").GetInt32();
+        sb.AppendLine($"Product: {root.GetProperty("name").GetString()}");
+        sb.AppendLine($"Requested Qty: {requestedQty}");
+        sb.AppendLine($"Max Producible Now: {maxProducibleNow}");
+        sb.AppendLine($"Can Meet Request: {maxProducibleNow == -1 || maxProducibleNow >= requestedQty}");
+        // Counts only supply orders already in flight, not purchases that could still be placed.
+        sb.AppendLine($"Max Producible With Pending Supply Orders: {root.GetProperty("maxProducibleWithProcurement").GetInt32()}");
+        sb.AppendLine($"Estimated Component Purchase Cost To Meet Request: ${root.GetProperty("procurementCostToMeetRequest").GetDecimal():N2}");
 
-        if (root.TryGetProperty("bottleneckComponents", out var bottlenecks) && bottlenecks.ValueKind == JsonValueKind.Array && bottlenecks.GetArrayLength() > 0)
+        var components = root.GetProperty("components");
+        if (components.ValueKind != JsonValueKind.Array)
+            throw new JsonException("Expected a feasibility components array.");
+        if (components.GetArrayLength() > 0)
         {
             sb.AppendLine();
-            sb.AppendLine("### Bottleneck Components");
-            foreach (var b in bottlenecks.EnumerateArray().Take(10))
-                sb.AppendLine($"  - {b.GetStringOrDefault("name")}: need {b.GetIntOrDefault("required")}, available {b.GetIntOrDefault("available")} (can make {b.GetIntOrDefault("maxFromStock")})");
-        }
-
-        if (root.TryGetProperty("pendingProcurementHelp", out var pending) && pending.ValueKind == JsonValueKind.Array && pending.GetArrayLength() > 0)
-        {
-            sb.AppendLine();
-            sb.AppendLine("### Incoming Supply Orders (will help)");
-            foreach (var p in pending.EnumerateArray().Take(5))
-                sb.AppendLine($"  - {p.GetStringOrDefault("productName")} x{p.GetIntOrDefault("qty")} — {p.GetStringOrDefault("status")}");
+            sb.AppendLine("### Components (bottlenecks and shortages first)");
+            var shortfallIds = new List<int>();
+            foreach (var c in components.EnumerateArray()
+                .OrderByDescending(c => c.GetProperty("shortfallForQty").GetInt32() > 0)
+                .ThenByDescending(c => c.GetProperty("isBottleneck").GetBoolean()))
+            {
+                var componentId = c.GetProperty("productId").GetInt32();
+                var shortfall = c.GetProperty("shortfallForQty").GetInt32();
+                if (shortfall > 0) shortfallIds.Add(componentId);
+                sb.AppendLine($"  - {c.GetProperty("name").GetString()} (ProductID {componentId}): need {c.GetProperty("requiredForQty").GetInt32()}, available {c.GetProperty("currentStock").GetInt32()}, shortfall {shortfall} (can make {c.GetProperty("canSupportUnits").GetInt32()}; bottleneck: {c.GetProperty("isBottleneck").GetBoolean()})");
+            }
+            if (shortfallIds.Count > 0)
+            {
+                sb.AppendLine();
+                sb.AppendLine($"Components to source: {string.Join(", ", shortfallIds.Select(id => id.ToString(CultureInfo.InvariantCulture)))}. " +
+                    "Purchase these components with get_supply_catalog / get_supply_quote using each component ProductID; the finished good itself is manufactured, not bought.");
+            }
         }
 
         return sb.ToString();

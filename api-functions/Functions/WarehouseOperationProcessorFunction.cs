@@ -29,7 +29,7 @@ namespace api_functions.Functions;
 ///     5. Post payroll and damage write-off bank transactions if applicable.
 ///     6. Increment daily metrics counters.
 ///
-/// The container scales to zero once the queue drains (KEDA rule on warehouse-ops-queue).
+/// Flex Consumption adjusts queue-triggered capacity as the queue drains.
 /// </summary>
 public class WarehouseOperationProcessorFunction
 {
@@ -55,6 +55,7 @@ public class WarehouseOperationProcessorFunction
     public async Task WarehouseOperationProcessor(
         [QueueTrigger(QUEUE_NAME)] string messageText)
     {
+        using var attempt = BackgroundWorkTelemetry.Begin("warehouse-operation", messageText);
         WarehouseOperationMessage? msg;
         try
         {
@@ -67,12 +68,14 @@ public class WarehouseOperationProcessorFunction
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to deserialize warehouse operation message: {Message}", messageText);
-            return; // Poison message — let it dead-letter
+            attempt.SetOutcome("rejected");
+            _logger.LogError("Failed to deserialize warehouse operation message ({ErrorType}).", ex.GetType().Name);
+            return; // Existing invalid-message policy deletes rather than retries.
         }
 
         if (msg == null)
         {
+            attempt.SetOutcome("rejected");
             _logger.LogWarning("Null warehouse operation message received.");
             return;
         }
@@ -93,8 +96,9 @@ public class WarehouseOperationProcessorFunction
 
                 await _warehouse.ProcessCompletionPhaseAsync(msg);
 
-                await _webPubSub.SendToGroupAsync("warehouse", new { @event = "operation-completed", operationType = msg.OperationType, productId = msg.ProductId });
+                await _webPubSub.SendCoalescedAsync("warehouse", "operation-completed", new { @event = "operation-completed", operationType = msg.OperationType, productId = msg.ProductId });
             }
+            attempt.Complete();
         }
         catch (Exception ex)
         {

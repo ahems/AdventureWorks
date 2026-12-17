@@ -54,6 +54,8 @@ interface LogEntry {
 }
 
 interface GenerateProductsWizardDialogProps {
+  /** Opens the wizard on mount, e.g. from a `?wizard=generate` deep link. */
+  defaultOpen?: boolean;
   defaultCategoryId?: number;
   defaultSubcategoryId?: number;
   /** When true, hides the category/subcategory selectors and shows a count dropdown only. */
@@ -72,8 +74,9 @@ const GenerateProductsWizardDialog: React.FC<
   lockSelection = false,
   defaultCategoryName,
   defaultSubcategoryName,
+  defaultOpen = false,
 }) => {
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(defaultOpen);
   const [step, setStep] = useState<"configure" | "running" | "done">(
     "configure",
   );

@@ -76,6 +76,7 @@ public class OrderService
 
         var result = new StringBuilder();
         result.AppendLine(_localizer["OrderHistory", customerId].Value);
+        result.AppendLine($"CustomerID: {customerId.ToString(CultureInfo.InvariantCulture)}");
         result.AppendLine(_localizer["RecentOrders", orders.Count()].Value);
         result.AppendLine();
 
@@ -109,6 +110,7 @@ public class OrderService
         var headerSql = @"
             SELECT 
                 soh.SalesOrderID,
+                soh.CustomerID,
                 soh.OrderDate,
                 soh.Status,
                 soh.SubTotal,
@@ -124,13 +126,15 @@ public class OrderService
                     WHEN soh.Status = 4 THEN 'Rejected'
                     WHEN soh.Status = 5 THEN 'Shipped'
                     WHEN soh.Status = 6 THEN 'Cancelled'
+                    WHEN soh.Status = 7 THEN 'Delivered'
                     ELSE 'Unknown'
                 END AS StatusText,
-                c.FirstName + ' ' + c.LastName AS CustomerName,
+                COALESCE(store.Name, c.FirstName + ' ' + c.LastName) AS CustomerName,
                 (SELECT TOP 1 EmailAddress FROM Person.EmailAddress WHERE BusinessEntityID = c.BusinessEntityID) AS EmailAddress
             FROM Sales.SalesOrderHeader soh
             INNER JOIN Sales.Customer cust ON soh.CustomerID = cust.CustomerID
-            INNER JOIN Person.Person c ON cust.PersonID = c.BusinessEntityID
+            LEFT JOIN Person.Person c ON cust.PersonID = c.BusinessEntityID
+            LEFT JOIN Sales.Store store ON cust.StoreID = store.BusinessEntityID
             LEFT JOIN Purchasing.ShipMethod sm ON soh.ShipMethodID = sm.ShipMethodID
             WHERE soh.SalesOrderID = @OrderId
                 AND (@CustomerId IS NULL OR cust.CustomerID = @CustomerId)";
@@ -150,6 +154,7 @@ public class OrderService
         var detailsSql = @"
             SELECT 
                 sod.SalesOrderDetailID,
+                sod.ProductID,
                 sod.OrderQty,
                 sod.UnitPrice,
                 sod.LineTotal,
@@ -164,6 +169,8 @@ public class OrderService
 
         var result = new StringBuilder();
         result.AppendLine(_localizer["OrderDetails", header.SalesOrderID].Value);
+        result.AppendLine($"CustomerID: {((int)header.CustomerID).ToString(CultureInfo.InvariantCulture)}");
+        result.AppendLine($"Customer: {header.CustomerName}");
         result.AppendLine($"{_localizer["Status", header.StatusText].Value}");
         result.AppendLine($"{_localizer["OrderDate", header.OrderDate].Value}");
         if (header.ShipDate != null)
@@ -176,6 +183,7 @@ public class OrderService
         foreach (var item in details)
         {
             result.AppendLine($"  {item.ProductName}");
+            result.AppendLine($"    ProductID: {((int)item.ProductID).ToString(CultureInfo.InvariantCulture)}");
             result.AppendLine($"    {_localizer["Qty", item.OrderQty].Value} - {_localizer["UnitPrice", item.UnitPrice].Value} - {_localizer["LineTotal", item.LineTotal].Value}");
         }
 
@@ -268,8 +276,8 @@ public class OrderService
             FROM Sales.SalesOrderHeader soh
             INNER JOIN Sales.SalesOrderDetail sod ON soh.SalesOrderID = sod.SalesOrderID
             INNER JOIN Production.Product p ON sod.ProductID = p.ProductID
-            LEFT JOIN Production.ProductSubcategory psc ON p.ProductSubcategoryID = psc.ProductSubcategoryID
-            LEFT JOIN Production.ProductCategory pc ON psc.ProductCategoryID = pc.ProductCategoryID
+            LEFT JOIN Production.ProductSubcategory psc ON p.ProductSubcategoryID = psc.ProductSubcategoryID AND RTRIM(psc.CultureID) = 'en'
+            LEFT JOIN Production.ProductCategory pc ON psc.ProductCategoryID = pc.ProductCategoryID AND RTRIM(pc.CultureID) = 'en'
             WHERE soh.CustomerID = @CustomerId
             AND pc.ProductCategoryID IS NOT NULL
             GROUP BY pc.ProductCategoryID, pc.Name
@@ -286,8 +294,8 @@ public class OrderService
             SELECT TOP {limit} p.ProductID, p.Name, p.ListPrice, pc.Name as CategoryName,
                    COALESCE(p.Color, 'N/A') as Color
             FROM Production.Product p
-            LEFT JOIN Production.ProductSubcategory psc ON p.ProductSubcategoryID = psc.ProductSubcategoryID
-            LEFT JOIN Production.ProductCategory pc ON psc.ProductCategoryID = pc.ProductCategoryID
+            LEFT JOIN Production.ProductSubcategory psc ON p.ProductSubcategoryID = psc.ProductSubcategoryID AND RTRIM(psc.CultureID) = 'en'
+            LEFT JOIN Production.ProductCategory pc ON psc.ProductCategoryID = pc.ProductCategoryID AND RTRIM(pc.CultureID) = 'en'
             WHERE pc.ProductCategoryID IN @CategoryIds
             AND p.ProductID NOT IN (
                 SELECT DISTINCT sod.ProductID

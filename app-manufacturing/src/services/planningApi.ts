@@ -169,9 +169,39 @@ export interface WorkerStatus {
   status: 'available' | 'working' | 'off-shift' | 'unavailable';
   currentWorkOrderId: number | null;
   currentOperation: string | null;
-  hourlyRate: number;
   tenureYears: number;
   scrapRateMultiplier: number;
+}
+
+export type RosterWorkerStatus = 'rostered' | 'on-leave';
+
+export interface RosterWorker {
+  businessEntityId: number;
+  fullName: string;
+  shiftId: number;
+  shift: string;
+  locationId: number | null;
+  locationName: string | null;
+  status: RosterWorkerStatus;
+}
+
+export interface RosterCoverage {
+  locationId: number | null;
+  locationName: string | null;
+  shiftId: number;
+  required: number;
+  rostered: number;
+  status: 'gap' | 'ok' | 'over';
+}
+
+/** Published roster for one day; deliberately carries no pay fields. */
+export interface ManufacturingRoster {
+  date: string;
+  items: RosterWorker[];
+  coverage: RosterCoverage[];
+  canRequestHrReview?: boolean;
+  hrReviewUnavailable?: string | null;
+  hrReview?: { status: string; pending: number | null; accepted: number | null; rejected: number | null; failed: number | null } | null;
 }
 
 // ── API functions ─────────────────────────────────────────────────────────────
@@ -234,14 +264,58 @@ export async function fetchReorderRecommendations(days = 60): Promise<ReorderRec
   return res.json();
 }
 
+let workforceInitialization: Promise<void> | undefined;
+
+async function ensureWorkforceInitialized(): Promise<void> {
+  if (!workforceInitialization) {
+    workforceInitialization = fetch(`${BASE}/manufacturing/workforce/initialize`, { method: 'POST' })
+      .then((res) => {
+        if (!res.ok) throw new Error(`Workforce initialization error: ${res.status}`);
+      })
+      .catch((error: unknown) => {
+        workforceInitialization = undefined;
+        throw error;
+      });
+  }
+  await workforceInitialization;
+}
+
 export async function fetchWorkforce(): Promise<WorkforceSnapshot> {
+  await ensureWorkforceInitialized();
   const res = await fetch(`${BASE}/manufacturing/workforce`);
   if (!res.ok) throw new Error(`Workforce error: ${res.status}`);
   return res.json();
 }
 
 export async function fetchWorkforceDetail(): Promise<WorkerStatus[]> {
+  await ensureWorkforceInitialized();
   const res = await fetch(`${BASE}/manufacturing/workforce/detail`);
   if (!res.ok) throw new Error(`Workforce detail error: ${res.status}`);
   return res.json();
+}
+
+export async function fetchManufacturingRoster(date: string): Promise<ManufacturingRoster> {
+  const res = await fetch(`${BASE}/manufacturing/workforce/roster?date=${encodeURIComponent(date)}`);
+  if (!res.ok) throw new Error(`Workforce roster error: ${res.status}`);
+  const body = await res.json() as Partial<ManufacturingRoster>;
+  return {
+    date: body.date ?? date,
+    canRequestHrReview: body.canRequestHrReview,
+    hrReviewUnavailable: body.hrReviewUnavailable,
+    hrReview: body.hrReview,
+    items: (body.items ?? []).map(({ businessEntityId, fullName, shiftId, shift, locationId, locationName, status }) => ({
+      businessEntityId, fullName, shiftId, shift, locationId: locationId ?? null, locationName: locationName ?? null, status,
+    })),
+    coverage: (body.coverage ?? []).map(({ locationId, locationName, shiftId, required, rostered, status }) => ({
+      locationId: locationId ?? null, locationName: locationName ?? null, shiftId, required, rostered, status,
+    })),
+  };
+}
+
+export async function requestManufacturingHrReview(date: string): Promise<void> {
+  const res = await fetch(`${BASE}/manufacturing/workforce/roster/hr-review?date=${encodeURIComponent(date)}`, { method: "POST" });
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(typeof body?.error === "string" ? body.error : `Could not request HR review (${res.status}).`);
+  }
 }

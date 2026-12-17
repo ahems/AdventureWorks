@@ -1,10 +1,12 @@
 import React, { useMemo } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Package, ChevronRight } from "lucide-react";
 import AdminHeader from "@/components/AdminHeader";
 import Footer from "@/components/Footer";
 import CreateProductDialog from "@/components/CreateProductDialog";
 import GenerateProductsWizardDialog from "@/components/GenerateProductsWizardDialog";
+import { Can } from "@/components/Can";
+import { Scopes } from "@/lib/permissions";
 import { useAuth } from "@/context/AuthContext";
 import {
   useAdminCategories,
@@ -22,6 +24,7 @@ const CategoryCardSkeleton: React.FC = () => (
 
 const ProductsPage: React.FC = () => {
   const { isAuthenticated } = useAuth();
+  const [searchParams] = useSearchParams();
   const { data: categories = [], isLoading: categoriesLoading } =
     useAdminCategories();
   const { data: allSubcategories = [], isLoading: subcategoriesLoading } =
@@ -81,7 +84,11 @@ const ProductsPage: React.FC = () => {
             </p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
-            <GenerateProductsWizardDialog />
+            <Can scope={Scopes.AdminWrite}>
+              <GenerateProductsWizardDialog
+                defaultOpen={searchParams.get("wizard") === "generate"}
+              />
+            </Can>
             <CreateProductDialog subcategories={allSubcategories} />
           </div>
         </div>

@@ -54,8 +54,9 @@ const SaleProductModelCard: React.FC<SaleProductModelCardProps> = ({
     getLocalizedName(currentProduct.ProductID) ?? currentProduct.Name;
 
   const salePrice = getSalePrice(currentProduct);
-  const hasVariants =
-    productGroup.colors.length > 0 || productGroup.sizes.length > 0;
+  const hasSelectedVariants =
+    (productGroup.sizes.length === 0 || !!selectedSize) &&
+    (productGroup.colors.length === 0 || !!selectedColor);
 
   // Check if current selection is available
   const currentVariantAvailable = isVariantAvailable(
@@ -63,8 +64,7 @@ const SaleProductModelCard: React.FC<SaleProductModelCardProps> = ({
     selectedSize,
     selectedColor,
   );
-  const showUnavailable =
-    hasVariants && selectedSize && selectedColor && !currentVariantAvailable;
+  const showUnavailable = hasSelectedVariants && !currentVariantAvailable;
 
   const daysLeft = useMemo(() => {
     if (!currentProduct.SpecialOfferEndDate) return null;
@@ -80,29 +80,32 @@ const SaleProductModelCard: React.FC<SaleProductModelCardProps> = ({
     e.preventDefault();
     e.stopPropagation();
 
-    if (!hasVariants || (selectedSize && selectedColor)) {
-      if (currentVariantAvailable && currentProduct.inStock) {
-        addToCart(currentProduct, 1, selectedSize, selectedColor);
-        toast({
-          title: t("toast.addedToCart"),
-          description: `${localizedName} ${t("toast.addedToCartDescription")}`,
-        });
-      }
-    } else {
-      if (!selectedSize && productGroup.sizes.length > 0) {
-        toast({
-          title: t("saleProductCard.pleasSelectSize"),
-          description: t("saleProductCard.chooseASizeBeforeAddingToCart"),
-          variant: "destructive",
-        });
-      } else if (!selectedColor && productGroup.colors.length > 0) {
-        toast({
-          title: t("saleProductCard.pleaseSelectColor"),
-          description: t("saleProductCard.chooseAColorBeforeAddingToCart"),
-          variant: "destructive",
-        });
-      }
+    if (!selectedSize && productGroup.sizes.length > 0) {
+      toast({
+        title: t("saleProductCard.pleasSelectSize"),
+        description: t("saleProductCard.chooseASizeBeforeAddingToCart"),
+        variant: "destructive",
+      });
+      return;
     }
+    if (!selectedColor && productGroup.colors.length > 0) {
+      toast({
+        title: t("saleProductCard.pleaseSelectColor"),
+        description: t("saleProductCard.chooseAColorBeforeAddingToCart"),
+        variant: "destructive",
+      });
+      return;
+    }
+    if (!currentVariantAvailable || !currentProduct.inStock) {
+      toast({
+        title: t("saleProductCard.currentlyUnavailable"),
+        description: t("saleProductCard.thisSizeColorCombinationIsOutOfStock"),
+        variant: "destructive",
+      });
+      return;
+    }
+
+    addToCart(currentProduct, 1, selectedSize, selectedColor);
   };
 
   const handleColorChange = (value: string) => {
@@ -121,7 +124,7 @@ const SaleProductModelCard: React.FC<SaleProductModelCardProps> = ({
     >
       {/* Sale Badge */}
       {currentProduct.DiscountPct && (
-        <div className="absolute top-4 right-4 z-10 bg-doodle-accent text-white font-doodle text-sm font-bold px-3 py-1.5 border-2 border-doodle-text rotate-3 shadow-doodle">
+        <div className="absolute top-4 end-4 z-10 bg-doodle-accent text-white font-doodle text-sm font-bold px-3 py-1.5 border-2 border-doodle-text rotate-3 shadow-doodle">
           {t("saleProductCard.save", {
             percent: Math.round((currentProduct.DiscountPct || 0) * 100),
           })}
@@ -149,7 +152,7 @@ const SaleProductModelCard: React.FC<SaleProductModelCardProps> = ({
 
         {/* Multiple Variants Badge - only show if more than 1 variant */}
         {productGroup.variants.length > 1 && (
-          <div className="absolute bottom-2 right-2 z-10 bg-doodle-green text-white font-doodle text-xs font-bold px-2 py-1 border-2 border-doodle-text">
+          <div className="absolute bottom-2 end-2 z-10 bg-doodle-green text-white font-doodle text-xs font-bold px-2 py-1 border-2 border-doodle-text">
             {productGroup.variants.length}{" "}
             {t("productCard.variants", { count: productGroup.variants.length })}
           </div>

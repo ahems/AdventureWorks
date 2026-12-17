@@ -16,17 +16,26 @@
     },
     "mcp": {
       "enabled": true,
-      "path": "/mcp"
+      "path": "/mcp",
+      "allowed-hosts": [
+        "@env('DAB_MCP_ALLOWED_HOST')"
+      ]
     },
     "host": {
       "port": 80,
-      "mode": "development",
+      "mode": "production",
       "cors": {
-        "origins": ["*"],
+        "origins": [
+          "*"
+        ],
         "allow-credentials": false
       },
       "authentication": {
-        "provider": "StaticWebApps"
+        "provider": "AzureAD",
+        "jwt": {
+          "audience": "@env('DAB_JWT_AUDIENCE')",
+          "issuer": "@env('DAB_JWT_ISSUER')"
+        }
       }
     },
     "telemetry": {
@@ -67,7 +76,84 @@
       "permissions": [
         {
           "role": "anonymous",
-          "actions": ["*"]
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "authenticated",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ]
     },
@@ -94,7 +180,84 @@
       "permissions": [
         {
           "role": "anonymous",
-          "actions": ["*"]
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "authenticated",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ]
     },
@@ -121,7 +284,84 @@
       "permissions": [
         {
           "role": "anonymous",
-          "actions": ["*"]
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "authenticated",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ]
     },
@@ -152,7 +392,84 @@
       "permissions": [
         {
           "role": "anonymous",
-          "actions": ["*"]
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "authenticated",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ]
     },
@@ -179,7 +496,84 @@
       "permissions": [
         {
           "role": "anonymous",
-          "actions": ["*"]
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "authenticated",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ]
     },
@@ -206,7 +600,84 @@
       "permissions": [
         {
           "role": "anonymous",
-          "actions": ["*"]
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "authenticated",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ]
     },
@@ -237,7 +708,84 @@
       "permissions": [
         {
           "role": "anonymous",
-          "actions": ["*"]
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "authenticated",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ]
     },
@@ -275,8 +823,61 @@
       ],
       "permissions": [
         {
-          "role": "anonymous",
-          "actions": ["*"]
+          "role": "sales-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
         }
       ]
     },
@@ -319,21 +920,106 @@
       "permissions": [
         {
           "role": "anonymous",
-          "actions": ["*"]
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "authenticated",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
         "currency": {
           "cardinality": "one",
           "target.entity": "Currency",
-          "source.fields": ["ToCurrencyCode"],
-          "target.fields": ["CurrencyCode"]
+          "source.fields": [
+            "ToCurrencyCode"
+          ],
+          "target.fields": [
+            "CurrencyCode"
+          ]
         },
         "fromCurrency": {
           "cardinality": "one",
           "target.entity": "Currency",
-          "source.fields": ["FromCurrencyCode"],
-          "target.fields": ["CurrencyCode"]
+          "source.fields": [
+            "FromCurrencyCode"
+          ],
+          "target.fields": [
+            "CurrencyCode"
+          ]
         }
       }
     },
@@ -360,7 +1046,84 @@
       "permissions": [
         {
           "role": "anonymous",
-          "actions": ["*"]
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "authenticated",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ]
     },
@@ -415,7 +1178,84 @@
       "permissions": [
         {
           "role": "anonymous",
-          "actions": ["*"]
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "authenticated",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ]
     },
@@ -454,7 +1294,84 @@
       "permissions": [
         {
           "role": "anonymous",
-          "actions": ["*"]
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "authenticated",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ]
     },
@@ -501,15 +1418,96 @@
       "permissions": [
         {
           "role": "anonymous",
-          "actions": ["*"]
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "authenticated",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
         "countryRegion": {
           "cardinality": "one",
           "target.entity": "CountryRegion",
-          "source.fields": ["CountryRegionCode"],
-          "target.fields": ["CountryRegionCode"]
+          "source.fields": [
+            "CountryRegionCode"
+          ],
+          "target.fields": [
+            "CountryRegionCode"
+          ]
         }
       }
     },
@@ -535,8 +1533,95 @@
       ],
       "permissions": [
         {
-          "role": "anonymous",
-          "actions": ["*"]
+          "role": "authenticated",
+          "actions": [
+            {
+              "action": "read",
+              "policy": {
+                "database": "@item.BusinessEntityID eq @claims.business_entity_id"
+              }
+            },
+            {
+              "action": "delete",
+              "policy": {
+                "database": "@item.BusinessEntityID eq @claims.business_entity_id"
+              }
+            }
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            {
+              "action": "read",
+              "policy": {
+                "database": "@item.BusinessEntityID eq @claims.business_entity_id"
+              }
+            },
+            {
+              "action": "delete",
+              "policy": {
+                "database": "@item.BusinessEntityID eq @claims.business_entity_id"
+              }
+            }
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
         }
       ]
     },
@@ -570,16 +1655,95 @@
       ],
       "permissions": [
         {
-          "role": "anonymous",
-          "actions": ["*"]
+          "role": "authenticated",
+          "actions": [
+            {
+              "action": "read",
+              "policy": {
+                "database": "@item.BusinessEntityID eq @claims.business_entity_id"
+              }
+            }
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            {
+              "action": "read",
+              "policy": {
+                "database": "@item.BusinessEntityID eq @claims.business_entity_id"
+              }
+            }
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
         "addressType": {
           "cardinality": "one",
           "target.entity": "AddressType",
-          "source.fields": ["AddressTypeID"],
-          "target.fields": ["AddressTypeID"]
+          "source.fields": [
+            "AddressTypeID"
+          ],
+          "target.fields": [
+            "AddressTypeID"
+          ]
         }
       }
     },
@@ -645,26 +1809,118 @@
       ],
       "permissions": [
         {
-          "role": "anonymous",
+          "role": "authenticated",
           "actions": [
             {
-              "action": "create",
-              "fields": {
-                "exclude": ["rowguid", "ModifiedDate"]
+              "action": "read",
+              "policy": {
+                "database": "@item.BusinessEntityID eq @claims.business_entity_id"
               }
-            },
-            {
-              "action": "read"
             },
             {
               "action": "update",
+              "policy": {
+                "database": "@item.BusinessEntityID eq @claims.business_entity_id"
+              },
               "fields": {
-                "exclude": ["BusinessEntityID", "rowguid", "ModifiedDate"]
+                "exclude": [
+                  "rowguid",
+                  "ModifiedDate"
+                ]
               }
             },
             {
-              "action": "delete"
+              "action": "delete",
+              "policy": {
+                "database": "@item.BusinessEntityID eq @claims.business_entity_id"
+              }
             }
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            {
+              "action": "read",
+              "policy": {
+                "database": "@item.BusinessEntityID eq @claims.business_entity_id"
+              }
+            },
+            {
+              "action": "update",
+              "policy": {
+                "database": "@item.BusinessEntityID eq @claims.business_entity_id"
+              },
+              "fields": {
+                "exclude": [
+                  "rowguid",
+                  "ModifiedDate"
+                ]
+              }
+            },
+            {
+              "action": "delete",
+              "policy": {
+                "database": "@item.BusinessEntityID eq @claims.business_entity_id"
+              }
+            }
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
           ]
         }
       ],
@@ -672,20 +1928,32 @@
         "emailAddresses": {
           "cardinality": "many",
           "target.entity": "EmailAddress",
-          "source.fields": ["BusinessEntityID"],
-          "target.fields": ["BusinessEntityID"]
+          "source.fields": [
+            "BusinessEntityID"
+          ],
+          "target.fields": [
+            "BusinessEntityID"
+          ]
         },
         "phoneNumbers": {
           "cardinality": "many",
           "target.entity": "PersonPhone",
-          "source.fields": ["BusinessEntityID"],
-          "target.fields": ["BusinessEntityID"]
+          "source.fields": [
+            "BusinessEntityID"
+          ],
+          "target.fields": [
+            "BusinessEntityID"
+          ]
         },
         "salesCustomer": {
           "cardinality": "one",
           "target.entity": "Customer",
-          "source.fields": ["BusinessEntityID"],
-          "target.fields": ["PersonID"]
+          "source.fields": [
+            "BusinessEntityID"
+          ],
+          "target.fields": [
+            "PersonID"
+          ]
         }
       }
     },
@@ -719,8 +1987,32 @@
       ],
       "permissions": [
         {
-          "role": "anonymous",
-          "actions": ["*"]
+          "role": "executive-admin",
+          "actions": [
+            {
+              "action": "read",
+              "fields": {
+                "exclude": [
+                  "PasswordHash",
+                  "PasswordSalt"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            {
+              "action": "read",
+              "fields": {
+                "exclude": [
+                  "PasswordHash",
+                  "PasswordSalt"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
@@ -750,12 +2042,131 @@
       ],
       "permissions": [
         {
-          "role": "anonymous",
-          "actions": ["create", "read", "update", "delete"],
-          "fields": {
-            "include": ["*"],
-            "exclude": ["rowguid", "ModifiedDate"]
-          }
+          "role": "authenticated",
+          "actions": [
+            {
+              "action": "create",
+              "policy": {
+                "database": "@item.BusinessEntityID eq @claims.business_entity_id"
+              },
+              "fields": {
+                "include": [
+                  "BusinessEntityID",
+                  "EmailAddress"
+                ]
+              }
+            },
+            {
+              "action": "read",
+              "policy": {
+                "database": "@item.BusinessEntityID eq @claims.business_entity_id"
+              }
+            },
+            {
+              "action": "update",
+              "policy": {
+                "database": "@item.BusinessEntityID eq @claims.business_entity_id"
+              }
+            },
+            {
+              "action": "delete",
+              "policy": {
+                "database": "@item.BusinessEntityID eq @claims.business_entity_id"
+              }
+            }
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            {
+              "action": "create",
+              "policy": {
+                "database": "@item.BusinessEntityID eq @claims.business_entity_id"
+              },
+              "fields": {
+                "include": [
+                  "BusinessEntityID",
+                  "EmailAddress"
+                ]
+              }
+            },
+            {
+              "action": "read",
+              "policy": {
+                "database": "@item.BusinessEntityID eq @claims.business_entity_id"
+              }
+            },
+            {
+              "action": "update",
+              "policy": {
+                "database": "@item.BusinessEntityID eq @claims.business_entity_id"
+              }
+            },
+            {
+              "action": "delete",
+              "policy": {
+                "database": "@item.BusinessEntityID eq @claims.business_entity_id"
+              }
+            }
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
         }
       ]
     },
@@ -785,16 +2196,131 @@
       ],
       "permissions": [
         {
-          "role": "anonymous",
-          "actions": ["*"]
+          "role": "authenticated",
+          "actions": [
+            {
+              "action": "create",
+              "policy": {
+                "database": "@item.BusinessEntityID eq @claims.business_entity_id"
+              }
+            },
+            {
+              "action": "read",
+              "policy": {
+                "database": "@item.BusinessEntityID eq @claims.business_entity_id"
+              }
+            },
+            {
+              "action": "update",
+              "policy": {
+                "database": "@item.BusinessEntityID eq @claims.business_entity_id"
+              }
+            },
+            {
+              "action": "delete",
+              "policy": {
+                "database": "@item.BusinessEntityID eq @claims.business_entity_id"
+              }
+            }
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            {
+              "action": "create",
+              "policy": {
+                "database": "@item.BusinessEntityID eq @claims.business_entity_id"
+              }
+            },
+            {
+              "action": "read",
+              "policy": {
+                "database": "@item.BusinessEntityID eq @claims.business_entity_id"
+              }
+            },
+            {
+              "action": "update",
+              "policy": {
+                "database": "@item.BusinessEntityID eq @claims.business_entity_id"
+              }
+            },
+            {
+              "action": "delete",
+              "policy": {
+                "database": "@item.BusinessEntityID eq @claims.business_entity_id"
+              }
+            }
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
         "phoneNumberType": {
           "cardinality": "one",
           "target.entity": "PhoneNumberType",
-          "source.fields": ["PhoneNumberTypeID"],
-          "target.fields": ["PhoneNumberTypeID"]
+          "source.fields": [
+            "PhoneNumberTypeID"
+          ],
+          "target.fields": [
+            "PhoneNumberTypeID"
+          ]
         }
       }
     },
@@ -820,22 +2346,117 @@
       ],
       "permissions": [
         {
-          "role": "anonymous",
-          "actions": ["*"]
+          "role": "authenticated",
+          "actions": [
+            {
+              "action": "read",
+              "policy": {
+                "database": "@item.BusinessEntityID eq @claims.business_entity_id"
+              }
+            },
+            {
+              "action": "delete",
+              "policy": {
+                "database": "@item.BusinessEntityID eq @claims.business_entity_id"
+              }
+            }
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            {
+              "action": "read",
+              "policy": {
+                "database": "@item.BusinessEntityID eq @claims.business_entity_id"
+              }
+            },
+            {
+              "action": "delete",
+              "policy": {
+                "database": "@item.BusinessEntityID eq @claims.business_entity_id"
+              }
+            }
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
         "person": {
           "cardinality": "one",
           "target.entity": "Person",
-          "source.fields": ["BusinessEntityID"],
-          "target.fields": ["BusinessEntityID"]
+          "source.fields": [
+            "BusinessEntityID"
+          ],
+          "target.fields": [
+            "BusinessEntityID"
+          ]
         },
         "creditCard": {
           "cardinality": "one",
           "target.entity": "CreditCard",
-          "source.fields": ["CreditCardID"],
-          "target.fields": ["CreditCardID"]
+          "source.fields": [
+            "CreditCardID"
+          ],
+          "target.fields": [
+            "CreditCardID"
+          ]
         }
       }
     },
@@ -885,16 +2506,67 @@
       ],
       "permissions": [
         {
-          "role": "anonymous",
-          "actions": ["*"]
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
         "salesTerritory": {
           "cardinality": "one",
           "target.entity": "SalesTerritory",
-          "source.fields": ["TerritoryID"],
-          "target.fields": ["TerritoryID"]
+          "source.fields": [
+            "TerritoryID"
+          ],
+          "target.fields": [
+            "TerritoryID"
+          ]
         }
       }
     },
@@ -932,22 +2604,83 @@
       ],
       "permissions": [
         {
-          "role": "anonymous",
-          "actions": ["*"]
+          "role": "sales-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
         "salesCustomer": {
           "cardinality": "one",
           "target.entity": "Customer",
-          "source.fields": ["BusinessEntityID"],
-          "target.fields": ["StoreID"]
+          "source.fields": [
+            "BusinessEntityID"
+          ],
+          "target.fields": [
+            "StoreID"
+          ]
         },
         "salesPerson": {
           "cardinality": "one",
           "target.entity": "SalesPerson",
-          "source.fields": ["SalesPersonID"],
-          "target.fields": ["BusinessEntityID"]
+          "source.fields": [
+            "SalesPersonID"
+          ],
+          "target.fields": [
+            "BusinessEntityID"
+          ]
         }
       }
     },
@@ -985,32 +2718,151 @@
       ],
       "permissions": [
         {
-          "role": "anonymous",
-          "actions": ["create", "read", "update", "delete"],
-          "fields": {
-            "include": ["*"],
-            "exclude": ["rowguid", "ModifiedDate"]
-          }
+          "role": "authenticated",
+          "actions": [
+            {
+              "action": "read",
+              "fields": {
+                "exclude": [
+                  "rowguid",
+                  "ModifiedDate"
+                ]
+              },
+              "policy": {
+                "database": "@item.PersonID eq @claims.business_entity_id"
+              }
+            },
+            {
+              "action": "create",
+              "fields": {
+                "include": [
+                  "PersonID",
+                  "TerritoryID"
+                ]
+              },
+              "policy": {
+                "database": "@item.PersonID eq @claims.business_entity_id"
+              }
+            }
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            {
+              "action": "read",
+              "fields": {
+                "exclude": [
+                  "rowguid",
+                  "ModifiedDate"
+                ]
+              },
+              "policy": {
+                "database": "@item.PersonID eq @claims.business_entity_id"
+              }
+            },
+            {
+              "action": "create",
+              "fields": {
+                "include": [
+                  "PersonID",
+                  "TerritoryID"
+                ]
+              },
+              "policy": {
+                "database": "@item.PersonID eq @claims.business_entity_id"
+              }
+            }
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
         "salesOrderHeaders": {
           "cardinality": "many",
           "target.entity": "SalesOrderHeader",
-          "source.fields": ["CustomerID"],
-          "target.fields": ["CustomerID"]
+          "source.fields": [
+            "CustomerID"
+          ],
+          "target.fields": [
+            "CustomerID"
+          ]
         },
         "person": {
           "cardinality": "one",
           "target.entity": "Person",
-          "source.fields": ["PersonID"],
-          "target.fields": ["BusinessEntityID"]
+          "source.fields": [
+            "PersonID"
+          ],
+          "target.fields": [
+            "BusinessEntityID"
+          ]
         },
         "store": {
           "cardinality": "one",
           "target.entity": "Store",
-          "source.fields": ["StoreID"],
-          "target.fields": ["BusinessEntityID"]
+          "source.fields": [
+            "StoreID"
+          ],
+          "target.fields": [
+            "BusinessEntityID"
+          ]
         }
       }
     },
@@ -1037,7 +2889,84 @@
       "permissions": [
         {
           "role": "anonymous",
-          "actions": ["*"]
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "authenticated",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ]
     },
@@ -1071,8 +3000,58 @@
       ],
       "permissions": [
         {
-          "role": "anonymous",
-          "actions": ["*"]
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
         }
       ]
     },
@@ -1103,15 +3082,96 @@
       "permissions": [
         {
           "role": "anonymous",
-          "actions": ["*"]
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "authenticated",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
         "subcategories": {
           "cardinality": "many",
           "target.entity": "ProductSubcategory",
-          "source.fields": ["ProductCategoryID"],
-          "target.fields": ["ProductCategoryID"]
+          "source.fields": [
+            "ProductCategoryID"
+          ],
+          "target.fields": [
+            "ProductCategoryID"
+          ]
         }
       }
     },
@@ -1146,21 +3206,106 @@
       "permissions": [
         {
           "role": "anonymous",
-          "actions": ["*"]
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "authenticated",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
         "category": {
           "cardinality": "one",
           "target.entity": "ProductCategory",
-          "source.fields": ["ProductCategoryID"],
-          "target.fields": ["ProductCategoryID"]
+          "source.fields": [
+            "ProductCategoryID"
+          ],
+          "target.fields": [
+            "ProductCategoryID"
+          ]
         },
         "products": {
           "cardinality": "many",
           "target.entity": "Product",
-          "source.fields": ["ProductSubcategoryID"],
-          "target.fields": ["ProductSubcategoryID"]
+          "source.fields": [
+            "ProductSubcategoryID"
+          ],
+          "target.fields": [
+            "ProductSubcategoryID"
+          ]
         }
       }
     },
@@ -1199,15 +3344,99 @@
       "permissions": [
         {
           "role": "anonymous",
-          "actions": ["*"]
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "authenticated",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
         "products": {
           "cardinality": "many",
           "target.entity": "Product",
-          "source.fields": ["ProductModelID"],
-          "target.fields": ["ProductModelID"]
+          "source.fields": [
+            "ProductModelID"
+          ],
+          "target.fields": [
+            "ProductModelID"
+          ]
         }
       }
     },
@@ -1242,7 +3471,84 @@
       "permissions": [
         {
           "role": "anonymous",
-          "actions": ["*"]
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "authenticated",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ]
     },
@@ -1273,27 +3579,116 @@
       "permissions": [
         {
           "role": "anonymous",
-          "actions": ["*"]
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "authenticated",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
         "productDescription": {
           "cardinality": "one",
           "target.entity": "ProductDescription",
-          "source.fields": ["ProductDescriptionID"],
-          "target.fields": ["ProductDescriptionID"]
+          "source.fields": [
+            "ProductDescriptionID"
+          ],
+          "target.fields": [
+            "ProductDescriptionID"
+          ]
         },
         "productModel": {
           "cardinality": "one",
           "target.entity": "ProductModel",
-          "source.fields": ["ProductModelID"],
-          "target.fields": ["ProductModelID"]
+          "source.fields": [
+            "ProductModelID"
+          ],
+          "target.fields": [
+            "ProductModelID"
+          ]
         },
         "culture": {
           "cardinality": "one",
           "target.entity": "Culture",
-          "source.fields": ["CultureID"],
-          "target.fields": ["CultureID"]
+          "source.fields": [
+            "CultureID"
+          ],
+          "target.fields": [
+            "CultureID"
+          ]
         }
       }
     },
@@ -1301,7 +3696,10 @@
       "source": {
         "object": "Production.vProductSearch",
         "type": "view",
-        "key-fields": ["ProductID", "ProductDescriptionID"]
+        "key-fields": [
+          "ProductID",
+          "ProductDescriptionID"
+        ]
       },
       "description": "Read-only view for AI-powered semantic product search. Joins Product, ProductModel, ProductModelProductDescriptionCulture, ProductDescription, and ProductName to expose per-language search data including DescriptionEmbedding and ProductNameEmbedding (both VECTOR(1536), text-embedding-3-small) for vector similarity search. Only finished goods are included.",
       "fields": [
@@ -1341,7 +3739,75 @@
       "permissions": [
         {
           "role": "anonymous",
-          "actions": ["read"]
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "authenticated",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ]
     },
@@ -1368,21 +3834,106 @@
       "permissions": [
         {
           "role": "anonymous",
-          "actions": ["*"]
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "authenticated",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
         "productModel": {
           "cardinality": "one",
           "target.entity": "ProductModel",
-          "source.fields": ["ProductModelID"],
-          "target.fields": ["ProductModelID"]
+          "source.fields": [
+            "ProductModelID"
+          ],
+          "target.fields": [
+            "ProductModelID"
+          ]
         },
         "illustration": {
           "cardinality": "one",
           "target.entity": "Illustration",
-          "source.fields": ["IllustrationID"],
-          "target.fields": ["IllustrationID"]
+          "source.fields": [
+            "IllustrationID"
+          ],
+          "target.fields": [
+            "IllustrationID"
+          ]
         }
       }
     },
@@ -1497,33 +4048,159 @@
       "permissions": [
         {
           "role": "anonymous",
-          "actions": ["*"]
+          "actions": [
+            {
+              "action": "read",
+              "fields": {
+                "exclude": [
+                  "StandardCost",
+                  "SafetyStockLevel",
+                  "ReorderPoint",
+                  "DaysToManufacture"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "role": "authenticated",
+          "actions": [
+            {
+              "action": "read",
+              "fields": {
+                "exclude": [
+                  "StandardCost",
+                  "SafetyStockLevel",
+                  "ReorderPoint",
+                  "DaysToManufacture"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            {
+              "action": "read",
+              "fields": {
+                "exclude": [
+                  "StandardCost",
+                  "SafetyStockLevel",
+                  "ReorderPoint",
+                  "DaysToManufacture"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
         "productProductPhotos": {
           "cardinality": "many",
           "target.entity": "ProductProductPhoto",
-          "source.fields": ["ProductID"],
-          "target.fields": ["ProductID"]
+          "source.fields": [
+            "ProductID"
+          ],
+          "target.fields": [
+            "ProductID"
+          ]
         },
         "productNames": {
           "cardinality": "many",
           "target.entity": "ProductName",
-          "source.fields": ["ProductID"],
-          "target.fields": ["ProductID"]
+          "source.fields": [
+            "ProductID"
+          ],
+          "target.fields": [
+            "ProductID"
+          ]
         },
         "subcategory": {
           "cardinality": "one",
           "target.entity": "ProductSubcategory",
-          "source.fields": ["ProductSubcategoryID"],
-          "target.fields": ["ProductSubcategoryID"]
+          "source.fields": [
+            "ProductSubcategoryID"
+          ],
+          "target.fields": [
+            "ProductSubcategoryID"
+          ]
         },
         "productModel": {
           "cardinality": "one",
           "target.entity": "ProductModel",
-          "source.fields": ["ProductModelID"],
-          "target.fields": ["ProductModelID"]
+          "source.fields": [
+            "ProductModelID"
+          ],
+          "target.fields": [
+            "ProductModelID"
+          ]
         }
       }
     },
@@ -1558,7 +4235,84 @@
       "permissions": [
         {
           "role": "anonymous",
-          "actions": ["*"]
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "authenticated",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ]
     },
@@ -1592,16 +4346,73 @@
       ],
       "permissions": [
         {
-          "role": "anonymous",
-          "actions": ["*"]
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
         "product": {
           "cardinality": "one",
           "target.entity": "Product",
-          "source.fields": ["ProductID"],
-          "target.fields": ["ProductID"]
+          "source.fields": [
+            "ProductID"
+          ],
+          "target.fields": [
+            "ProductID"
+          ]
         }
       }
     },
@@ -1636,15 +4447,96 @@
       "permissions": [
         {
           "role": "anonymous",
-          "actions": ["*"]
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "authenticated",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
         "product": {
           "cardinality": "one",
           "target.entity": "Product",
-          "source.fields": ["ProductID"],
-          "target.fields": ["ProductID"]
+          "source.fields": [
+            "ProductID"
+          ],
+          "target.fields": [
+            "ProductID"
+          ]
         }
       }
     },
@@ -1687,21 +4579,133 @@
       "permissions": [
         {
           "role": "anonymous",
-          "actions": ["*"]
+          "actions": [
+            {
+              "action": "read",
+              "fields": {
+                "exclude": [
+                  "Shelf",
+                  "Bin"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "role": "authenticated",
+          "actions": [
+            {
+              "action": "read",
+              "fields": {
+                "exclude": [
+                  "Shelf",
+                  "Bin"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            {
+              "action": "read",
+              "fields": {
+                "exclude": [
+                  "Shelf",
+                  "Bin"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
         "product": {
           "cardinality": "one",
           "target.entity": "Product",
-          "source.fields": ["ProductID"],
-          "target.fields": ["ProductID"]
+          "source.fields": [
+            "ProductID"
+          ],
+          "target.fields": [
+            "ProductID"
+          ]
         },
         "location": {
           "cardinality": "one",
           "target.entity": "Location",
-          "source.fields": ["LocationID"],
-          "target.fields": ["LocationID"]
+          "source.fields": [
+            "LocationID"
+          ],
+          "target.fields": [
+            "LocationID"
+          ]
         }
       }
     },
@@ -1760,15 +4764,96 @@
       "permissions": [
         {
           "role": "anonymous",
-          "actions": ["*"]
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "authenticated",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
         "specialOfferProducts": {
           "cardinality": "many",
           "target.entity": "SpecialOfferProduct",
-          "source.fields": ["SpecialOfferID"],
-          "target.fields": ["SpecialOfferID"]
+          "source.fields": [
+            "SpecialOfferID"
+          ],
+          "target.fields": [
+            "SpecialOfferID"
+          ]
         }
       }
     },
@@ -1799,21 +4884,106 @@
       "permissions": [
         {
           "role": "anonymous",
-          "actions": ["*"]
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "authenticated",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
         "specialOffer": {
           "cardinality": "one",
           "target.entity": "SpecialOffer",
-          "source.fields": ["SpecialOfferID"],
-          "target.fields": ["SpecialOfferID"]
+          "source.fields": [
+            "SpecialOfferID"
+          ],
+          "target.fields": [
+            "SpecialOfferID"
+          ]
         },
         "product": {
           "cardinality": "one",
           "target.entity": "Product",
-          "source.fields": ["ProductID"],
-          "target.fields": ["ProductID"]
+          "source.fields": [
+            "ProductID"
+          ],
+          "target.fields": [
+            "ProductID"
+          ]
         }
       }
     },
@@ -1931,52 +5101,166 @@
       ],
       "permissions": [
         {
-          "role": "anonymous",
-          "actions": ["*"]
+          "role": "authenticated",
+          "actions": [
+            {
+              "action": "read",
+              "policy": {
+                "database": "@item.CustomerID eq @claims.customer_id"
+              }
+            }
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            {
+              "action": "read",
+              "policy": {
+                "database": "@item.CustomerID eq @claims.customer_id"
+              }
+            }
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            {
+              "action": "read",
+              "fields": {
+                "include": [
+                  "SalesOrderID",
+                  "SalesOrderNumber",
+                  "OrderDate",
+                  "DueDate",
+                  "Status",
+                  "OnlineOrderFlag",
+                  "CustomerID",
+                  "TotalDue"
+                ]
+              }
+            }
+          ]
         }
       ],
       "relationships": {
         "salesOrderDetails": {
           "cardinality": "many",
           "target.entity": "SalesOrderDetail",
-          "source.fields": ["SalesOrderID"],
-          "target.fields": ["SalesOrderID"]
+          "source.fields": [
+            "SalesOrderID"
+          ],
+          "target.fields": [
+            "SalesOrderID"
+          ]
         },
         "shipMethod": {
           "cardinality": "one",
           "target.entity": "ShipMethod",
-          "source.fields": ["ShipMethodID"],
-          "target.fields": ["ShipMethodID"]
+          "source.fields": [
+            "ShipMethodID"
+          ],
+          "target.fields": [
+            "ShipMethodID"
+          ]
         },
         "currencyRate": {
           "cardinality": "one",
           "target.entity": "CurrencyRate",
-          "source.fields": ["CurrencyRateID"],
-          "target.fields": ["CurrencyRateID"]
+          "source.fields": [
+            "CurrencyRateID"
+          ],
+          "target.fields": [
+            "CurrencyRateID"
+          ]
         },
         "customer": {
           "cardinality": "one",
           "target.entity": "Customer",
-          "source.fields": ["CustomerID"],
-          "target.fields": ["CustomerID"]
+          "source.fields": [
+            "CustomerID"
+          ],
+          "target.fields": [
+            "CustomerID"
+          ]
         },
         "salesPerson": {
           "cardinality": "one",
           "target.entity": "SalesPerson",
-          "source.fields": ["SalesPersonID"],
-          "target.fields": ["BusinessEntityID"]
+          "source.fields": [
+            "SalesPersonID"
+          ],
+          "target.fields": [
+            "BusinessEntityID"
+          ]
         },
         "salesTerritory": {
           "cardinality": "one",
           "target.entity": "SalesTerritory",
-          "source.fields": ["TerritoryID"],
-          "target.fields": ["TerritoryID"]
+          "source.fields": [
+            "TerritoryID"
+          ],
+          "target.fields": [
+            "TerritoryID"
+          ]
         },
         "creditCard": {
           "cardinality": "one",
           "target.entity": "CreditCard",
-          "source.fields": ["CreditCardID"],
-          "target.fields": ["CreditCardID"]
+          "source.fields": [
+            "CreditCardID"
+          ],
+          "target.fields": [
+            "CreditCardID"
+          ]
         }
       }
     },
@@ -2034,22 +5318,91 @@
       ],
       "permissions": [
         {
-          "role": "anonymous",
-          "actions": ["*"]
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            {
+              "action": "read",
+              "fields": {
+                "include": [
+                  "SalesOrderID",
+                  "SalesOrderDetailID",
+                  "ProductID",
+                  "OrderQty",
+                  "LineTotal"
+                ]
+              }
+            }
+          ]
         }
       ],
       "relationships": {
         "salesOrderHeader": {
           "cardinality": "one",
           "target.entity": "SalesOrderHeader",
-          "source.fields": ["SalesOrderID"],
-          "target.fields": ["SalesOrderID"]
+          "source.fields": [
+            "SalesOrderID"
+          ],
+          "target.fields": [
+            "SalesOrderID"
+          ]
         },
         "product": {
           "cardinality": "one",
           "target.entity": "Product",
-          "source.fields": ["ProductID"],
-          "target.fields": ["ProductID"]
+          "source.fields": [
+            "ProductID"
+          ],
+          "target.fields": [
+            "ProductID"
+          ]
         }
       }
     },
@@ -2075,22 +5428,74 @@
       ],
       "permissions": [
         {
-          "role": "anonymous",
-          "actions": ["*"]
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
         "salesOrderHeader": {
           "cardinality": "one",
           "target.entity": "SalesOrderHeader",
-          "source.fields": ["SalesOrderID"],
-          "target.fields": ["SalesOrderID"]
+          "source.fields": [
+            "SalesOrderID"
+          ],
+          "target.fields": [
+            "SalesOrderID"
+          ]
         },
         "salesReason": {
           "cardinality": "one",
           "target.entity": "SalesReason",
-          "source.fields": ["SalesReasonID"],
-          "target.fields": ["SalesReasonID"]
+          "source.fields": [
+            "SalesReasonID"
+          ],
+          "target.fields": [
+            "SalesReasonID"
+          ]
         }
       }
     },
@@ -2128,16 +5533,74 @@
       ],
       "permissions": [
         {
-          "role": "anonymous",
-          "actions": ["*"]
+          "role": "authenticated",
+          "actions": [
+            {
+              "action": "read",
+              "policy": {
+                "database": "@item.ShoppingCartID eq @claims.business_entity_id"
+              }
+            }
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            {
+              "action": "read",
+              "policy": {
+                "database": "@item.ShoppingCartID eq @claims.business_entity_id"
+              }
+            }
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
         "product": {
           "cardinality": "one",
           "target.entity": "Product",
-          "source.fields": ["ProductID"],
-          "target.fields": ["ProductID"]
+          "source.fields": [
+            "ProductID"
+          ],
+          "target.fields": [
+            "ProductID"
+          ]
         }
       }
     },
@@ -2164,21 +5627,106 @@
       "permissions": [
         {
           "role": "anonymous",
-          "actions": ["*"]
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "authenticated",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
         "countryRegion": {
           "cardinality": "one",
           "target.entity": "CountryRegion",
-          "source.fields": ["CountryRegionCode"],
-          "target.fields": ["CountryRegionCode"]
+          "source.fields": [
+            "CountryRegionCode"
+          ],
+          "target.fields": [
+            "CountryRegionCode"
+          ]
         },
         "currency": {
           "cardinality": "one",
           "target.entity": "Currency",
-          "source.fields": ["CurrencyCode"],
-          "target.fields": ["CurrencyCode"]
+          "source.fields": [
+            "CurrencyCode"
+          ],
+          "target.fields": [
+            "CurrencyCode"
+          ]
         }
       }
     },
@@ -2221,15 +5769,96 @@
       "permissions": [
         {
           "role": "anonymous",
-          "actions": ["*"]
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "authenticated",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
         "stateProvince": {
           "cardinality": "one",
           "target.entity": "StateProvince",
-          "source.fields": ["StateProvinceID"],
-          "target.fields": ["StateProvinceID"]
+          "source.fields": [
+            "StateProvinceID"
+          ],
+          "target.fields": [
+            "StateProvinceID"
+          ]
         }
       }
     },
@@ -2255,8 +5884,46 @@
       ],
       "permissions": [
         {
-          "role": "anonymous",
-          "actions": ["*"]
+          "role": "manufacturing-engineer",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
         }
       ]
     },
@@ -2286,8 +5953,61 @@
       ],
       "permissions": [
         {
-          "role": "anonymous",
-          "actions": ["*"]
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
         }
       ]
     },
@@ -2321,8 +6041,61 @@
       ],
       "permissions": [
         {
-          "role": "anonymous",
-          "actions": ["*"]
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
         }
       ]
     },
@@ -2360,22 +6133,77 @@
       ],
       "permissions": [
         {
-          "role": "anonymous",
-          "actions": ["*"]
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
         }
       ],
       "relationships": {
         "department": {
           "cardinality": "one",
           "target.entity": "Department",
-          "source.fields": ["DepartmentID"],
-          "target.fields": ["DepartmentID"]
+          "source.fields": [
+            "DepartmentID"
+          ],
+          "target.fields": [
+            "DepartmentID"
+          ]
         },
         "shift": {
           "cardinality": "one",
           "target.entity": "Shift",
-          "source.fields": ["ShiftID"],
-          "target.fields": ["ShiftID"]
+          "source.fields": [
+            "ShiftID"
+          ],
+          "target.fields": [
+            "ShiftID"
+          ]
         }
       }
     },
@@ -2409,8 +6237,17 @@
       ],
       "permissions": [
         {
-          "role": "anonymous",
-          "actions": ["*"]
+          "role": "executive-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "create",
+            "read"
+          ]
         }
       ]
     },
@@ -2444,22 +6281,83 @@
       ],
       "permissions": [
         {
-          "role": "anonymous",
-          "actions": ["*"]
+          "role": "sales-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
         "person": {
           "cardinality": "one",
           "target.entity": "Person",
-          "source.fields": ["PersonID"],
-          "target.fields": ["BusinessEntityID"]
+          "source.fields": [
+            "PersonID"
+          ],
+          "target.fields": [
+            "BusinessEntityID"
+          ]
         },
         "contactType": {
           "cardinality": "one",
           "target.entity": "ContactType",
-          "source.fields": ["ContactTypeID"],
-          "target.fields": ["ContactTypeID"]
+          "source.fields": [
+            "ContactTypeID"
+          ],
+          "target.fields": [
+            "ContactTypeID"
+          ]
         }
       }
     },
@@ -2505,8 +6403,61 @@
       ],
       "permissions": [
         {
-          "role": "anonymous",
-          "actions": ["*"]
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
         }
       ]
     },
@@ -2564,22 +6515,77 @@
       ],
       "permissions": [
         {
-          "role": "anonymous",
-          "actions": ["*"]
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
         "product": {
           "cardinality": "one",
           "target.entity": "Product",
-          "source.fields": ["ProductID"],
-          "target.fields": ["ProductID"]
+          "source.fields": [
+            "ProductID"
+          ],
+          "target.fields": [
+            "ProductID"
+          ]
         },
         "vendor": {
           "cardinality": "one",
           "target.entity": "Vendor",
-          "source.fields": ["BusinessEntityID"],
-          "target.fields": ["BusinessEntityID"]
+          "source.fields": [
+            "BusinessEntityID"
+          ],
+          "target.fields": [
+            "BusinessEntityID"
+          ]
         }
       }
     },
@@ -2645,28 +6651,93 @@
       ],
       "permissions": [
         {
-          "role": "anonymous",
-          "actions": ["*"]
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
         "vendor": {
           "cardinality": "one",
           "target.entity": "Vendor",
-          "source.fields": ["VendorID"],
-          "target.fields": ["BusinessEntityID"]
+          "source.fields": [
+            "VendorID"
+          ],
+          "target.fields": [
+            "BusinessEntityID"
+          ]
         },
         "shipMethod": {
           "cardinality": "one",
           "target.entity": "ShipMethod",
-          "source.fields": ["ShipMethodID"],
-          "target.fields": ["ShipMethodID"]
+          "source.fields": [
+            "ShipMethodID"
+          ],
+          "target.fields": [
+            "ShipMethodID"
+          ]
         },
         "purchaseOrderDetails": {
           "cardinality": "many",
           "target.entity": "PurchaseOrderDetail",
-          "source.fields": ["PurchaseOrderID"],
-          "target.fields": ["PurchaseOrderID"]
+          "source.fields": [
+            "PurchaseOrderID"
+          ],
+          "target.fields": [
+            "PurchaseOrderID"
+          ]
         }
       }
     },
@@ -2724,22 +6795,83 @@
       ],
       "permissions": [
         {
-          "role": "anonymous",
-          "actions": ["*"]
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
         "purchaseOrderHeader": {
           "cardinality": "one",
           "target.entity": "PurchaseOrderHeader",
-          "source.fields": ["PurchaseOrderID"],
-          "target.fields": ["PurchaseOrderID"]
+          "source.fields": [
+            "PurchaseOrderID"
+          ],
+          "target.fields": [
+            "PurchaseOrderID"
+          ]
         },
         "product": {
           "cardinality": "one",
           "target.entity": "Product",
-          "source.fields": ["ProductID"],
-          "target.fields": ["ProductID"]
+          "source.fields": [
+            "ProductID"
+          ],
+          "target.fields": [
+            "ProductID"
+          ]
         }
       }
     },
@@ -2778,7 +6910,84 @@
       "permissions": [
         {
           "role": "anonymous",
-          "actions": ["*"]
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "authenticated",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ]
     },
@@ -2809,15 +7018,96 @@
       "permissions": [
         {
           "role": "anonymous",
-          "actions": ["*"]
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "authenticated",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read",
+            "create",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
         "productPhoto": {
           "cardinality": "one",
           "target.entity": "ProductPhoto",
-          "source.fields": ["ProductPhotoID"],
-          "target.fields": ["ProductPhotoID"]
+          "source.fields": [
+            "ProductPhotoID"
+          ],
+          "target.fields": [
+            "ProductPhotoID"
+          ]
         }
       }
     },
@@ -2867,16 +7157,67 @@
       ],
       "permissions": [
         {
-          "role": "anonymous",
-          "actions": ["*"]
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
         "product": {
           "cardinality": "one",
           "target.entity": "Product",
-          "source.fields": ["ProductID"],
-          "target.fields": ["ProductID"]
+          "source.fields": [
+            "ProductID"
+          ],
+          "target.fields": [
+            "ProductID"
+          ]
         }
       }
     },
@@ -2926,16 +7267,61 @@
       ],
       "permissions": [
         {
-          "role": "anonymous",
-          "actions": ["*"]
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
         "product": {
           "cardinality": "one",
           "target.entity": "Product",
-          "source.fields": ["ProductID"],
-          "target.fields": ["ProductID"]
+          "source.fields": [
+            "ProductID"
+          ],
+          "target.fields": [
+            "ProductID"
+          ]
         }
       }
     },
@@ -2989,28 +7375,78 @@
       ],
       "permissions": [
         {
-          "role": "anonymous",
-          "actions": ["*"]
+          "role": "manufacturing-engineer",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
         "product": {
           "cardinality": "one",
           "target.entity": "Product",
-          "source.fields": ["ProductID"],
-          "target.fields": ["ProductID"]
+          "source.fields": [
+            "ProductID"
+          ],
+          "target.fields": [
+            "ProductID"
+          ]
         },
         "scrapReason": {
           "cardinality": "one",
           "target.entity": "ScrapReason",
-          "source.fields": ["ScrapReasonID"],
-          "target.fields": ["ScrapReasonID"]
+          "source.fields": [
+            "ScrapReasonID"
+          ],
+          "target.fields": [
+            "ScrapReasonID"
+          ]
         },
         "workOrderRoutings": {
           "cardinality": "many",
           "target.entity": "WorkOrderRouting",
-          "source.fields": ["WorkOrderID"],
-          "target.fields": ["WorkOrderID"]
+          "source.fields": [
+            "WorkOrderID"
+          ],
+          "target.fields": [
+            "WorkOrderID"
+          ]
         }
       }
     },
@@ -3072,22 +7508,68 @@
       ],
       "permissions": [
         {
-          "role": "anonymous",
-          "actions": ["*"]
+          "role": "manufacturing-engineer",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
         "workOrder": {
           "cardinality": "one",
           "target.entity": "WorkOrder",
-          "source.fields": ["WorkOrderID"],
-          "target.fields": ["WorkOrderID"]
+          "source.fields": [
+            "WorkOrderID"
+          ],
+          "target.fields": [
+            "WorkOrderID"
+          ]
         },
         "location": {
           "cardinality": "one",
           "target.entity": "Location",
-          "source.fields": ["LocationID"],
-          "target.fields": ["LocationID"]
+          "source.fields": [
+            "LocationID"
+          ],
+          "target.fields": [
+            "LocationID"
+          ]
         }
       }
     },
@@ -3121,16 +7603,67 @@
       ],
       "permissions": [
         {
-          "role": "anonymous",
-          "actions": ["*"]
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
         "salesPerson": {
           "cardinality": "one",
           "target.entity": "SalesPerson",
-          "source.fields": ["BusinessEntityID"],
-          "target.fields": ["BusinessEntityID"]
+          "source.fields": [
+            "BusinessEntityID"
+          ],
+          "target.fields": [
+            "BusinessEntityID"
+          ]
         }
       }
     },
@@ -3168,8 +7701,55 @@
       ],
       "permissions": [
         {
-          "role": "anonymous",
-          "actions": ["*"]
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
         }
       ]
     },
@@ -3199,8 +7779,16 @@
       ],
       "permissions": [
         {
-          "role": "anonymous",
-          "actions": ["*"]
+          "role": "executive-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ]
     },
@@ -3209,7 +7797,7 @@
         "object": "Production.ProductReview",
         "type": "table"
       },
-      "description": "Customer product reviews with 1\u20135 star ratings and free-text comments. AI-enhanced: CommentsEmbedding (VECTOR(1536), text-embedding-3-small) enables semantic review search. Additional demo fields: HelpfulVotes (upvote counter), UserID (links reviewer to Person.Person for authenticated reviews), IsModerated (bit flag for staff content moderation).",
+      "description": "Customer product reviews with 1\u20135 star ratings and free-text comments. AI-enhanced: CommentsEmbedding (VECTOR(1536), text-embedding-3-small) enables semantic review search. Additional demo fields: HelpfulVotes (upvote counter), UserID (links reviewer to Person.Person for authenticated reviews), IsModerated (bit flag for staff content moderation), ModerationStatus/ModerationConfidence/ModerationReason (Azure OpenAI Decisions moderation gate outcome).",
       "fields": [
         {
           "name": "ProductReviewID",
@@ -3245,7 +7833,7 @@
         },
         {
           "name": "HelpfulVotes",
-          "description": "Running count of upvotes from other customers who found this review helpful. Incremented via the HelpfulVote Azure Function endpoint."
+          "description": "Running count of upvotes from other customers who found this review helpful. Changed only by the authenticated consumer endpoint POST/DELETE /api/reviews/{id}/vote, which records one Production.ProductReviewVote row per customer and adjusts this count in the same transaction."
         },
         {
           "name": "UserID",
@@ -3256,6 +7844,18 @@
           "description": "0 = Review has not yet been reviewed by staff. 1 = Review has been reviewed and approved for public display by a staff moderator."
         },
         {
+          "name": "ModerationStatus",
+          "description": "Moderation outcome: pending (not yet decided, shown), approved (published by staff or the AI moderation job, shown), held (an Azure OpenAI Decisions gate could not confidently approve it; hidden from storefront queries until staff decide) or rejected (spam, abuse, off-topic or personal data; hidden from storefront queries). Set only by staff or the moderation job; never on create."
+        },
+        {
+          "name": "ModerationConfidence",
+          "description": "Confidence (0.0000\u20131.0000) reported by the Azure OpenAI Decisions gate for the latest automated moderation outcome. Null when a person decided or the gate was not used."
+        },
+        {
+          "name": "ModerationReason",
+          "description": "Short machine-readable reason for the latest automated moderation outcome, for example decision:reject or decision:low-confidence. Contains no review text."
+        },
+        {
           "name": "ModifiedDate",
           "description": "Date and time the record was last updated, maintained automatically by the system."
         }
@@ -3263,21 +7863,168 @@
       "permissions": [
         {
           "role": "anonymous",
-          "actions": ["*"]
+          "actions": [
+            {
+              "action": "read",
+              "fields": {
+                "exclude": [
+                  "EmailAddress"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "role": "authenticated",
+          "actions": [
+            {
+              "action": "create",
+              "policy": {
+                "database": "@item.UserID eq @claims.business_entity_id"
+              },
+              "fields": {
+                "include": [
+                  "ProductID",
+                  "ReviewerName",
+                  "ReviewDate",
+                  "EmailAddress",
+                  "Rating",
+                  "Comments",
+                  "UserID"
+                ]
+              }
+            },
+            {
+              "action": "read",
+              "fields": {
+                "exclude": [
+                  "EmailAddress"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            {
+              "action": "create",
+              "policy": {
+                "database": "@item.UserID eq @claims.business_entity_id"
+              },
+              "fields": {
+                "include": [
+                  "ProductID",
+                  "ReviewerName",
+                  "ReviewDate",
+                  "EmailAddress",
+                  "Rating",
+                  "Comments",
+                  "UserID"
+                ]
+              }
+            },
+            {
+              "action": "read",
+              "fields": {
+                "exclude": [
+                  "EmailAddress"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            {
+              "action": "read",
+              "fields": {
+                "exclude": [
+                  "EmailAddress"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
         "productReviewReplies": {
           "cardinality": "many",
           "target.entity": "ProductReviewReply",
-          "source.fields": ["ProductReviewID"],
-          "target.fields": ["ProductReviewID"]
+          "source.fields": [
+            "ProductReviewID"
+          ],
+          "target.fields": [
+            "ProductReviewID"
+          ]
         },
         "product": {
           "cardinality": "one",
           "target.entity": "Product",
-          "source.fields": ["ProductID"],
-          "target.fields": ["ProductID"]
+          "source.fields": [
+            "ProductID"
+          ],
+          "target.fields": [
+            "ProductID"
+          ]
         }
       }
     },
@@ -3316,15 +8063,90 @@
       "permissions": [
         {
           "role": "anonymous",
-          "actions": ["*"]
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "authenticated",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
         "productReview": {
           "cardinality": "one",
           "target.entity": "ProductReview",
-          "source.fields": ["ProductReviewID"],
-          "target.fields": ["ProductReviewID"]
+          "source.fields": [
+            "ProductReviewID"
+          ],
+          "target.fields": [
+            "ProductReviewID"
+          ]
         }
       }
     },
@@ -3374,104 +8196,214 @@
       ],
       "permissions": [
         {
-          "role": "anonymous",
-          "actions": ["*"]
+          "role": "manufacturing-engineer",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "create",
+            "read",
+            "update",
+            "delete"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
         }
       ],
       "relationships": {
         "component": {
           "cardinality": "one",
           "target.entity": "Product",
-          "source.fields": ["ComponentID"],
-          "target.fields": ["ProductID"]
+          "source.fields": [
+            "ComponentID"
+          ],
+          "target.fields": [
+            "ProductID"
+          ]
         },
         "unitMeasure": {
           "cardinality": "one",
           "target.entity": "UnitMeasure",
-          "source.fields": ["UnitMeasureCode"],
-          "target.fields": ["UnitMeasureCode"]
+          "source.fields": [
+            "UnitMeasureCode"
+          ],
+          "target.fields": [
+            "UnitMeasureCode"
+          ]
         }
       }
     },
     "Employee": {
       "source": {
+        "object": "HumanResources.vEmployeeDirectory",
+        "type": "view",
+        "key-fields": [
+          "BusinessEntityID"
+        ]
+      },
+      "description": "Read-only employee directory (HumanResources.vEmployeeDirectory) with no personal or pay data: name, job title, current department and shift, hire date, salaried/current flags, organization level, manager and work email. Sensitive employee fields are exposed only through EmployeeSensitive for Human Resources.",
+      "fields": [
+        {
+          "name": "BusinessEntityID",
+          "description": "Primary key. Foreign key to HumanResources.Employee.BusinessEntityID."
+        },
+        {
+          "name": "FirstName",
+          "description": "Employee's given (first) name."
+        },
+        {
+          "name": "LastName",
+          "description": "Employee's family (last) name."
+        },
+        {
+          "name": "FullName",
+          "description": "Display name composed of first and last name."
+        },
+        {
+          "name": "JobTitle",
+          "description": "Employee's official job title."
+        },
+        {
+          "name": "DepartmentID",
+          "description": "Current department (EmployeeDepartmentHistory row with EndDate IS NULL). Foreign key to Department.DepartmentID."
+        },
+        {
+          "name": "Department",
+          "description": "Current department name."
+        },
+        {
+          "name": "GroupName",
+          "description": "Current department group name."
+        },
+        {
+          "name": "ShiftID",
+          "description": "Current shift. Foreign key to Shift.ShiftID."
+        },
+        {
+          "name": "Shift",
+          "description": "Current shift name."
+        },
+        {
+          "name": "HireDate",
+          "description": "Date on which the employee was first hired by Adventure Works Cycles."
+        },
+        {
+          "name": "SalariedFlag",
+          "description": "0 = Hourly worker, subject to overtime rules. 1 = Salaried employee, exempt from overtime."
+        },
+        {
+          "name": "CurrentFlag",
+          "description": "0 = Employee is no longer active. 1 = Employee is currently active."
+        },
+        {
+          "name": "OrganizationLevel",
+          "description": "Depth of the employee in the organization hierarchy (0 = CEO)."
+        },
+        {
+          "name": "ManagerID",
+          "description": "BusinessEntityID of the employee's manager (OrganizationNode.GetAncestor(1)); NULL for the CEO."
+        },
+        {
+          "name": "EmailAddress",
+          "description": "Employee's work email address."
+        }
+      ],
+      "permissions": [
+        {
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
+        }
+      ]
+    },
+    "EmployeeSensitive": {
+      "source": {
         "object": "HumanResources.vEmployee",
         "type": "view",
-        "key-fields": ["BusinessEntityID"]
+        "key-fields": [
+          "BusinessEntityID"
+        ]
       },
-      "description": "Read-only view of Adventure Works Cycles employees for API access. Based on HumanResources.Employee but excludes the hierarchyid columns (OrganizationNode, OrganizationLevel) which are not supported by Data API Builder. Includes identity, job title, employment dates, leave balances, and current status.",
+      "description": "Human Resources-only view of sensitive employee fields (HumanResources.vEmployee): national ID, login, birth date, marital status, gender, leave balances. Read-only for hr-admin.",
       "fields": [
         {
           "name": "BusinessEntityID",
           "description": "Primary key. Foreign key to BusinessEntity.BusinessEntityID. Unique identifier shared across all person, vendor, and store records."
         },
         {
-          "name": "Title",
-          "description": "Optional courtesy title prefix (e.g., Mr., Ms., Dr.). Maximum 8 characters."
-        },
-        {
-          "name": "FirstName",
-          "description": "Employee's given (first) name. Maximum 50 characters."
-        },
-        {
-          "name": "MiddleName",
-          "description": "Employee's middle name or initial. Optional. Maximum 50 characters."
-        },
-        {
-          "name": "LastName",
-          "description": "Employee's family (last) name. Maximum 50 characters."
-        },
-        {
-          "name": "Suffix",
-          "description": "Optional generational or professional name suffix (e.g., Jr., Sr., III). Maximum 10 characters."
-        },
-        {
           "name": "JobTitle",
           "description": "Employee's official job title (e.g., Production Supervisor, Purchasing Manager, Design Engineer). Maximum 50 characters."
-        },
-        {
-          "name": "PhoneNumber",
-          "description": "Employee's primary contact telephone number from PersonPhone. Maximum 25 characters."
-        },
-        {
-          "name": "PhoneNumberType",
-          "description": "Type of the primary phone number (Cell, Home, Work). Sourced from PhoneNumberType.Name."
-        },
-        {
-          "name": "EmailAddress",
-          "description": "Employee's primary email address from Person.EmailAddress. Maximum 50 characters."
-        },
-        {
-          "name": "EmailPromotion",
-          "description": "Marketing opt-in level inherited from Person.EmailPromotion. 0 = No promotional emails, 1 = Adventure Works only, 2 = Third-party opt-in."
-        },
-        {
-          "name": "AddressLine1",
-          "description": "First line of the employee's home address (street number and name). Maximum 60 characters."
-        },
-        {
-          "name": "AddressLine2",
-          "description": "Second address line (suite, apartment, floor). Optional. Maximum 60 characters."
-        },
-        {
-          "name": "City",
-          "description": "City portion of the employee's home address. Maximum 30 characters."
-        },
-        {
-          "name": "StateProvinceName",
-          "description": "Full state or province name from StateProvince.Name (e.g., Washington, Ontario)."
-        },
-        {
-          "name": "PostalCode",
-          "description": "Postal or ZIP code for the employee's home address. Maximum 15 characters."
-        },
-        {
-          "name": "CountryRegionName",
-          "description": "Full country or region name from CountryRegion.Name (e.g., United States, Canada)."
-        },
-        {
-          "name": "AdditionalContactInfo",
-          "description": "Supplementary contact information stored as XML (e.g., emergency contacts, alternative phone numbers)."
         },
         {
           "name": "NationalIDNumber",
@@ -3516,12 +8448,18 @@
         {
           "name": "rowguid",
           "description": "ROWGUIDCOL uniquely identifying the record. Used for merge replication."
+        },
+        {
+          "name": "ModifiedDate",
+          "description": "Date and time the record was last updated."
         }
       ],
       "permissions": [
         {
-          "role": "anonymous",
-          "actions": ["read"]
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ]
     },
@@ -3529,7 +8467,10 @@
       "source": {
         "object": "Production.vHelpMeChoose",
         "type": "view",
-        "key-fields": ["CultureID", "ProductID"]
+        "key-fields": [
+          "CultureID",
+          "ProductID"
+        ]
       },
       "description": "Comprehensive read-only view for the Help Me Choose AI agent. Flattens finished-goods product attributes (ProductID, ProductName, ProductDescription, Color, Size, ProductLine, Style), culture-specific Category and Subcategory names, IsInStock (derived from ProductInventory), ListPrice, and AverageRating/ReviewCount (aggregated from ProductReview) \u2014 one row per ProductID + CultureID combination.",
       "fields": [
@@ -3593,7 +8534,75 @@
       "permissions": [
         {
           "role": "anonymous",
-          "actions": ["read"]
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "authenticated",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "consumer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "sales-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "marketing-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "inventory-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "operations-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "executive-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "it-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "finance-admin",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "manufacturing-engineer",
+          "actions": [
+            "read"
+          ]
+        },
+        {
+          "role": "hr-admin",
+          "actions": [
+            "read"
+          ]
         }
       ]
     }

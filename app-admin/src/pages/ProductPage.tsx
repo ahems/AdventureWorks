@@ -19,6 +19,8 @@ import ProductImageGallery from "@/components/ProductImageGallery";
 import AiImageGeneratorDialog from "@/components/AiImageGeneratorDialog";
 import CreateVariationsDialog from "@/components/CreateVariationsDialog";
 import { useAuth } from "@/context/AuthContext";
+import { useCan } from "@/hooks/useCan";
+import { Scopes } from "@/lib/permissions";
 import {
   useAdminProductById,
   useAdminCategoryById,
@@ -47,6 +49,7 @@ import { useReviews } from "@/hooks/useReviews";
 import { toast } from "@/hooks/use-toast";
 import { getOfferStatus } from "@/types/promotion";
 import { getAppUrl } from "@/lib/utils";
+import { changedStock } from "@/lib/inventory";
 import {
   translateProductContent,
   generateProductContent,
@@ -198,6 +201,10 @@ const TransactionHistorySection: React.FC<TransactionHistorySectionProps> = ({
 const ProductPage: React.FC = () => {
   const { productId } = useParams<{ productId: string }>();
   const { isAuthenticated } = useAuth();
+  // AI generation, image and translation jobs are Functions routes requiring admin.write.
+  const canUseAi = useCan(Scopes.AdminWrite);
+  // Product details, descriptions and photos are written through DAB by admin.write roles.
+  const canEditProduct = useCan(Scopes.AdminWrite);
   const prodIdNum = productId ? parseInt(productId) : 0;
   const { data: product, isLoading: productLoading } =
     useAdminProductById(prodIdNum);
@@ -248,12 +255,15 @@ const ProductPage: React.FC = () => {
 
   const { data: inventoryRecords = [] } = useProductInventory(prodIdNum);
   const updateInventory = useUpdateProductInventory();
-  // Total stock across all locations
+  // Editable quantity per LocationID; saved rows are only those that changed.
+  const [stockEdits, setStockEdits] = useState<Record<number, string>>({});
+  const inventoryKey = inventoryRecords
+    .map((r) => `${r.LocationID}:${r.Quantity}`)
+    .join(",");
   const totalStock = inventoryRecords.reduce(
-    (sum, r) => sum + (r.Quantity ?? 0),
+    (sum, r) => sum + (Number(stockEdits[r.LocationID] ?? r.Quantity) || 0),
     0,
   );
-  const [stockQuantity, setStockQuantity] = useState<string>("0");
 
   const { data: englishDesc } = useAdminProductEnglishDescription(
     product?.ProductModelID ?? null,
@@ -319,10 +329,16 @@ const ProductPage: React.FC = () => {
     if (catIdNum) setEditCategoryId(catIdNum);
   }, [catIdNum]);
 
-  // Sync stock quantity when inventory loads
+  // Sync per-location stock when inventory loads or changes
   useEffect(() => {
-    setStockQuantity(totalStock.toString());
-  }, [totalStock]);
+    setStockEdits(
+      Object.fromEntries(
+        inventoryRecords.map((r) => [r.LocationID, String(r.Quantity)]),
+      ),
+    );
+    // inventoryKey captures the records' identity and quantities.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inventoryKey]);
 
   // Sync description from the dedicated description query
   useEffect(() => {
@@ -502,13 +518,11 @@ const ProductPage: React.FC = () => {
         ProductModelID: resolvedProductModelId,
       });
 
-      // 1b. Update stock quantity at primary location (LocationID=1)
-      const primaryRecord = inventoryRecords.find((r) => r.LocationID === 1);
-      if (primaryRecord) {
+      // 1b. Update stock at each location whose quantity changed
+      for (const change of changedStock(inventoryRecords, stockEdits)) {
         await updateInventory.mutateAsync({
           productId: product.ProductID,
-          locationId: 1,
-          quantity: parseInt(stockQuantity) || 0,
+          ...change,
         });
       }
 
@@ -524,14 +538,16 @@ const ProductPage: React.FC = () => {
         }
 
         // 3. Fire-and-forget translation to all other cultures
-        translateProductContent([resolvedProductModelId]).catch(() => {
-          toast({
-            title: "Translation Warning",
-            description:
-              "Product saved, but auto-translation to other languages failed.",
-            variant: "destructive",
+        if (canUseAi) {
+          translateProductContent([resolvedProductModelId]).catch(() => {
+            toast({
+              title: "Translation Warning",
+              description:
+                "Product saved, but auto-translation to other languages failed.",
+              variant: "destructive",
+            });
           });
-        });
+        }
       }
 
       toast({
@@ -599,6 +615,7 @@ const ProductPage: React.FC = () => {
                 productName={product.Name}
                 color={product.Color}
               />
+              {canUseAi && (
               <AiImageGeneratorDialog
                 productId={product.ProductID}
                 productName={name}
@@ -623,6 +640,7 @@ const ProductPage: React.FC = () => {
                     : null
                 }
               />
+              )}
               {product.ProductSubcategoryID && (
                 <CreateVariationsDialog
                   product={product}
@@ -635,7 +653,7 @@ const ProductPage: React.FC = () => {
               <button
                 type="button"
                 onClick={handleDeleteAiImages}
-                disabled={isDeletingAiImages}
+                disabled={isDeletingAiImages || !canEditProduct}
                 className="doodle-button w-full py-3 flex items-center justify-center gap-2 text-doodle-accent border-doodle-accent/50 hover:bg-doodle-accent/10 disabled:opacity-60"
               >
                 {isDeletingAiImages ? (
@@ -869,7 +887,7 @@ const ProductPage: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Weight + Stock (side-by-side, matching dialog) */}
+                  {/* Weight (stock is edited per location below) */}
                   <div className="grid grid-cols-2 gap-4">
                     <div>
                       <label className="font-doodle text-sm text-doodle-text block mb-1">
@@ -904,32 +922,61 @@ const ProductPage: React.FC = () => {
                         </select>
                       </div>
                     </div>
-                    <div>
-                      <label className="font-doodle text-sm text-doodle-text block mb-1">
-                        Stock Quantity
-                        <span className="ml-1 text-xs text-doodle-text/50 font-normal">
-                          (primary warehouse)
-                        </span>
+                  </div>
+
+                  <div>
+                    <div className="flex items-baseline justify-between mb-1">
+                      <label className="font-doodle text-sm text-doodle-text">
+                        Stock by Location
                       </label>
-                      <input
-                        type="number"
-                        value={stockQuantity}
-                        onChange={(e) => {
-                          const v = Math.max(
-                            0,
-                            Math.min(
-                              32767,
-                              Math.floor(Number(e.target.value) || 0),
-                            ),
-                          );
-                          setStockQuantity(String(v));
-                        }}
-                        min="0"
-                        max="32767"
-                        step="1"
-                        className="doodle-input w-full"
-                      />
+                      <span className="font-doodle text-xs text-doodle-text/60">
+                        Total: {totalStock.toLocaleString()}
+                      </span>
                     </div>
+                    {inventoryRecords.length === 0 ? (
+                      <p className="font-doodle text-sm text-doodle-text/50 italic">
+                        No stock recorded at any location.
+                      </p>
+                    ) : (
+                      <div className="doodle-border-light divide-y divide-doodle-text/10">
+                        {inventoryRecords.map((record) => (
+                          <div
+                            key={record.LocationID}
+                            className="flex items-center justify-between gap-4 px-3 py-2"
+                          >
+                            <label
+                              htmlFor={`stock-${record.LocationID}`}
+                              className="font-doodle text-sm text-doodle-text"
+                            >
+                              {record.location?.Name ??
+                                `Location ${record.LocationID}`}
+                            </label>
+                            <input
+                              id={`stock-${record.LocationID}`}
+                              type="number"
+                              value={stockEdits[record.LocationID] ?? ""}
+                              onChange={(e) => {
+                                const v = Math.max(
+                                  0,
+                                  Math.min(
+                                    32767,
+                                    Math.floor(Number(e.target.value) || 0),
+                                  ),
+                                );
+                                setStockEdits((s) => ({
+                                  ...s,
+                                  [record.LocationID]: String(v),
+                                }));
+                              }}
+                              min="0"
+                              max="32767"
+                              step="1"
+                              className="doodle-input w-32 text-right"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-3 gap-4">
@@ -1154,8 +1201,12 @@ const ProductPage: React.FC = () => {
                       type="button"
                       onClick={handleGenerateWithAI}
                       disabled={
-                        isGenerating || !editCategoryId || !editSubcategoryId
+                        !canUseAi ||
+                        isGenerating ||
+                        !editCategoryId ||
+                        !editSubcategoryId
                       }
+                      title={canUseAi ? undefined : "Your role cannot run AI generation"}
                       className="doodle-button doodle-button-primary flex items-center gap-1.5 px-3 py-1.5 text-sm shrink-0 disabled:opacity-50"
                     >
                       {isGenerating ? (
@@ -1186,7 +1237,7 @@ const ProductPage: React.FC = () => {
 
                   <button
                     onClick={handleSave}
-                    disabled={isSaving}
+                    disabled={isSaving || !canEditProduct}
                     className="doodle-button doodle-button-primary w-full py-3 flex items-center justify-center gap-2 disabled:opacity-60"
                   >
                     <Save className="w-5 h-5" />
@@ -1249,12 +1300,15 @@ const ProductPage: React.FC = () => {
                       }
                     }}
                     disabled={
+                      !canUseAi ||
                       isGeneratingReviews ||
                       eligibilityLoading ||
                       eligibleReviewerCount === 0
                     }
                     title={
-                      eligibleReviewerCount === 0
+                      !canUseAi
+                        ? "Your role cannot generate reviews"
+                        : eligibleReviewerCount === 0
                         ? "No eligible customers: reviews can only be generated for eshop customers who purchased and received this product but haven't yet written a review."
                         : eligibleReviewerCount !== null
                           ? `${eligibleReviewerCount} eligible customer${eligibleReviewerCount !== 1 ? "s" : ""} who purchased and received this product without yet reviewing it`

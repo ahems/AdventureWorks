@@ -47,7 +47,6 @@ export interface WarehouseWorkerStatus {
   status: "available" | "working" | "off-shift" | "unavailable";
   currentOperationId: string | null;
   currentOperation: string | null;
-  hourlyRate: number;
   tenureYears: number;
 }
 
@@ -117,28 +116,50 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+let warehouseInitialization: Promise<void> | undefined;
+
+async function ensureWarehouseInitialized(): Promise<void> {
+  if (!warehouseInitialization) {
+    warehouseInitialization = apiFetch<unknown>(
+      "warehouse/initialize",
+      { method: "POST" },
+    )
+      .then(() => undefined)
+      .catch((error: unknown) => {
+        warehouseInitialization = undefined;
+        throw error;
+      });
+  }
+  await warehouseInitialization;
+}
+
+async function warehouseRead<T>(path: string): Promise<T> {
+  await ensureWarehouseInitialized();
+  return apiFetch<T>(path);
+}
+
 // ── Status & Monitoring ───────────────────────────────────────────────────────
 
 export const fetchWarehouseStatus = (): Promise<WarehouseMetrics> =>
-  apiFetch<WarehouseMetrics>("warehouse/status");
+  warehouseRead<WarehouseMetrics>("warehouse/status");
 
 export const fetchWarehouseActive = (): Promise<WarehouseActiveOperation[]> =>
-  apiFetch<WarehouseActiveOperation[]>("warehouse/active");
+  warehouseRead<WarehouseActiveOperation[]>("warehouse/active");
 
 export const fetchWarehouseWorkforce = (): Promise<WarehouseWorkerSnapshot> =>
-  apiFetch<WarehouseWorkerSnapshot>("warehouse/workforce");
+  warehouseRead<WarehouseWorkerSnapshot>("warehouse/workforce");
 
 export const fetchWarehouseWorkforceDetail = (): Promise<
   WarehouseWorkerStatus[]
-> => apiFetch<WarehouseWorkerStatus[]>("warehouse/workforce/detail");
+> => warehouseRead<WarehouseWorkerStatus[]>("warehouse/workforce/detail");
 
 export const fetchWarehouseMetrics = (): Promise<WarehouseMetrics> =>
-  apiFetch<WarehouseMetrics>("warehouse/metrics");
+  warehouseRead<WarehouseMetrics>("warehouse/metrics");
 
 export const fetchWarehouseDamageEvents = (
   operationType?: string,
 ): Promise<WarehouseDamageEvent[]> =>
-  apiFetch<WarehouseDamageEvent[]>(
+  warehouseRead<WarehouseDamageEvent[]>(
     operationType
       ? `warehouse/damage-events?type=${operationType}`
       : "warehouse/damage-events",
@@ -148,7 +169,7 @@ export const fetchWarehouseDamageEvents = (
 
 export const fetchSubcategoryConfigs = (): Promise<
   SubcategoryHandlingConfig[]
-> => apiFetch<SubcategoryHandlingConfig[]>("warehouse/subcategory-config");
+> => warehouseRead<SubcategoryHandlingConfig[]>("warehouse/subcategory-config");
 
 export const updateSubcategoryConfig = (
   id: number,
@@ -169,7 +190,7 @@ export const updateSubcategoryConfig = (
 
 export const fetchSupplierReceiveConfigs = (): Promise<
   SupplierReceiveConfig[]
-> => apiFetch<SupplierReceiveConfig[]>("warehouse/supplier-receive-config");
+> => warehouseRead<SupplierReceiveConfig[]>("warehouse/supplier-receive-config");
 
 export const updateSupplierReceiveConfig = (
   id: number,
@@ -189,7 +210,7 @@ export const updateSupplierReceiveConfig = (
   });
 
 export const fetchDamageConfigs = (): Promise<WarehouseDamageConfig[]> =>
-  apiFetch<WarehouseDamageConfig[]>("warehouse/damage-config");
+  warehouseRead<WarehouseDamageConfig[]>("warehouse/damage-config");
 
 export const updateDamageConfig = (
   operationType: string,

@@ -2,7 +2,6 @@ using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
-using Microsoft.Azure.Functions.Worker.Extensions.Timer;
 using System.Net;
 using Microsoft.Data.SqlClient;
 
@@ -11,8 +10,7 @@ namespace api_functions.Functions;
 /// <summary>
 /// Archives TransactionHistory records older than one year into TransactionHistoryArchive.
 ///
-/// Timer: runs every Sunday at 02:00 UTC (CRON: "0 0 2 * * 0").
-/// HTTP:  GET /api/archive/trigger — manual override (admin use only).
+/// HTTP: POST /api/archive/trigger — user-initiated archive (admin use only).
 /// </summary>
 public class TransactionHistoryArchiveFunction
 {
@@ -29,24 +27,12 @@ public class TransactionHistoryArchiveFunction
     }
 
     /// <summary>
-    /// Weekly timer trigger: every Sunday at 02:00 UTC.
-    /// </summary>
-    [Function("ArchiveTransactionHistoryTimer")]
-    public async Task RunTimer(
-        [TimerTrigger("0 0 2 * * 0")] TimerInfo timerInfo)
-    {
-        _logger.LogInformation("TransactionHistory archive timer triggered at {Time}", DateTimeOffset.UtcNow);
-        var archived = await ArchiveAsync();
-        _logger.LogInformation("Archive complete. {Count} record(s) moved to TransactionHistoryArchive.", archived);
-    }
-
-    /// <summary>
-    /// HTTP trigger for manual archive invocation.
-    /// GET /api/archive/trigger
+    /// HTTP trigger for user-initiated archive.
+    /// POST /api/archive/trigger
     /// </summary>
     [Function("ArchiveTransactionHistoryHttp")]
     public async Task<HttpResponseData> RunHttp(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "archive/trigger")] HttpRequestData req)
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "archive/trigger")] HttpRequestData req)
     {
         _logger.LogInformation("TransactionHistory archive HTTP trigger invoked at {Time}", DateTimeOffset.UtcNow);
 

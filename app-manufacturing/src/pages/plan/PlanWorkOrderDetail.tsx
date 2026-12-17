@@ -11,6 +11,7 @@ import {
   fetchRoutingByProduct,
 } from "@/services/api";
 import { DetailPageSkeleton } from "@/components/LoadingSkeletons";
+import ManufacturingInstructionsLink from "@/components/ManufacturingInstructionsLink";
 import type { WorkOrder } from "@/types/production";
 
 const getStatus = (wo: WorkOrder) => {
@@ -27,13 +28,11 @@ const PlanWorkOrderDetail = () => {
   const { data: wo, isLoading } = useQuery({
     queryKey: ["work-order", woId],
     queryFn: () => fetchWorkOrder(woId),
-    refetchInterval: 120_000,
   });
   const { data: routing } = useQuery({
     queryKey: ["wo-routing", woId],
     queryFn: () => fetchWorkOrderRouting(woId),
     enabled: !!wo,
-    refetchInterval: 120_000,
   });
   const { data: productRouting } = useQuery({
     queryKey: ["product-routing", wo?.ProductID],
@@ -121,6 +120,9 @@ const PlanWorkOrderDetail = () => {
             >
               {product?.Name || `Product #${wo.ProductID}`}
             </Link>
+            {product && <div className="mt-2"><ManufacturingInstructionsLink modelId={product.ProductModelID} productId={product.ProductID} />
+              <Link className="ml-3 text-sm text-doodle-blue underline" to={`/execute/work-order/${wo.WorkOrderID}/instructions`}>Workstation view</Link>
+            </div>}
           </div>
           <div className="flex gap-6 text-center">
             <div>

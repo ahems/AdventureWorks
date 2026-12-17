@@ -1,30 +1,41 @@
 #!/usr/bin/env node
 /**
  * Fetches all PersonType IN (Individual) BusinessEntityIDs from the DAB API,
- * collects all ProductReviewIDs from ProductReview.csv and ProductReview-ai.csv,
+ * collects all ProductReviewIDs from ProductReview.csv and ProductReview-ai.csv.gz,
  * and writes ProductReview-ai-UserID.csv with ProductReviewID and a random UserID
  * for each. The seed-job uses this CSV to update Production.ProductReview.UserID
  * after loading the other review CSVs.
  *
- * Usage: API_URL=https://your-dab-api/graphql node generate-product-review-userids.js
- *        Or set VITE_API_URL; script uses API_URL or VITE_API_URL (with /graphql stripped if present).
+ * Usage: node scripts/utilities/generate-product-review-userids.js
+ * Reads API_URL from the selected azd environment and authenticates as the seeded
+ * admin identity through scripts/utilities/azure-auth.py (DAB audience). Person
+ * records are not anonymously readable.
  */
 
 const fs = require("fs");
 const path = require("path");
+const zlib = require("zlib");
 const https = require("https");
 const { randomInt } = require("crypto");
-
-const graphqlEndpoint = process.env.API_URL || process.env.VITE_API_URL || "";
-const baseUrl =
-  graphqlEndpoint.replace(/\/graphql\/?$/i, "") ||
-  "https://av-api-pdnyzls7xb2ye.yellowdesert-d26d8c44.eastus2.azurecontainerapps.io";
-const endpoint = baseUrl + (baseUrl.endsWith("/graphql") ? "" : "/graphql");
+const { execFileSync } = require("child_process");
 
 const repoRoot = path.resolve(__dirname, "../..");
+const DAB_ROLE = "executive-admin";
+const apiUrl = execFileSync("azd", ["env", "get-value", "API_URL", "--no-prompt"], {
+  encoding: "utf8",
+}).trim();
+if (!apiUrl.startsWith("https://")) {
+  throw new Error("API_URL is not an https URL in the selected azd environment.");
+}
+const endpoint = apiUrl.replace(/\/graphql\/?$/i, "") + "/graphql";
+const dabToken = execFileSync(
+  "python3",
+  [path.join(repoRoot, "scripts/utilities/azure-auth.py"), "token", "--identity", "admin", "--resource", "dab"],
+  { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] },
+).trim();
 const sqlDir = path.join(repoRoot, "seed-job", "sql");
 const productReviewCsv = path.join(sqlDir, "ProductReview.csv");
-const productReviewAiCsv = path.join(sqlDir, "ProductReview-ai.csv");
+const productReviewAiCsv = path.join(sqlDir, "ProductReview-ai.csv.gz");
 const outputCsv = path.join(sqlDir, "ProductReview-ai-UserID.csv");
 
 function makeGraphQLRequest(query) {
@@ -39,6 +50,8 @@ function makeGraphQLRequest(query) {
       headers: {
         "Content-Type": "application/json",
         "Content-Length": Buffer.byteLength(postData),
+        Authorization: "Bearer " + dabToken,
+        "X-MS-API-ROLE": DAB_ROLE,
       },
     };
     const req = https.request(options, (res) => {
@@ -93,7 +106,8 @@ async function fetchAllINBusinessEntityIDs() {
 
 function getProductReviewIdsFromCsv(filePath, delimiter = "\t") {
   if (!fs.existsSync(filePath)) return [];
-  const content = fs.readFileSync(filePath, "utf8");
+  const raw = fs.readFileSync(filePath);
+  const content = (raw[0] === 0x1f && raw[1] === 0x8b ? zlib.gunzipSync(raw) : raw).toString("utf8");
   const lines = content.split(/\r?\n/).filter((line) => line.trim());
   const ids = [];
   for (let i = 0; i < lines.length; i++) {
@@ -121,7 +135,7 @@ function main() {
       fromBase.length,
       "from ProductReview.csv +",
       fromAi.length,
-      "from ProductReview-ai.csv =>",
+      "from ProductReview-ai.csv.gz =>",
       allReviewIds.length,
       "unique",
     );

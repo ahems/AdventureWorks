@@ -79,7 +79,7 @@ public class ManufacturingAgentConfigFunctions
         catch { return await BadRequestAsync(req, "Body must be JSON with a numeric 'mode' field."); }
 
         if (!Enum.IsDefined(typeof(ManufacturingAgentMode), modeValue))
-            return await BadRequestAsync(req, $"Invalid mode '{modeValue}'. Valid values: 0 (Off), 1 (ReadOnly), 2 (ProposePending), 3 (FullyAutonomous).");
+            return await BadRequestAsync(req, $"Invalid mode '{modeValue}'. Valid values: 0 (Off), 1 (ReadOnly), 2 (ProposePending), 3 (FullyAutonomous), 4 (Guided).");
 
         var mode = (ManufacturingAgentMode)modeValue;
         await _configService.SaveModeAsync(mode, autoShutoffHours);

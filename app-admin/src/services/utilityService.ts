@@ -90,7 +90,7 @@ async function startQueuedFunction(
   };
 }
 
-// ── Durable Functions (support status polling) ─────────────────────────────
+// ── Durable Functions (status refreshes from Web PubSub lifecycle events) ──
 
 export const generateProductEmbeddings = () =>
   startQueuedFunction("GenerateProductEmbeddings_HttpStart");
@@ -137,6 +137,9 @@ export interface CustomerWithDeliveredOrder {
 
 export interface VerifiedReviewsJobState {
   isRunning: boolean;
+  /** Computed by the server: running with no progress for 10+ minutes. A new job may replace it. */
+  isStale?: boolean;
+  jobId?: string;
   productId: number;
   productName: string;
   processedCount: number;
@@ -145,6 +148,7 @@ export interface VerifiedReviewsJobState {
   productsTotal: number;
   startedAt: string | null;
   lastProgressAt: string | null;
+  completedAt?: string | null;
   lastError: string | null;
 }
 
@@ -173,7 +177,8 @@ export const getVerifiedReviewsSummary =
   };
 
 /**
- * Starts a batch verified-reviews generation job.
+ * Starts a batch verified-reviews generation job. The server queues one message per
+ * product; progress arrives through Web PubSub `reviews` events.
  * productCount: 0 = all qualifying products.
  * reviewsPerProduct: 1..maxEligibleCustomersPerProduct (default 1).
  * specificProductId: when set, only generates for that product (product-page path).
@@ -183,7 +188,7 @@ export const startBatchVerifiedReviews = async (
   productCount: number,
   reviewsPerProduct: number,
   specificProductId?: number,
-): Promise<{ message: string; productsTotal: number; totalCount: number }> => {
+): Promise<{ message: string; jobId: string; productsTotal: number; totalCount: number }> => {
   const url = `${getFunctionsApiUrl()}/api/generate-verified-reviews/start`;
   const res = await fetch(url, {
     method: "POST",
@@ -472,12 +477,12 @@ export interface ArchiveTransactionsResult {
 /**
  * Manually triggers the TransactionHistory archive job.
  * Moves records older than 1 year from TransactionHistory → TransactionHistoryArchive.
- * GET /api/archive/trigger
+ * POST /api/archive/trigger
  */
 export const archiveTransactions =
   async (): Promise<ArchiveTransactionsResult> => {
     const url = `${getFunctionsApiUrl()}/api/archive/trigger`;
-    const res = await fetch(url, { method: "GET" });
+    const res = await fetch(url, { method: "POST" });
     if (!res.ok) {
       const text = await res.text().catch(() => "");
       throw new Error(`HTTP ${res.status}${text ? `: ${text}` : ""}`);
@@ -683,7 +688,7 @@ export const generatePromotionWithAI = async (
 // ── Status management for Durable Functions ────────────────────────────────
 
 /**
- * Poll the status of a running Durable orchestration.
+ * Read the current status of a Durable orchestration (one request).
  * @param statusQueryGetUri — the URL returned by the HttpStart response
  */
 export const getOrchestrationStatus = async (
@@ -750,6 +755,12 @@ export const generateOrderWithAI = async (
       previousThreadId,
     }),
   });
+  if (res.status === 503) {
+    const retryAfter = res.headers.get("Retry-After");
+    throw new Error(
+      `The AI model is at capacity. Try again${retryAfter ? ` in ${retryAfter} seconds` : " shortly"}.`,
+    );
+  }
   if (!res.ok) {
     const text = await res.text().catch(() => "");
     throw new Error(
@@ -854,6 +865,9 @@ export const generateCustomerWithAI = async (
 export interface ShoppingSimulatorStatus {
   isRunning: boolean;
   ordersPerMinute: number;
+  effectiveOrdersPerMinute: number;
+  throttlePauseUntil: string | null;
+  lastThrottledAt: string | null;
   existingCustomerPercentage: number;
   durationHours: number;
   stopScheduledAt: string | null;
@@ -940,6 +954,9 @@ export const clearShoppingSimulatorQueue =
   };
 
 export interface SimulationOrderResult {
+  activityId?: string;
+  hasDetails?: boolean;
+  durationMs?: number | null;
   success: boolean;
   salesOrderId: number;
   customerId: number;
@@ -970,6 +987,89 @@ export const getShoppingSimulatorResults = async (
 };
 
 // ── Order Pipeline Configuration ───────────────────────────────────────────
+export interface ActivityHistoryItem {
+  id: string;
+  at: string;
+  status: string;
+  title: string;
+  summary: string | null;
+  durationMs: number | null;
+  hasDetails: boolean;
+  category: string | null;
+  usage?: ActivityUsage | null;
+  estimatedCost?: ModelCostEstimate | null;
+}
+
+export interface ActivityUsage {
+  model: string | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  cachedTokens: number | null;
+  reasoningTokens: number | null;
+}
+
+/** Read-time estimate from Azure retail list prices; not an invoice amount. */
+export interface ModelCostEstimate {
+  pricedModel: string;
+  deployment: string | null;
+  estimatedUsd: number;
+  inputPerMillion: number;
+  cachedInputPerMillion: number | null;
+  outputPerMillion: number;
+  routerFeePerMillion: number | null;
+  basis: string;
+}
+
+export interface ActivityHistoryPage {
+  items: ActivityHistoryItem[];
+  nextCursor: string | null;
+}
+
+const activityUrl = (feature: "shopping" | "promotions") =>
+  `${getFunctionsApiUrl()}/api/${feature === "shopping" ? "shopping-simulator/results" : "auto-promotion/config"}`;
+
+export type HistoryDuration = "hour" | "day" | "all";
+
+/** Start of a relative history window, computed when the request is made. */
+export function historyFrom(duration: HistoryDuration, now = Date.now()): string | undefined {
+  if (duration === "all") return undefined;
+  return new Date(now - (duration === "hour" ? 3_600_000 : 86_400_000)).toISOString();
+}
+
+export interface ActivityHistorySummary {
+  runCount: number;
+  pricedRunCount: number;
+  estimatedUsd: number;
+}
+
+export async function getActivityHistory(feature: "shopping" | "promotions", options: {
+  cursor?: string; status?: string; from?: string; limit?: number;
+} = {}): Promise<ActivityHistoryPage> {
+  const query = new URLSearchParams({ history: "true", limit: String(options.limit ?? 20) });
+  if (options.cursor) query.set("cursor", options.cursor);
+  if (options.status) query.set("status", options.status);
+  if (options.from) query.set("from", options.from);
+  const response = await fetch(`${activityUrl(feature)}?${query}`);
+  if (!response.ok) throw new Error(`Activity history HTTP ${response.status}`);
+  return response.json();
+}
+
+export async function getActivityHistorySummary(feature: "shopping" | "promotions", options: {
+  status?: string; from?: string;
+} = {}): Promise<ActivityHistorySummary> {
+  const query = new URLSearchParams({ history: "true", summary: "true" });
+  if (options.status) query.set("status", options.status);
+  if (options.from) query.set("from", options.from);
+  const response = await fetch(`${activityUrl(feature)}?${query}`);
+  if (!response.ok) throw new Error(`Activity summary HTTP ${response.status}`);
+  return response.json();
+}
+
+export async function getActivityDetails(feature: "shopping" | "promotions", id: string): Promise<unknown> {
+  const response = await fetch(`${activityUrl(feature)}?${new URLSearchParams({ history: "true", detail: id })}`);
+  if (!response.ok) throw new Error(`Activity details HTTP ${response.status}`);
+  return response.json();
+}
 
 export interface OrderPipelineConfig {
   processingToApprovedMinMinutes: number;

@@ -205,49 +205,42 @@ const BOMOverviewInsights: React.FC<Props> = ({ bom, products }) => {
     queryFn: fetchWorkOrders,
     enabled: wantWoData,
     staleTime: 60_000,
-    refetchInterval: 120_000,
   });
   const aoQ = useQuery({
     queryKey: ['active-operations'],
     queryFn: fetchActiveOperations,
     enabled: wantWoData,
     staleTime: 30_000,
-    refetchInterval: 120_000,
   });
   const invQ = useQuery({
     queryKey: ['all-product-inventory'],
     queryFn: () => fetchProductInventory(),
     enabled: wantInventory,
     staleTime: 60_000,
-    refetchInterval: 120_000,
   });
   const rtQ = useQuery({
     queryKey: ['recent-routings'],
     queryFn: () => fetchWorkOrderRouting(),
     enabled: wantOps,
     staleTime: 60_000,
-    refetchInterval: 120_000,
   });
   const poQ = useQuery({
     queryKey: ['open-purchase-orders'],
     queryFn: fetchOrders,
     enabled: wantOps,
     staleTime: 60_000,
-    refetchInterval: 120_000,
   });
   const catQ = useQuery({
     queryKey: ['supply-catalog-all'],
     queryFn: () => fetchCatalog(),
     enabled: wantCost,
     staleTime: 60_000,
-    refetchInterval: 120_000,
   });
   const chQ = useQuery({
     queryKey: ['all-cost-history'],
     queryFn: () => fetchProductCostHistory(),
     enabled: wantCost,
     staleTime: 60_000,
-    refetchInterval: 120_000,
   });
 
   const { data: workOrders, isLoading: woLoading } = woQ;

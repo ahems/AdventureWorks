@@ -4,10 +4,10 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
     "build": "npm run update-config && vite build && npm run post-build-config",
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.node.json --noEmit",
     "preview": "vite preview",
     "update-config": "node scripts/update-config.js",
     "post-build-config": "node scripts/update-config.js && cp public/config.js dist/config.js"
@@ -71,7 +71,8 @@
     "tailwindcss-animate": "^1.0.7",
     "twemoji": "^14.0.2",
     "vaul": "^1.1.2",
-    "zod": "^3.25.76"
+    "zod": "^3.25.76",
+    "web-vitals": "^5.1.0"
   },
   "devDependencies": {
     "@azure/static-web-apps-cli": "^2.0.7",
@@ -87,6 +88,7 @@
     "eslint-plugin-react-hooks": "^5.2.0",
     "eslint-plugin-react-refresh": "^0.4.20",
     "globals": "^15.15.0",
+    "playwright": "^1.65.0",
     "postcss": "^8.5.6",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.8.3",

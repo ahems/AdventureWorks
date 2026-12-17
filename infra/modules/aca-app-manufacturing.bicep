@@ -1,4 +1,3 @@
-param appInsightsName string = 'av-appinsights-${toLower(uniqueString(resourceGroup().id))}'
 param appManufacturingName string = 'av-app-manufactur-${uniqueString(resourceGroup().id)}'
 param location string = resourceGroup().location
 param containerRegistryName string = 'avacr${toLower(uniqueString(resourceGroup().id))}'
@@ -15,6 +14,7 @@ param maxReplica int = 3
 param revisionSuffix string
 param apiUrl string = ''
 param apiFunctionsUrl string = ''
+param apiMcpUrl string = ''
 param appInsightsConnectionString string = ''
 param webPubSubHostName string = ''
 
@@ -24,10 +24,6 @@ resource azidentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31
 
 resource acr 'Microsoft.ContainerRegistry/registries@2023-07-01' existing = {
   name: containerRegistryName
-}
-
-resource appInsights 'Microsoft.Insights/components@2020-02-02' existing = {
-  name: appInsightsName
 }
 
 resource appManufacturing 'Microsoft.App/containerApps@2024-03-01' = {
@@ -83,6 +79,10 @@ resource appManufacturing 'Microsoft.App/containerApps@2024-03-01' = {
             {
               name: 'API_FUNCTIONS_URL'
               value: apiFunctionsUrl
+            }
+            {
+              name: 'API_MCP_URL'
+              value: apiMcpUrl
             }
             {
               name: 'APPINSIGHTS_CONNECTIONSTRING'

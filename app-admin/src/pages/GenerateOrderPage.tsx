@@ -1,5 +1,7 @@
 import React, { useState, useRef, useCallback, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useCan } from "@/hooks/useCan";
+import { Scopes } from "@/lib/permissions";
 import {
   Sparkles,
   ChevronRight,
@@ -95,6 +97,8 @@ const PERSONA_OPTIONS = [
 ];
 
 const GenerateOrderPage: React.FC = () => {
+  // AI order generation (single, bulk and refine) requires admin.write.
+  const canWrite = useCan(Scopes.AdminWrite);
   const [step, setStep] = useState<
     "configure" | "running" | "done" | "refining"
   >("configure");
@@ -346,7 +350,7 @@ const GenerateOrderPage: React.FC = () => {
             <Sparkles className="w-6 h-6 text-doodle-accent" />
             <div>
               <h1 className="font-doodle text-3xl md:text-4xl font-bold text-doodle-text">
-                Generate Order with AI
+                Generate Order
               </h1>
               <p className="font-doodle text-doodle-text/70 mt-1">
                 Choose a customer persona and let the AI research the catalogue,
@@ -507,7 +511,7 @@ const GenerateOrderPage: React.FC = () => {
                 <div className="flex items-center gap-3">
                   <button
                     onClick={handleGenerate}
-                    disabled={!canStart}
+                    disabled={!canWrite || !canStart}
                     className="doodle-button flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <Sparkles className="w-4 h-4" />
@@ -535,6 +539,15 @@ const GenerateOrderPage: React.FC = () => {
                   Queue multiple orders in the background. Each order randomly
                   picks one of the available personas — for "Existing Customer",
                   a random qualifying customer is chosen automatically.
+                </p>
+                <p className="font-doodle text-xs text-doodle-text/60">
+                  Need a steady stream of orders over time?{" "}
+                  <Link
+                    to="/shopping-simulator"
+                    className="font-semibold text-doodle-blue hover:underline"
+                  >
+                    Open the Order Simulator →
+                  </Link>
                 </p>
 
                 <div className="flex items-center gap-3 flex-wrap">
@@ -565,6 +578,7 @@ const GenerateOrderPage: React.FC = () => {
                   {bulkStep === "idle" && (
                     <button
                       onClick={handleBulkGenerate}
+                      disabled={!canWrite}
                       className="doodle-button flex items-center gap-1.5 text-sm"
                     >
                       <RefreshCw className="w-3.5 h-3.5" />
@@ -788,7 +802,7 @@ const GenerateOrderPage: React.FC = () => {
                 </button>
                 <button
                   onClick={handleRefine}
-                  disabled={!refineMessage.trim()}
+                  disabled={!canWrite || !refineMessage.trim()}
                   className="doodle-button doodle-button-primary flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Sparkles className="w-4 h-4" />

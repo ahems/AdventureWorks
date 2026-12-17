@@ -1,7 +1,8 @@
 import React from "react";
-import { Link } from "react-router-dom";
+import { useCan } from "@/hooks/useCan";
+import { Scopes } from "@/lib/permissions";
+import { useLiveUpdates } from "@/hooks/useLiveUpdates";
 import {
-  ArrowLeft,
   RefreshCw,
   Clock,
   CheckCircle2,
@@ -29,8 +30,6 @@ import {
   type OrderPipelineConfig,
   type OrderPipelineStatus,
 } from "@/services/utilityService";
-
-const POLL_INTERVAL_MS = 20_000;
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -67,6 +66,8 @@ const EMPTY_STATUS: OrderPipelineStatus = {
 // ── component ────────────────────────────────────────────────────────────────
 
 export default function OrderPipelinePage() {
+  // Pipeline config and manual promotion require orders.write.
+  const canWrite = useCan(Scopes.OrdersWrite);
   // ── state ─────────────────────────────────────────────────────────────────
   const [config, setConfig] =
     React.useState<OrderPipelineConfig>(DEFAULT_CONFIG);
@@ -82,13 +83,22 @@ export default function OrderPipelinePage() {
   const [promotingApproved, setPromotingApproved] = React.useState(false);
   const [configError, setConfigError] = React.useState<string | null>(null);
   const [statusError, setStatusError] = React.useState<string | null>(null);
+  const formState = React.useRef({ config, savedConfig });
+  const configRevision = React.useRef(0);
+  formState.current = { config, savedConfig };
 
   // ── fetch helpers ─────────────────────────────────────────────────────────
 
   const fetchConfig = React.useCallback(async () => {
+    const revision = configRevision.current;
     try {
       const cfg = await getOrderPipelineConfig();
-      setConfig(cfg);
+      if (revision !== configRevision.current) return;
+      const { config: current, savedConfig: previous } = formState.current;
+      const hasEdits = Object.keys(previous).some(
+        key => current[key as keyof OrderPipelineConfig] !== previous[key as keyof OrderPipelineConfig],
+      );
+      if (!hasEdits) setConfig(cfg);
       setSavedConfig(cfg);
       setConfigError(null);
     } catch (err) {
@@ -116,12 +126,9 @@ export default function OrderPipelinePage() {
 
   // ── lifecycle ─────────────────────────────────────────────────────────────
 
-  React.useEffect(() => {
-    fetchConfig();
-    fetchStatus();
-    const id = setInterval(fetchStatus, POLL_INTERVAL_MS);
-    return () => clearInterval(id);
-  }, [fetchConfig, fetchStatus]);
+  useLiveUpdates(["orders"], async () => {
+    await Promise.all([fetchConfig(), fetchStatus()]);
+  });
 
   // ── derived ───────────────────────────────────────────────────────────────
 
@@ -144,6 +151,7 @@ export default function OrderPipelinePage() {
     setSavingConfig(true);
     try {
       const saved = await saveOrderPipelineConfig(config);
+      configRevision.current++;
       setSavedConfig(saved);
       toast({
         title: "Configuration saved",
@@ -207,20 +215,10 @@ export default function OrderPipelinePage() {
       <AdminHeader />
 
       <main className="container mx-auto px-4 py-8 flex-1">
-        {/* Breadcrumb */}
-        <div className="mb-4">
-          <Link
-            to="/utilities"
-            className="font-doodle text-sm text-doodle-text/60 hover:text-doodle-text flex items-center gap-1"
-          >
-            <ArrowLeft className="w-3 h-3" /> Utilities
-          </Link>
-        </div>
-
         {/* Header */}
         <div className="mb-8">
           <h1 className="font-doodle text-3xl md:text-4xl font-bold text-doodle-text mb-2">
-            Order Processing Pipeline
+            Order Pipeline
           </h1>
           <p className="font-doodle text-doodle-text/70">
             Configure timing delays and view live order counts across each
@@ -273,6 +271,7 @@ export default function OrderPipelinePage() {
                           {fmtMinutes(config.processingToApprovedMinMinutes)}
                         </Label>
                         <Slider
+                          disabled={!canWrite}
                           min={1}
                           max={Math.min(
                             config.processingToApprovedMaxMinutes,
@@ -297,6 +296,7 @@ export default function OrderPipelinePage() {
                           {fmtMinutes(config.processingToApprovedMaxMinutes)}
                         </Label>
                         <Slider
+                          disabled={!canWrite}
                           min={config.processingToApprovedMinMinutes}
                           max={1440}
                           step={5}
@@ -339,6 +339,7 @@ export default function OrderPipelinePage() {
                           Minimum — {fmtHours(config.approvedToShippedMinHours)}
                         </Label>
                         <Slider
+                          disabled={!canWrite}
                           min={0}
                           max={Math.min(config.approvedToShippedMaxHours, 48)}
                           step={1}
@@ -359,6 +360,7 @@ export default function OrderPipelinePage() {
                           Maximum — {fmtHours(config.approvedToShippedMaxHours)}
                         </Label>
                         <Slider
+                          disabled={!canWrite}
                           min={config.approvedToShippedMinHours}
                           max={168}
                           step={1}
@@ -380,7 +382,7 @@ export default function OrderPipelinePage() {
                   {/* Save button */}
                   <Button
                     onClick={handleSaveConfig}
-                    disabled={!isDirty || savingConfig}
+                    disabled={!canWrite || !isDirty || savingConfig}
                     className="w-full font-doodle"
                   >
                     {savingConfig ? (
@@ -415,18 +417,6 @@ export default function OrderPipelinePage() {
                     Pipeline Status
                   </h2>
                 </div>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={fetchStatus}
-                  disabled={loadingStatus}
-                  className="font-doodle text-xs"
-                >
-                  <RefreshCw
-                    className={`w-3 h-3 mr-1 ${loadingStatus ? "animate-spin" : ""}`}
-                  />
-                  Refresh
-                </Button>
               </div>
 
               {statusError && (
@@ -518,7 +508,7 @@ export default function OrderPipelinePage() {
                     size="sm"
                     variant="outline"
                     onClick={handlePromotePending}
-                    disabled={promotingPending || pendingCount === 0}
+                    disabled={!canWrite || promotingPending || pendingCount === 0}
                     className="font-doodle shrink-0"
                   >
                     {promotingPending ? (
@@ -546,7 +536,7 @@ export default function OrderPipelinePage() {
                     size="sm"
                     variant="outline"
                     onClick={handlePromoteApproved}
-                    disabled={promotingApproved || approvedCount === 0}
+                    disabled={!canWrite || promotingApproved || approvedCount === 0}
                     className="font-doodle shrink-0"
                   >
                     {promotingApproved ? (

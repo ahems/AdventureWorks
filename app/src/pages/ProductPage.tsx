@@ -12,7 +12,6 @@ import {
   Shield,
   RotateCcw,
   Bell,
-  Heart,
 } from "lucide-react";
 import { Twemoji } from "@/components/Twemoji";
 import {
@@ -27,7 +26,6 @@ import RecentlyViewed from "@/components/RecentlyViewed";
 import ProductImageGallery from "@/components/ProductImageGallery";
 import NotifyWhenAvailable from "@/components/NotifyWhenAvailable";
 import { useCart } from "@/context/CartContext";
-import { useWishlist } from "@/context/WishlistContext";
 import { useRecentlyViewed } from "@/context/RecentlyViewedContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useProductNames } from "@/context/ProductNamesContext";
@@ -68,10 +66,9 @@ const ProductPage: React.FC = () => {
   const { t } = useTranslation(["product", "common"]);
   const { productId } = useParams<{ productId: string }>();
   const { addToCart } = useCart();
-  const { addToWishlist, removeFromWishlist, isInWishlist } = useWishlist();
   const { addToRecentlyViewed } = useRecentlyViewed();
   const { selectedLanguage } = useLanguage();
-  const { formatPrice } = useCurrency();
+  const { formatPrice, convertPrice, selectedCurrency } = useCurrency();
   const { formatWeight, formatSize } = useUnitMeasure();
   const { getLocalizedName } = useProductNames();
   const [quantity, setQuantity] = React.useState(1);
@@ -95,7 +92,6 @@ const ProductPage: React.FC = () => {
     selectedLanguage,
   );
 
-  const inWishlist = product ? isInWishlist(product.ProductID) : false;
   const salePrice = product ? getSalePrice(product) : null;
   const { averageRating, reviewCount } = useReviews(product?.ProductID || 0);
   const localizedName = product
@@ -144,12 +140,13 @@ const ProductPage: React.FC = () => {
       name: getLocalizedName(product.ProductID) ?? product.Name,
       description: product.Description || product.Name,
       image: product.ThumbNailPhoto || "",
-      price: price,
+      price: convertPrice(price),
+      priceCurrency: selectedCurrency,
       sku: product.ProductNumber,
       availability:
-        product.Stock && product.Stock > 0 ? "InStock" : "OutOfStock",
+        (product.inStock ?? (product.quantityAvailable ?? 0) > 0) ? "InStock" : "OutOfStock",
     });
-  }, [product, salePrice]);
+  }, [product, salePrice, selectedCurrency, convertPrice]);
 
   // Add to recently viewed when product loads
   useEffect(() => {
@@ -160,8 +157,8 @@ const ProductPage: React.FC = () => {
       trackEvent("Product_View", {
         productId: product.ProductID,
         productName: localizedName,
-        category: product.ProductSubcategory?.ProductCategory?.Name,
-        subcategory: product.ProductSubcategory?.Name,
+        category: category?.Name,
+        subcategory: subcategory?.Name,
         price: product.ListPrice,
       });
     }
@@ -314,15 +311,6 @@ const ProductPage: React.FC = () => {
       }
     }
     addToCart(product, quantity, selectedSize, selectedColor);
-  };
-
-  const handleToggleWishlist = () => {
-    if (!product) return;
-    if (inWishlist) {
-      removeFromWishlist(product.ProductID);
-    } else {
-      addToWishlist(product);
-    }
   };
 
   return (
@@ -730,23 +718,6 @@ const ProductPage: React.FC = () => {
                       : t("product:productPage.addToCart")}
                 </button>
 
-                <button
-                  onClick={handleToggleWishlist}
-                  className={`p-3 border-2 transition-all ${
-                    inWishlist
-                      ? "bg-doodle-accent border-doodle-accent text-white"
-                      : "border-doodle-text hover:border-doodle-accent hover:text-doodle-accent"
-                  }`}
-                  aria-label={
-                    inWishlist
-                      ? t("product:productPage.removeFromWishlist")
-                      : t("product:productPage.addToWishlist")
-                  }
-                >
-                  <Heart
-                    className={`w-5 h-5 ${inWishlist ? "fill-current" : ""}`}
-                  />
-                </button>
               </div>
 
               {/* Benefits */}

@@ -1,0 +1,6 @@
+HR review requested.
+Trigger=manual
+From=2026-12-15
+To=2026-12-21
+Mode=ReadOnly
+RunID=00000000-0000-0000-0000-000000000000

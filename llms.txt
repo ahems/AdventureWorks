@@ -1,0 +1,167 @@
+# AdventureWorks
+
+> End-to-end Azure demo built on the AdventureWorks sample database: a React storefront, Business Management Portal and Manufacturing Portal, Data API Builder, .NET Azure Functions, OAuth and MCP, private Azure SQL and real-time Web PubSub. Microsoft Foundry hosts prompt agents, the Manufacturing Agent, AI Finance Manager, AI HR Assistant, Executive Advisor and a native A2A Business Review Specialist.
+
+Start with README.md and QUICKSTART.md. Use docs/glossary.md for terminology. Agents editing the repository must follow .github/copilot-instructions.md.
+
+## Start here
+
+- [README](README.md): Landing page — what the demo is, feature tour, architecture diagram, azd services and deploy pointer.
+- [Quickstart](QUICKSTART.md): Deploy with azd up, monitor the async seed job, sign in as Ken or Peter, clean up.
+- [Documentation hub](docs/README.md): Index of every documentation page grouped by topic.
+- [Glossary](docs/glossary.md): Definitions of DAB, OAuth, MCP, agent, manufacturing, order status and deployment terms.
+
+## Overview
+
+- [What the demo demonstrates](docs/overview/what-it-demonstrates.md): Azure patterns shown and simplifications accepted for a demo.
+- [Feature catalog](docs/overview/feature-catalog.md): Every user-visible feature with app route, backend and doc link.
+- [Demo walkthrough](docs/overview/demo-walkthrough.md): Scripted 15–30 minute presenter tour across all three apps.
+
+## Architecture
+
+- [System overview](docs/architecture/system-overview.md): Components, hosting and how they connect end to end.
+- [Request flows](docs/architecture/request-flows.md): Sequence diagrams for sign-in, checkout, order processing and agent runs.
+- [Real-time eventing](docs/architecture/realtime-eventing.md): Web PubSub push, SQL Change Event Streaming listener and polling-free frontends.
+- [Data stores](docs/architecture/data-stores.md): Azure SQL schema, Storage queues/tables/blobs and Durable Functions state.
+- [Identity and authentication](docs/architecture/identity-and-auth.md): Managed identities, OAuth resource tokens, scopes, roles and categories.
+- [AI architecture](docs/architecture/ai-architecture.md): Foundry models, prompt agents, hosted agent and MCP tools.
+- [Networking](docs/architecture/networking.md): Virtual network, subnets, private endpoints and public ingress.
+- [Transport security and PQC readiness](docs/architecture/transport-and-crypto.md): TLS 1.3 minimums, SQL strict encryption, token signing and the post-quantum roadmap.
+- [DAB naming conventions](docs/architecture/dab-naming-conventions.md): How database tables map to DAB GraphQL and REST names.
+- [Reference architecture diagram](docs/AdventureWorks-Reference-Architecture.svg): SVG diagram of the Azure services and how they connect.
+- [Demo recording (GIF)](docs/adventureworks-demo.gif) and [demo recording (WebM)](docs/adventureworks-demo.webm): Short screen recording of the storefront and portals.
+
+## Apps
+
+- [Storefront](docs/apps/storefront.md): Public React SPA on Static Web Apps — catalog, cart, checkout, AI search and chat.
+- [Business Management Portal](docs/apps/admin-portal.md): Employee portal for commerce, finance, people, executive reviews and operator tooling.
+- [Manufacturing portal](docs/apps/manufacturing-portal.md): Seven-stage production and supply-chain React app for manufacturing staff.
+- [MCP Inspector](docs/apps/mcp-inspector.md): Hosted MCP Inspector for exploring api-mcp and DAB MCP tools.
+
+## Features: commerce
+
+- [Catalog and browsing](docs/features/commerce/catalog-and-browsing.md): Categories, product pages, sale, compare and recently viewed.
+- [Cart and checkout](docs/features/commerce/cart-and-checkout.md): Guest and signed-in carts, merge, checkout and order creation.
+- [Order lifecycle](docs/features/commerce/order-lifecycle.md): Simulated order statuses 1–7, pipeline timing and delivery.
+- [Receipts](docs/features/commerce/receipts.md): PDF receipt generation, private blob storage and download.
+- [Promotions](docs/features/promotions/promotions.md): Special offers, AI-generated promotions and auto-promotions.
+- [SEO](docs/features/seo/seo.md): Meta tags, structured data, robots.txt and sitemap.
+
+## Features: customers
+
+- [Accounts and sign-in](docs/features/customers/accounts-and-sign-in.md): Consumer sign-up, sign-in, profile, addresses and payment methods.
+- [Passwords and reset](docs/features/customers/passwords-and-reset.md): Password hashing, change and reset flow.
+- [Email notifications](docs/features/email/email-notifications.md): Order confirmation, shipped/delivered and admin emails via Azure Communication Services.
+- [Localization](docs/features/i18n/localization.md): 23 storefront languages, AI translation and currencies.
+
+## Features: content and AI
+
+- [Foundry agents](docs/features/ai/foundry-agents.md): Catalog of Foundry agents, their tools and callers.
+- [AI chat](docs/features/ai/ai-chat.md): Storefront shopping assistant and admin business assistant.
+- [Decision model gates](docs/features/ai/decision-model.md): Typed Decisions API gates for chat intent, review moderation and Guided manufacturing proposals.
+- [Agent optimization loop](docs/features/ai/agent-optimization.md): Improve agent instructions with evaluations and the Foundry optimizer; scripts stay the source of truth.
+- [AI content generation](docs/features/ai/ai-content-generation.md): AI product copy, images, customers, categories and translations.
+- [Product reviews](docs/features/reviews/product-reviews.md): Reviews, AI generation, verified reviews and moderation.
+- [Semantic search](docs/features/search/semantic-search.md): Vector search and suggestions over Azure SQL embeddings.
+- [Help me choose](docs/features/search/help-me-choose.md): AI questionnaire that recommends products using MCP catalog tools.
+
+## Features: manufacturing and supply
+
+- [Manufacturing overview](docs/features/manufacturing/manufacturing-overview.md): Seven-stage model, products, BOMs and routings.
+- [Production simulation](docs/features/manufacturing/production-simulation.md): Work-order operations, scrap, workforce and timing.
+- [Planning and feasibility](docs/features/manufacturing/planning-and-feasibility.md): Demand, shortages, feasibility, costing and reorder advice.
+- [Manufacturing content](docs/features/manufacturing/manufacturing-content.md): AI assembly instructions, diagrams and part sheets with illustrations.
+- [Manufacturing agent](docs/features/manufacturing/manufacturing-agent.md): Agent modes, runs, proposals and approvals.
+- [Supply chain](docs/features/supply-chain/supply-chain.md): Vendors, quotes, purchase orders and receiving.
+- [Warehouse operations](docs/features/warehouse/warehouse-operations.md): Simulated store, retrieve and receive operations with damage.
+
+## Features: simulators and finance
+
+- [Shopping simulator](docs/features/simulators/shopping-simulator.md): AI-generated consumer and B2B orders with auto-stop.
+- [Simulator controls](docs/features/simulators/simulator-controls.md): Start, stop, reset and tune the simulations.
+- [Cash ledger and finance drill-downs](docs/features/finance/cash-ledger.md): Attributed SQL cash ledger, Finance page analytics and audited finance actions.
+- [AI Finance Manager](docs/features/finance/ai-finance-manager.md): Hosted agent that explains falling cash and proposes fixes.
+- [Reporting](docs/features/finance/reporting.md): Sales, profitability, inventory and customer reports.
+
+## Features: people (HR)
+
+- [People (HR)](docs/features/people/README.md): Directory, departments and shifts, time and attendance, staffing plan, compensation, recruiting and the HR persona.
+- [Time and attendance](docs/features/people/time-and-attendance.md): Timecards, exceptions, pay periods, time off and payroll runs.
+- [Staffing plan](docs/features/people/staffing-plan.md): Coverage grid, roster rules and publishing to the Manufacturing workforce.
+- [AI HR Assistant](docs/features/people/ai-hr-assistant.md): Hosted agent modes, triggers, proposals and hand-offs with Finance and Manufacturing.
+- [People privacy and access](docs/features/people/privacy.md): Scopes, DAB restrictions, masking, suppression and protected-attribute guards.
+
+## Security and identity
+
+- [MCP OAuth](docs/features/mcp-oauth/README.md): api-mcp authorization server, clients, grants and resource-bound tokens.
+- [MCP tool scope matrix](docs/features/mcp-oauth/TOOL_SCOPE_MATRIX.md): Required scope and access rules for each MCP tool.
+- [Functions OAuth](docs/features/functions-oauth/README.md): How Functions validates tokens, scopes, categories and ownership.
+- [Functions route scope matrix](docs/features/functions-oauth/ROUTE_SCOPE_MATRIX.md): Authorization tier and scope for every Functions HTTP route.
+- [End-to-end authentication](docs/features/authentication/END_TO_END_AUTHENTICATION.md): Trust model and executable validation across all services.
+
+## Services
+
+- [Data API builder](docs/services/dab-api.md): DAB GraphQL, REST and MCP over Azure SQL with role permissions.
+- [Azure Functions](docs/services/functions.md): Flex Consumption app — triggers, scaling, configuration and structure.
+- [api-mcp](docs/services/api-mcp.md): OAuth authorization server and scoped MCP tools.
+- [Hosted Manufacturing agent](docs/services/manufacturing-agent.md): Foundry hosted agent, identity and MCP tool access.
+- [Hosted AI Finance Manager](docs/services/finance-agent.md): Cash root-cause agent, modes, finance MCP tools and response contract.
+- [Hosted AI HR Assistant](docs/services/people-agent.md): Staffing agent, modes, People MCP tools and response contract.
+- [Executive Advisor and Business Review Specialist](executive-agent/Executive.Host/README.md): Hosted Responses and native A2A services for governed reviews.
+- [Executive business reviews](docs/features/executive/business-reviews.md): Scope approvals, receiver decisions, Agent Framework checkpoints and procedural memory.
+- [Seed job](docs/services/seed-job.md): Container Apps job that loads data, images and demo extensions.
+
+## Operations
+
+- [Deployment](docs/operations/deployment.md): azd lifecycle, hooks and redeploying service changes.
+- [Deployer permissions](docs/AZD_DEPLOYER_PERMISSIONS.md): Why Contributor is not enough and the conditioned role-assignment grant.
+- [CI/CD](docs/operations/ci-cd.md): GitHub Actions workflows for build checks and service-principal deployment.
+- [Dev container](docs/operations/dev-container.md): Dev container tooling and the deploy-and-test-in-Azure workflow.
+- [WSL deployment](docs/operations/wsl-deployment.md): Deploying from Windows Subsystem for Linux.
+- [Monitoring](docs/operations/monitoring.md): Application Insights telemetry across frontends, Functions, api-mcp, Inspector and seed job: custom events (including Sql.SessionPrincipal identity evidence), sampling, trace correlation and KQL queries.
+- [Health diagnostics](docs/features/monitoring/HEALTH_DIAGNOSTICS.md): Readiness endpoints and the storefront /health page.
+- [Seed data generation](docs/operations/seed-data-generation.md): Exporting embeddings and translations into seed CSVs.
+- [Troubleshooting](docs/operations/troubleshooting.md): Common deployment and runtime problems and their fixes.
+
+## Testing
+
+- [Testing strategy](docs/testing/testing-strategy.md): Test suites, coverage and how to run them.
+- [Observability validation](docs/testing/OBSERVABILITY_VALIDATION.md): Telemetry proof layers, bounded demo scenarios, rich-capture safety and deployed evidence.
+- [Authenticated deployment scripts](docs/testing/AZURE_AUTHENTICATED_SCRIPTS.md): Call protected APIs using azure-auth.py tokens.
+- [AI and MCP testing guide](docs/testing/AI_AND_MCP_TESTING_GUIDE.md): Testing Foundry agents and MCP tools.
+- [AI chat MCP testing](docs/testing/AI_CHAT_MCP_TESTING.md): Testing chat agents' delegated MCP calls.
+- [AI quality testing](docs/testing/ai-quality.md): Opt-in Foundry cloud evaluations and AI red teaming; results on the admin AI Quality page.
+- [Test scripts](tests/scripts/README.md): Prerequisites and commands for shell and Node test scripts.
+- [Tests overview](tests/README.md): Layout of the repository test suites.
+
+## Reference
+
+- [Functions routes](docs/reference/functions-routes.md): Every Azure Function with trigger, route and authorization.
+- [DAB entities](docs/reference/dab-entities.md): All DAB entities, GraphQL names, roles and policies.
+- [Web PubSub events](docs/reference/webpubsub-events.md): Groups, events, producers and consuming apps.
+- [Storage resources](docs/reference/storage-resources.md): Queues, tables, blob containers and file shares.
+- [Environment variables](docs/reference/environment-variables.md): azd outputs and per-service runtime settings.
+- [Azure resources](docs/reference/azure-resources.md): Every provisioned Azure resource with SKU and identity.
+- [Scripts](docs/reference/scripts.md): Every script, its purpose and safe use.
+
+## Component READMEs
+
+- [app](app/README.md): Storefront source, build and deployment.
+- [app-admin](app-admin/README.md): Business Management Portal source, navigation model, runtime configuration and container.
+- [app-manufacturing](app-manufacturing/README.md): Manufacturing portal source, runtime configuration and container.
+- [mcp-inspector](mcp-inspector/README.md): MCP Inspector container and authenticating gateway.
+- [api](api/README.md): Data API builder configuration and container.
+- [api-functions](api-functions/README.md): Azure Functions project structure and development.
+- [api-mcp](api-mcp/README.md): OAuth server and MCP tools project.
+- [manufacturing-agent](manufacturing-agent/mcp-tools/README.md): Hosted Manufacturing agent project.
+- [finance-agent](finance-agent/README.md): Hosted AI Finance Manager project.
+- [people-agent](people-agent/README.md): Hosted AI HR Assistant project.
+- [seed-job](seed-job/README.md): Seed job container, data loading and monitoring.
+- [seed-job SQL](seed-job/sql/README.md): Seed SQL scripts and CSV data.
+- [infra](infra/README.md): Bicep modules and deployer role.
+- [scripts](scripts/README.md): Hooks, utilities, data-management and generator scripts.
+- [GitHub workflows](.github/workflows/README.md): CI and service-principal deployment workflows.
+
+## For AI agents
+
+- [Copilot instructions](.github/copilot-instructions.md): Repository conventions and demo/POC environment policy for coding agents.

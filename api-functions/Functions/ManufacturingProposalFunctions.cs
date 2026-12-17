@@ -43,8 +43,8 @@ public class ManufacturingProposalFunctions
     }
 
     // ── GET /api/manufacturing/proposals ─────────────────────────────────────
-    // Returns the most recent pending proposals (default 10), auto-rejecting any
-    // that are older than the TTL or beyond the display cap.
+    // Returns the most recent pending proposals (default 10) within the TTL. Read-only:
+    // SimulationMaintenance_Timer rejects expired and over-cap proposals.
 
     [Function(nameof(GetManufacturingProposals))]
     public async Task<HttpResponseData> GetManufacturingProposals(
@@ -52,8 +52,8 @@ public class ManufacturingProposalFunctions
         HttpRequestData req)
     {
         var ttlStr    = req.Query["ttlMinutes"];
-        var ttl       = int.TryParse(ttlStr, out var t) ? t : 5;
-        var proposals = await _proposalService.ListPendingWithLimitAsync(limit: 10, ttlMinutes: ttl);
+        var ttl       = int.TryParse(ttlStr, out var t) ? t : ManufacturingProposalService.DefaultTtlMinutes;
+        var proposals = await _proposalService.ListVisiblePendingAsync(ManufacturingProposalService.DefaultDisplayLimit, ttl);
         var response  = req.CreateResponse(HttpStatusCode.OK);
         await response.WriteAsJsonAsync(proposals.Select(p => new
         {
@@ -68,6 +68,9 @@ public class ManufacturingProposalFunctions
             p.RunId,
             p.CreatedAt,
             p.ActionedAt,
+            p.DecisionRecommendation,
+            p.DecisionConfidence,
+            p.DecisionReason,
         }));
         return response;
     }
@@ -106,13 +109,14 @@ public class ManufacturingProposalFunctions
                 var result = p.Type == "manufacturing"
                     ? await ExecuteManufacturingProposalAsync(p)
                     : await ExecuteSupplyProposalAsync(p);
-                await _proposalService.MarkExecutedAsync(p.ProposalId);
+                await _proposalService.MarkExecutedAsync(p.ProposalId, result);
                 _logger.LogInformation("[Proposal] Bulk-approved {ProposalId}: {Result}", p.ProposalId, result);
                 succeeded++;
             }
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "[Proposal] Bulk-approve failed for {ProposalId}", p.ProposalId);
+                await TryRecordFailureAsync(p.ProposalId, ex);
                 errors.Add($"{p.Type} product {p.ProductId}: {ex.Message[..Math.Min(80, ex.Message.Length)]}");
                 failed++;
             }
@@ -185,12 +189,13 @@ public class ManufacturingProposalFunctions
                 ? await ExecuteManufacturingProposalAsync(proposal)
                 : await ExecuteSupplyProposalAsync(proposal);
 
-            await _proposalService.MarkExecutedAsync(id);
+            await _proposalService.MarkExecutedAsync(id, actionResult);
             _logger.LogInformation("[Proposal] {ProposalId} approved and executed: {Result}", id, actionResult);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "[Proposal] Execution failed for proposal {ProposalId}", id);
+            await TryRecordFailureAsync(id, ex);
             var errResponse = req.CreateResponse(HttpStatusCode.InternalServerError);
             await errResponse.WriteAsJsonAsync(new { error = $"Proposal approved but execution failed: {ex.Message}" });
             return errResponse;
@@ -266,13 +271,80 @@ public class ManufacturingProposalFunctions
         if (string.IsNullOrEmpty(vendorId))
             throw new InvalidOperationException($"VendorId '{proposal.VendorId}' contains no numeric digits — cannot place supply order.");
 
-        var order = await _supplyChain.PlaceOrderAsync(vendorId, proposal.ProductId, proposal.Qty);
-        if (order == null)
-            throw new InvalidOperationException(
+        var quote = await _supplyChain.GetQuoteAsync(vendorId, proposal.ProductId, proposal.Qty)
+            ?? throw new InvalidOperationException(
                 $"Vendor '{vendorId}' or product {proposal.ProductId} was not found in the supply catalog. " +
                 $"Check that the vendor stocks this product before approving.");
 
-        return $"Supply order placed: OrderID={order.OrderId} with VendorID={vendorId} for ProductID={proposal.ProductId}, qty={proposal.Qty}.";
+        // A vendor's maximum order quantity limits each purchase order, not the total, so a larger
+        // need is split into several orders, capped at what the vendor has in stock.
+        var (quantities, unfilled) = SplitSupplyOrder(proposal.Qty, quote.MinOrderQty, quote.MaxOrderQty, quote.StockAvailable);
+        if (quantities.Count == 0)
+            throw new InvalidOperationException(
+                $"Vendor '{vendorId}' has {quote.StockAvailable} units of product {proposal.ProductId} in stock " +
+                $"(minimum order {quote.MinOrderQty}), so no order could be placed.");
+
+        var orderIds = new List<string>();
+        foreach (var qty in quantities)
+        {
+            var order = await _supplyChain.PlaceOrderAsync(vendorId, proposal.ProductId, qty);
+            if (order == null)
+            {
+                if (orderIds.Count == 0)
+                    throw new InvalidOperationException(
+                        $"Vendor '{vendorId}' could not supply product {proposal.ProductId} (qty {qty}).");
+                unfilled += qty;
+                continue;
+            }
+            orderIds.Add(order.OrderId);
+        }
+
+        var placed = proposal.Qty - unfilled;
+        var summary = orderIds.Count == 1
+            ? $"Supply order placed: PO #{orderIds[0]} with Vendor #{vendorId} for Product #{proposal.ProductId}, qty={placed}."
+            : $"{orderIds.Count} supply orders placed with Vendor #{vendorId} for Product #{proposal.ProductId} " +
+              $"(max {quote.MaxOrderQty} per order), total qty={placed}: {string.Join(", ", orderIds.Select(o => $"PO #{o}"))}.";
+        return unfilled > 0
+            ? summary + $" {unfilled} of {proposal.Qty} units could not be ordered because the vendor's stock ran out."
+            : summary;
+    }
+
+    /// <summary>
+    /// Splits <paramref name="qty"/> into purchase-order quantities that each respect the vendor's
+    /// minimum and maximum order quantity, capped by its stock and a bounded number of orders.
+    /// A remainder below the minimum is rounded up to the minimum when stock allows.
+    /// </summary>
+    public static (List<int> Quantities, int Unfilled) SplitSupplyOrder(
+        int qty, int minOrderQty, int maxOrderQty, int stockAvailable, int maxOrders = 20)
+    {
+        var quantities = new List<int>();
+        var min = Math.Max(1, minOrderQty);
+        var stock = Math.Max(0, stockAvailable);
+        var max = maxOrderQty > 0 ? maxOrderQty : Math.Max(stock, min);
+        if (qty <= 0 || min > max) return (quantities, Math.Max(0, qty));
+        var remaining = qty;
+        while (remaining > 0 && quantities.Count < maxOrders)
+        {
+            var next = Math.Min(Math.Min(max, remaining), stock);
+            if (next < min)
+            {
+                if (min > stock) break;
+                next = min;
+            }
+            quantities.Add(next);
+            stock -= next;
+            remaining -= Math.Min(next, remaining);
+        }
+        return (quantities, remaining);
+    }
+
+    private async Task TryRecordFailureAsync(string proposalId, Exception ex)
+    {
+        try { await _proposalService.RecordExecutionFailureAsync(proposalId, ex.Message); }
+        catch (Exception recordEx)
+        {
+            _logger.LogWarning(recordEx, "[Proposal] Could not record execution failure for {ProposalId}", proposalId);
+        }
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────

@@ -9,22 +9,8 @@
 # - Part 4: Test MCP tools with internationalization (12 cultures)
 # - Part 5: Test AI Chat with MCP tool integration
 #
-# IMPORTANT TEST FINDINGS:
-# - MCP tools work correctly when called directly (Part 3) ✓
-# - MCP tools support 13 cultures via cultureId parameter (Part 4) ✓
-# - AI Chat fails to use MCP tools successfully (Part 5) ✗
-# 
-# ROOT CAUSE:
-# The AIAgentService in api-functions/Services/AIAgentService.cs is configured to call
-# the wrong MCP endpoint. It uses MCP_SERVICE_URL which points to:
-#   - OLD: /api/mcp/call (REST API that no longer exists)
-#   - NEW: Should use MCP_SERVICE_URL with /mcp endpoint and JSON-RPC 2.0 format
-#
-# TO FIX:
-# 1. Update AIAgentService.cs CallMCPToolAsync() method to use JSON-RPC 2.0 format
-# 2. Ensure MCP_SERVICE_URL includes /mcp endpoint in infrastructure
-# 3. Change endpoint from /api/mcp/call to /mcp
-# 4. Update request format to include jsonrpc, method: "tools/call", params, and id
+# This script's requests do not authenticate. For a deployment with enforced OAuth,
+# use auth-smoke-tests.sh and the authenticated commands in the AI and MCP testing guide.
 
 set -e  # Exit on error
 
@@ -306,7 +292,7 @@ fi
 # PART 3: TEST ALL MCP SERVER TOOLS
 # ==============================================================================
 
-print_test_header "PART 3: Testing MCP Server Tools (via SSE)"
+print_test_header "PART 3: Testing MCP Server Tools (via Streamable HTTP)"
 
 # Helper function to test MCP tool via JSON-RPC 2.0
 test_mcp_tool() {
@@ -333,7 +319,7 @@ EOF
     echo "Tool: $tool_name"
     echo "Params: $params"
     
-    # Call MCP server endpoint (returns SSE format with event: and data: lines)
+    # Call the Streamable HTTP MCP endpoint (responses use event-stream framing with event: and data: lines)
     # Note: MCP_SERVICE_URL already includes /mcp endpoint
     local full_response=$(curl -s -w "\n%{http_code}" -X POST "${MCP_SERVICE_URL}" \
         -H "Content-Type: application/json" \

@@ -2,9 +2,19 @@ import { useQuery } from "@tanstack/react-query";
 import { graphqlClient } from "@/lib/graphql-client";
 import { getRestApiUrl } from "@/lib/utils";
 import { gql } from "graphql-request";
+import { dabFetch } from "@/services/dabFetch";
 
 // ProductReview from AdventureWorks DB:
 // ProductReviewID, ProductID, ReviewerName, ReviewDate, EmailAddress, Rating, Comments, HelpfulVotes, UserID, IsModerated
+export type ModerationStatus = "pending" | "approved" | "held" | "rejected";
+
+export type ModerationFilter =
+  | "all"
+  | "moderated"
+  | "unmoderated"
+  | "held"
+  | "rejected";
+
 export interface AdminReview {
   id: string;
   productId: number;
@@ -17,6 +27,10 @@ export interface AdminReview {
   helpful: number;
   markedUsefulBy: string[];
   isModerated: boolean;
+  /** pending | approved | held | rejected (Azure OpenAI Decisions gate outcome). */
+  moderationStatus: ModerationStatus;
+  moderationConfidence: number | null;
+  moderationReason: string | null;
   existingReply?: {
     replyId: number;
     text: string;
@@ -46,6 +60,9 @@ const GET_PRODUCT_REVIEWS_ADMIN = gql`
         HelpfulVotes
         UserID
         IsModerated
+        ModerationStatus
+        ModerationConfidence
+        ModerationReason
         productReviewReplies {
           items {
             ProductReviewReplyID
@@ -78,6 +95,9 @@ interface RawProductReview {
   HelpfulVotes?: number;
   UserID?: number | null;
   IsModerated?: boolean;
+  ModerationStatus?: ModerationStatus | null;
+  ModerationConfidence?: number | null;
+  ModerationReason?: string | null;
   productReviewReplies?: { items: RawReviewReply[] };
 }
 
@@ -95,6 +115,10 @@ const mapReview = (r: RawProductReview): AdminReview => {
     helpful: r.HelpfulVotes ?? 0,
     markedUsefulBy: [],
     isModerated: r.IsModerated ?? false,
+    moderationStatus:
+      r.ModerationStatus ?? (r.IsModerated ? "approved" : "pending"),
+    moderationConfidence: r.ModerationConfidence ?? null,
+    moderationReason: r.ModerationReason ?? null,
     existingReply: firstReply
       ? {
           replyId: firstReply.ProductReviewReplyID,
@@ -149,19 +173,36 @@ export const useReviewTotalCount = () =>
     staleTime: 5 * 60 * 1000,
   });
 
+const PENDING_FILTER = {
+  and: [
+    { IsModerated: { eq: false } },
+    { ModerationStatus: { eq: "pending" } },
+  ],
+};
+
+/** Server-side DAB filter for a moderation tab. Unmoderated means still pending a decision. */
+export const moderationFilterInput = (moderationFilter?: ModerationFilter) => {
+  switch (moderationFilter) {
+    case "unmoderated":
+      return PENDING_FILTER;
+    case "moderated":
+      return { IsModerated: { eq: true } };
+    case "held":
+    case "rejected":
+      return { ModerationStatus: { eq: moderationFilter } };
+    default:
+      return undefined;
+  }
+};
+
 export const useAdminReviews = (
   after?: string | null,
-  moderationFilter?: "all" | "moderated" | "unmoderated",
+  moderationFilter?: ModerationFilter,
 ) =>
   useQuery<PagedReviews>({
     queryKey: ["admin", "reviews", after ?? null, moderationFilter ?? "all"],
     queryFn: async () => {
-      const filter =
-        moderationFilter === "unmoderated"
-          ? { IsModerated: { eq: false } }
-          : moderationFilter === "moderated"
-            ? { IsModerated: { eq: true } }
-            : undefined;
+      const filter = moderationFilterInput(moderationFilter);
       const data = await graphqlClient.request<{
         productReviews?: {
           items: RawProductReview[];
@@ -198,6 +239,9 @@ const GET_PRODUCT_REVIEWS_BY_PRODUCT = gql`
         HelpfulVotes
         UserID
         IsModerated
+        ModerationStatus
+        ModerationConfidence
+        ModerationReason
         productReviewReplies {
           items {
             ProductReviewReplyID
@@ -235,20 +279,36 @@ export const useAdminReviewsByProduct = (productId: number | null) =>
     staleTime: 2 * 60 * 1000,
   });
 
-/** PATCH the review's IsModerated flag to true in the database. */
-export const approveReview = async (id: string): Promise<void> => {
-  const res = await fetch(
+const patchModeration = async (
+  id: string,
+  approve: boolean,
+  operation: string,
+): Promise<void> => {
+  const res = await dabFetch(
     `${getRestApiUrl()}/ProductReview/ProductReviewID/${id}`,
     {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ IsModerated: true }),
+      body: JSON.stringify({
+        IsModerated: approve,
+        ModerationStatus: approve ? "approved" : "rejected",
+        ModerationConfidence: null,
+        ModerationReason: approve ? "staff:approve" : "staff:reject",
+      }),
     },
   );
   if (!res.ok) {
-    throw new Error(`approveReview failed: ${res.status}`);
+    throw new Error(`${operation} failed: ${res.status}`);
   }
 };
+
+/** Publish the review: approve it and clear any automated hold. */
+export const approveReview = (id: string): Promise<void> =>
+  patchModeration(id, true, "approveReview");
+
+/** Hide the review from customers (staff rejection of spam, abuse or personal data). */
+export const rejectReview = (id: string): Promise<void> =>
+  patchModeration(id, false, "rejectReview");
 
 /** POST a staff reply for the given review. Returns the new reply record. */
 export const submitReply = async (
@@ -256,7 +316,7 @@ export const submitReply = async (
   replyText: string,
   repliedBy = "AdventureWorks Team",
 ): Promise<RawReviewReply> => {
-  const res = await fetch(`${getRestApiUrl()}/ProductReviewReply`, {
+  const res = await dabFetch(`${getRestApiUrl()}/ProductReviewReply`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -278,7 +338,7 @@ export const updateReply = async (
   replyId: number,
   replyText: string,
 ): Promise<RawReviewReply> => {
-  const res = await fetch(
+  const res = await dabFetch(
     `${getRestApiUrl()}/ProductReviewReply/ProductReviewReplyID/${replyId}`,
     {
       method: "PATCH",
@@ -301,7 +361,7 @@ export const deleteReview = async (id: string): Promise<void> => {
   const restBase = getRestApiUrl();
 
   // 1. Fetch existing replies by ProductReviewID
-  const repliesRes = await fetch(
+  const repliesRes = await dabFetch(
     `${restBase}/ProductReviewReply?$filter=ProductReviewID eq ${id}`,
   );
   if (repliesRes.ok) {
@@ -311,7 +371,7 @@ export const deleteReview = async (id: string): Promise<void> => {
     // 2. Delete each reply by PK
     await Promise.all(
       replies.map((r) =>
-        fetch(
+        dabFetch(
           `${restBase}/ProductReviewReply/ProductReviewReplyID/${r.ProductReviewReplyID}`,
           { method: "DELETE" },
         ),
@@ -320,7 +380,7 @@ export const deleteReview = async (id: string): Promise<void> => {
   }
 
   // 3. Delete the review itself
-  const reviewRes = await fetch(
+  const reviewRes = await dabFetch(
     `${restBase}/ProductReview/ProductReviewID/${id}`,
     { method: "DELETE" },
   );
@@ -329,10 +389,13 @@ export const deleteReview = async (id: string): Promise<void> => {
   }
 };
 
-/** Lightweight count of pending (unmoderated) reviews. */
-export const useReviewPendingCount = () =>
+/** Lightweight count of reviews awaiting a decision (pending, or held by the Decisions gate). */
+const useReviewModerationCount = (
+  key: string,
+  filter: Record<string, unknown>,
+) =>
   useQuery<number | null>({
-    queryKey: ["admin", "reviews", "pendingCount"],
+    queryKey: ["admin", "reviews", key],
     queryFn: async () => {
       let total = 0;
       let cursor: string | null = null;
@@ -345,12 +408,11 @@ export const useReviewPendingCount = () =>
           };
         }>(
           gql`
-            query CountPendingReviews($after: String) {
-              productReviews(
-                first: 100
-                after: $after
-                filter: { IsModerated: { eq: false } }
-              ) {
+            query CountPendingReviews(
+              $after: String
+              $filter: ProductReviewFilterInput
+            ) {
+              productReviews(first: 100, after: $after, filter: $filter) {
                 items {
                   ProductReviewID
                 }
@@ -359,7 +421,7 @@ export const useReviewPendingCount = () =>
               }
             }
           `,
-          { after: cursor },
+          { after: cursor, filter },
         );
         const page = data.productReviews;
         total += page?.items?.length ?? 0;
@@ -368,6 +430,15 @@ export const useReviewPendingCount = () =>
       return total;
     },
     staleTime: 5 * 60 * 1000,
+  });
+
+export const useReviewPendingCount = () =>
+  useReviewModerationCount("pendingCount", PENDING_FILTER);
+
+/** Count of reviews the Azure OpenAI Decisions gate held for staff review. */
+export const useReviewHeldCount = () =>
+  useReviewModerationCount("heldCount", {
+    ModerationStatus: { eq: "held" },
   });
 
 /** Fetch all pending (unmoderated) reviews that do not yet have a staff reply. */
@@ -386,7 +457,7 @@ export const fetchAllPendingReviewsWithoutReply = async (): Promise<
       };
     }>(GET_PRODUCT_REVIEWS_ADMIN, {
       after: cursor,
-      filter: { IsModerated: { eq: false } },
+      filter: PENDING_FILTER,
     });
 
     const page = data.productReviews;

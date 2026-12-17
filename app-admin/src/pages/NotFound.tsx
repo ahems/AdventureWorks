@@ -1,6 +1,8 @@
 import { useLocation, Link } from "react-router-dom";
 import { useEffect } from "react";
-import { ArrowLeft, Home } from "lucide-react";
+import { Home } from "lucide-react";
+import AdminHeader from "@/components/AdminHeader";
+import Footer from "@/components/Footer";
 
 const NotFound = () => {
   const location = useLocation();
@@ -10,7 +12,9 @@ const NotFound = () => {
   }, [location.pathname]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-doodle-bg">
+    <div className="min-h-screen flex flex-col bg-doodle-bg">
+      <AdminHeader />
+      <main className="flex-1 flex items-center justify-center py-10">
       <div className="text-center max-w-md mx-auto px-4">
         <div className="doodle-card p-8 md:p-12">
           <span className="text-8xl block mb-6">🗺️</span>
@@ -30,8 +34,13 @@ const NotFound = () => {
               Back to Camp
             </Link>
           </div>
+          <p className="font-doodle text-sm text-doodle-text/60 mt-6">
+            Tip: press <kbd className="font-mono border border-doodle-text/30 rounded px-1">Ctrl K</kbd> to find any page.
+          </p>
         </div>
       </div>
+      </main>
+      <Footer />
     </div>
   );
 };

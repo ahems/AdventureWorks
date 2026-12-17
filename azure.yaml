@@ -9,18 +9,10 @@ services:
         docker:
             path: dockerfile
             remoteBuild: true
-        hooks:
-            postdeploy:
-                shell: sh
-                run: bash "$(git rev-parse --show-toplevel)/scripts/hooks/api-postdeploy.sh"
     api-functions:
         project: ./api-functions
         host: function
         language: csharp
-        hooks:
-            postdeploy:
-                shell: sh
-                run: bash "$(git rev-parse --show-toplevel)/scripts/hooks/api-functions-postdeploy.sh"
     api-mcp:
         project: ./api-mcp
         host: containerapp
@@ -78,6 +70,10 @@ services:
               value: ${chatGptDeploymentName}
             - name: MCP_SERVICE_URL
               value: ${MCP_SERVICE_URL}
+            - name: APPLICATIONINSIGHTS_CONNECTION_STRING
+              value: ${APPLICATIONINSIGHTS_CONNECTION_STRING}
+            - name: OTEL_SERVICE_NAME
+              value: manufacturing-agent
         kind: hosted
         metadata:
             tags:
@@ -91,6 +87,45 @@ services:
         protocols:
             - protocol: responses
               version: 2.0.0
+    finance-agent:
+        project: ./finance-agent/src/finance-agent
+        host: azure.ai.agent
+        language: csharp
+        codeConfiguration:
+            entryPoint: finance-agent.dll
+            runtime: dotnet_10
+        container:
+            resources:
+                cpu: "0.5"
+                memory: 1Gi
+        description: |
+            AI Finance Manager. Triggered when cash falls below the configured floor or runway, or on a
+            manual financial review. Investigates why cash is falling, separates timing from structural
+            losses, and reports, proposes or takes corrective actions based on the configured autonomy
+            mode (ReadOnly / ProposePending / FullyAutonomous).
+        displayName: AI Finance Manager
+        environmentVariables:
+            - name: AZURE_AI_MODEL_DEPLOYMENT_NAME
+              value: ${chatGptDeploymentName}
+            - name: MCP_SERVICE_URL
+              value: ${MCP_SERVICE_URL}
+            - name: APPLICATIONINSIGHTS_CONNECTION_STRING
+              value: ${APPLICATIONINSIGHTS_CONNECTION_STRING}
+            - name: OTEL_SERVICE_NAME
+              value: finance-agent
+        kind: hosted
+        metadata:
+            tags:
+                - AI Agent Hosting
+                - Azure AI AgentServer
+                - Responses Protocol
+                - Agent Framework
+                - MCP
+                - Finance
+        name: finance-agent
+        protocols:
+            - protocol: responses
+              version: 2.0.0
     mcp-inspector:
         project: ./mcp-inspector
         host: containerapp
@@ -98,6 +133,97 @@ services:
         docker:
             path: Dockerfile
             remoteBuild: true
+    people-agent:
+        project: ./people-agent/src/people-agent
+        host: azure.ai.agent
+        language: csharp
+        codeConfiguration:
+            entryPoint: people-agent.dll
+            runtime: dotnet_10
+        container:
+            resources:
+                cpu: "0.5"
+                memory: 1Gi
+        description: |
+            AI HR Assistant. Triggered by timecard exceptions, staffing coverage gaps, AI Finance
+            Manager hand-offs, the weekly roster or a manual HR review. Plans staffing within
+            working-time rules and reports, proposes or drafts and publishes roster cover and approves
+            clean timecards based on the configured autonomy mode (ReadOnly / ProposePending /
+            FullyAutonomous). Never changes pay.
+        displayName: AI HR Assistant
+        environmentVariables:
+            - name: AZURE_AI_MODEL_DEPLOYMENT_NAME
+              value: ${chatGptDeploymentName}
+            - name: MCP_SERVICE_URL
+              value: ${MCP_SERVICE_URL}
+            - name: APPLICATIONINSIGHTS_CONNECTION_STRING
+              value: ${APPLICATIONINSIGHTS_CONNECTION_STRING}
+            - name: OTEL_SERVICE_NAME
+              value: people-agent
+        kind: hosted
+        metadata:
+            tags:
+                - AI Agent Hosting
+                - Azure AI AgentServer
+                - Responses Protocol
+                - Agent Framework
+                - MCP
+                - People
+                - HR
+        name: people-agent
+        protocols:
+            - protocol: responses
+              version: 2.0.0
+    executive-agent:
+        project: ./executive-agent/Executive.Host
+        host: azure.ai.agent
+        language: csharp
+        kind: hosted
+        name: executive-agent
+        displayName: Executive Advisor
+        description: Plans and synthesizes governed reviews from supplied evidence only.
+        codeConfiguration:
+            entryPoint: Executive.Host.dll
+            runtime: dotnet_10
+            dependencyResolution: bundled
+        container:
+            resources:
+                cpu: "0.5"
+                memory: 1Gi
+        environmentVariables:
+            - name: AZURE_AI_MODEL_DEPLOYMENT_NAME
+              value: ${chatGptDeploymentName}
+            - name: OTEL_SERVICE_NAME
+              value: executive-agent
+        protocols:
+            - protocol: responses
+              version: 2.0.0
+    review-specialist:
+        project: ./executive-agent/Review.Specialist
+        host: azure.ai.agent
+        language: csharp
+        kind: hosted
+        name: review-specialist
+        displayName: Business Review Specialist
+        description: Read-only Finance, People and Manufacturing analysis of aggregate review metrics.
+        codeConfiguration:
+            entryPoint: Review.Specialist.dll
+            runtime: dotnet_10
+            dependencyResolution: bundled
+        container:
+            resources:
+                cpu: "0.5"
+                memory: 1Gi
+        environmentVariables:
+            - name: AZURE_AI_MODEL_DEPLOYMENT_NAME
+              value: ${chatGptDeploymentName}
+            - name: OTEL_SERVICE_NAME
+              value: review-specialist
+        protocols:
+            - protocol: a2a
+              version: 1.0.0
+        agentEndpoint:
+            protocols: [a2a]
 infra:
     provider: bicep
 hooks:

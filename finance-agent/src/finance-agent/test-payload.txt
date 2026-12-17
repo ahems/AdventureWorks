@@ -1,0 +1,6 @@
+Financial review requested.
+Trigger=manual
+CashUsd=-125000.00
+CashFloorUsd=0
+Mode=ReadOnly (1)
+RunID=00000000-0000-0000-0000-000000000000

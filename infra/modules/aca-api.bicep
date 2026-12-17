@@ -16,7 +16,12 @@ param maxReplica int = 3
 param revisionSuffix string
 @secure()
 param sqlConnectionString string
-param appUrl string = ''
+// api-mcp OAuth issuer + dedicated DAB audience used by DAB's JWT provider to validate
+// bearer tokens (dab-config.json reads DAB_JWT_ISSUER / DAB_JWT_AUDIENCE via @env()).
+// Derived from deployed hostnames in main.bicep; no hard-coded FQDNs. When empty (e.g. a
+// standalone deploy), DAB falls back to anonymous-role behaviour for unauthenticated calls.
+param dabJwtIssuer string = ''
+param dabJwtAudience string = ''
 
 resource azidentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' existing = {
   name: identityName
@@ -45,18 +50,16 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = {
   properties: {
     managedEnvironmentId: containerAppEnvId
     configuration: {
-      secrets: [
-        {
-          name: 'database-connection-string'
-          value: sqlConnectionString
-        }
-      ]
+      activeRevisionsMode: 'Single'
       ingress: {
         external: true
         targetPort: 80
         allowInsecure: false
         transport: 'http'
         clientCertificateMode: 'ignore'
+        stickySessions: {
+          affinity: 'sticky'
+        }
         corsPolicy: {
           allowedOrigins: ['*']
           allowedMethods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS']
@@ -117,8 +120,12 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = {
               value: subscription().tenantId
             }
             {
-              name: 'APP_URL'
-              value: appUrl
+              name: 'DAB_JWT_ISSUER'
+              value: dabJwtIssuer
+            }
+            {
+              name: 'DAB_JWT_AUDIENCE'
+              value: dabJwtAudience
             }
             {
               name: 'ASPNETCORE_URLS'

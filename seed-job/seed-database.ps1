@@ -1,6 +1,23 @@
 # Database Seeding Script for Container App Job
 # Uses Managed Identity for authentication (configured in infrastructure)
 
+param([switch] $ManufacturingOverlaysOnly, [switch] $VerifyOnly, [switch] $RealtimeNotificationsOnly, [switch] $GuestCartsOnly)
+
+if ($GuestCartsOnly -and ($ManufacturingOverlaysOnly -or $VerifyOnly -or $RealtimeNotificationsOnly)) {
+    [Console]::Error.WriteLine('-GuestCartsOnly cannot be combined with other migration modes.')
+    exit 1
+}
+
+if ($RealtimeNotificationsOnly -and ($ManufacturingOverlaysOnly -or $VerifyOnly)) {
+    [Console]::Error.WriteLine('-RealtimeNotificationsOnly cannot be combined with overlay modes.')
+    exit 1
+}
+
+if ($VerifyOnly -and -not $ManufacturingOverlaysOnly) {
+    [Console]::Error.WriteLine('-VerifyOnly requires -ManufacturingOverlaysOnly; refusing to run the full seed.')
+    exit 1
+}
+
 # Script version = short hash of this file (so logs reflect exact script that ran)
 try {
     $ScriptVersion = (Get-FileHash -Path $PSCommandPath -Algorithm SHA256).Hash.Substring(0, 8)
@@ -32,6 +49,9 @@ function Write-Log {
 
 # Global error handler
 trap {
+    if (Get-Command Send-SeedLifecycleEvent -ErrorAction SilentlyContinue) {
+        $null = Send-SeedLifecycleEvent -Phase failed -Stage startup -Mode $seedMode -ScriptVersion $ScriptVersion
+    }
     Write-Log "FATAL ERROR TRAPPED: $($_.Exception.Message)"
     Write-Log "Error Type: $($_.Exception.GetType().FullName)"
     Write-Log "Stack Trace: $($_.ScriptStackTrace)"
@@ -41,9 +61,22 @@ trap {
 # Now set strict error handling
 $ErrorActionPreference = 'Stop'
 
+$seedMode = if ($GuestCartsOnly) { 'guest-carts' } elseif ($RealtimeNotificationsOnly) { 'realtime-notifications' }
+    elseif ($VerifyOnly) { 'manufacturing-overlays-verify' } elseif ($ManufacturingOverlaysOnly) { 'manufacturing-overlays' } else { 'full' }
+try {
+    Import-Module (Join-Path $PSScriptRoot 'SeedTelemetry.psm1') -Force -ErrorAction Stop
+    $seedTelemetryEnabled = Initialize-SeedTelemetry $env:APPLICATIONINSIGHTS_CONNECTION_STRING
+} catch {
+    $seedTelemetryEnabled = $false
+}
+
 # Capture start time for duration tracking
 $scriptStartTime = Get-Date
 $script:seedSuccess = $false  # Set to $true only on successful completion
+if ($seedTelemetryEnabled) {
+    $null = Send-SeedLifecycleEvent -Phase started -Mode $seedMode -ScriptVersion $ScriptVersion
+    $null = Send-SeedLifecycleEvent -Phase stage -Stage modules -Mode $seedMode -ScriptVersion $ScriptVersion
+}
 Write-Log "=========================================="
 Write-Log "DATABASE SEEDING SCRIPT STARTED"
 Write-Log "Seed script version: $ScriptVersion"
@@ -60,7 +93,13 @@ try {
     Write-Log "  ✓ Az.Accounts imported"
     Import-Module Az.Resources -ErrorAction Stop
     Write-Log "  ✓ Az.Resources imported"
+    # Provides Microsoft.Data.SqlClient, which supports Encrypt=Strict (TDS 8.0 / TLS 1.3).
+    Import-Module SqlServer -ErrorAction Stop
+    Write-Log "  ✓ SqlServer imported"
 } catch {
+    if ($seedTelemetryEnabled) {
+        $null = Send-SeedLifecycleEvent -Phase failed -Stage modules -Mode $seedMode -ScriptVersion $ScriptVersion
+    }
     Write-Log "FATAL: Failed to import required modules: $($_.Exception.Message)"
     Write-Log "Stack trace: $($_.ScriptStackTrace)"
     exit 1
@@ -75,6 +114,9 @@ $tenantId = $env:TENANT_ID
 $azureClientId = $env:AZURE_CLIENT_ID
 
 # Validate required environment variables
+if ($seedTelemetryEnabled) {
+    $null = Send-SeedLifecycleEvent -Phase stage -Stage configuration -Mode $seedMode -ScriptVersion $ScriptVersion
+}
 if ([string]::IsNullOrWhiteSpace($resourceGroupName)) {
     Write-Error "AZURE_RESOURCE_GROUP environment variable is not set"
     exit 1
@@ -367,6 +409,150 @@ ORDER BY c.ORDINAL_POSITION
     }
 }
 
+function Initialize-GuestCartSchema {
+    param([Parameter(Mandatory)] $Connection)
+    $migration = $Connection.CreateCommand()
+    try {
+        $migration.CommandText = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'sql/guest-cart-sessions.sql'))
+        $migration.CommandTimeout = 120
+        $null = $migration.ExecuteNonQuery()
+        Write-Log 'Guest cart session schema verified without modifying existing carts.'
+    } finally {
+        $migration.Dispose()
+    }
+}
+
+function Initialize-DiscountCodeSchema {
+    param([Parameter(Mandatory)] $Connection)
+    $migration = $Connection.CreateCommand()
+    try {
+        $migration.CommandText = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'sql/discount-codes.sql'))
+        $migration.CommandTimeout = 120
+        $null = $migration.ExecuteNonQuery()
+        Write-Log 'Checkout discount code table verified.'
+    } finally {
+        $migration.Dispose()
+    }
+}
+
+function Initialize-PasswordResetTokenSchema {
+    param([Parameter(Mandatory)] $Connection)
+    $migration = $Connection.CreateCommand()
+    try {
+        $migration.CommandText = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'sql/password-reset-tokens.sql'))
+        $migration.CommandTimeout = 120
+        $null = $migration.ExecuteNonQuery()
+        Write-Log 'Password reset token table verified.'
+    } finally {
+        $migration.Dispose()
+    }
+}
+
+function Initialize-ProductReviewVoteSchema {
+    param([Parameter(Mandatory)] $Connection)
+    $migration = $Connection.CreateCommand()
+    try {
+        $migration.CommandText = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'sql/product-review-votes.sql'))
+        $migration.CommandTimeout = 120
+        $null = $migration.ExecuteNonQuery()
+        Write-Log 'Product review vote table verified.'
+    } finally {
+        $migration.Dispose()
+    }
+}
+
+function Initialize-EmailAddressUniqueness {
+    param([Parameter(Mandatory)] $Connection)
+    $migration = $Connection.CreateCommand()
+    try {
+        $migration.CommandText = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'sql/email-address-uniqueness.sql'))
+        $migration.CommandTimeout = 120
+        $null = $migration.ExecuteNonQuery()
+        Write-Log 'Person.EmailAddress uniqueness constraint verified.'
+    } finally {
+        $migration.Dispose()
+    }
+}
+
+# Demo/AI extension: the Finance schema (cash ledger + AI Finance Manager tables) lives in its own
+# script so it is clearly separate from the OOB AdventureWorks schema. It must run after the sales
+# data load (the opening balance is derived from historical sales) and before Change Event Streaming
+# (Finance tables are streamed). Every batch is idempotent.
+function Initialize-FinanceLedger {
+    param([Parameter(Mandatory)] $Connection)
+    $sql = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'sql/AdventureWorks-Finance-AI.sql'))
+    $migration = $Connection.CreateCommand()
+    try {
+        $migration.CommandTimeout = 300
+        foreach ($batch in ($sql -split '(?mi)^\s*GO\s*$')) {
+            if ($batch.Trim().Length -eq 0) { continue }
+            $migration.CommandText = $batch
+            $null = $migration.ExecuteNonQuery()
+        }
+        $migration.CommandText = 'EXEC Finance.usp_SeedOpeningBalance'
+        $null = $migration.ExecuteNonQuery()
+        $migration.CommandText = "SELECT OpeningBalance FROM Finance.Account WHERE CurrencyCode = N'USD'"
+        $opening = $migration.ExecuteScalar()
+        Write-Log "Finance ledger schema verified; USD opening balance $opening."
+    } finally {
+        $migration.Dispose()
+    }
+}
+
+# DAB's Employee entity reads HumanResources.vEmployeeDirectory and DAB refuses to start when an entity
+# source is missing. azd deploys DAB while the seed is still loading data, so the directory view is
+# created as soon as the base schema exists rather than with the rest of the People extension.
+function Initialize-EmployeeDirectory {
+    param([Parameter(Mandatory)] $Connection)
+    $sql = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'sql/AdventureWorks-People-Directory.sql'))
+    $migration = $Connection.CreateCommand()
+    try {
+        $migration.CommandTimeout = 300
+        foreach ($batch in ($sql -split '(?mi)^\s*GO\s*$')) {
+            if ($batch.Trim().Length -eq 0) { continue }
+            $migration.CommandText = $batch
+            $null = $migration.ExecuteNonQuery()
+        }
+    } finally {
+        $migration.Dispose()
+    }
+}
+
+# Demo/HR extension: the People schema (timecards, time off, rostering, qualifications) lives in its
+# own script. It must run after the employee load (seed data derives from current assignments) and
+# before Change Event Streaming (People tables are streamed). Every batch is idempotent and the
+# deterministic seed procedure does nothing when timecards already exist.
+function Initialize-PeopleData {
+    param([Parameter(Mandatory)] $Connection)
+    Initialize-EmployeeDirectory -Connection $Connection
+    $sql = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'sql/AdventureWorks-People.sql'))
+    $migration = $Connection.CreateCommand()
+    try {
+        $migration.CommandTimeout = 300
+        foreach ($batch in ($sql -split '(?mi)^\s*GO\s*$')) {
+            if ($batch.Trim().Length -eq 0) { continue }
+            $migration.CommandText = $batch
+            $null = $migration.ExecuteNonQuery()
+        }
+        $migration.CommandText = 'DECLARE @SeedTime datetime2 = SYSUTCDATETIME(); EXEC People.usp_SeedPeopleData @SeedTime = @SeedTime;'
+        $null = $migration.ExecuteNonQuery()
+        $migration.CommandText = @"
+SELECT CONCAT(
+    (SELECT COUNT(*) FROM People.PayPeriod), ' pay periods, ',
+    (SELECT COUNT(*) FROM People.Timecard), ' timecards, ',
+    (SELECT COUNT(*) FROM People.TimeOffRequest), ' time-off requests (',
+    (SELECT COUNT(*) FROM People.TimeOffRequest WHERE Status = 'Pending'), ' pending), ',
+    (SELECT COUNT(*) FROM People.RosterAssignment), ' roster assignments, ',
+    (SELECT COUNT(*) FROM People.EmployeeQualification), ' qualifications, ',
+    (SELECT COUNT(*) FROM People.StaffingRule), ' staffing rules')
+"@
+        $counts = $migration.ExecuteScalar()
+        Write-Log "People schema verified; $counts."
+    } finally {
+        $migration.Dispose()
+    }
+}
+
 # ---------------------------------------------------------------------------
 # Acquire Azure AD access token for SQL (scope: https://database.windows.net/.default)
 # Using Managed Identity
@@ -388,20 +574,27 @@ catch {
 
 # -----------------------------------------------------------------------------
 # Connect to SQL Database and perform seeding operations
-# Note: Database roles are assigned by postprovision.sh before this runs
+# This job connects as its dedicated seed UAMI, which the database module makes the
+# Entra SQL administrator. The runtime identity's database grants are applied below by
+# RuntimeDatabaseAccess.psm1; the postprovision.sh role script is a legacy path that
+# runs only when SQL public network access is enabled.
 # -----------------------------------------------------------------------------
 
 # server FQDN
 $serverFqdn = "$sqlServerName.database.windows.net"
 
 Write-Log "`nConnecting to SQL Database..."
+if ($seedTelemetryEnabled) {
+    $null = Send-SeedLifecycleEvent -Phase stage -Stage sql -Mode $seedMode -ScriptVersion $ScriptVersion `
+        -DurationSeconds ((Get-Date) - $scriptStartTime).TotalSeconds
+}
 Write-Log "  Server: $serverFqdn"
 Write-Log "  Database: $sqlDatabaseName"
 
 try {
-    $connectionString = "Server=$serverFqdn;Database=$sqlDatabaseName;Encrypt=True;TrustServerCertificate=False;";
+    $connectionString = "Server=$serverFqdn;Database=$sqlDatabaseName;Encrypt=Strict;";
     $connType = [System.Type]::GetType('Microsoft.Data.SqlClient.SqlConnection, Microsoft.Data.SqlClient')
-    if (-not $connType) { $connType = [System.Data.SqlClient.SqlConnection] }
+    if (-not $connType) { throw 'Microsoft.Data.SqlClient is unavailable; Encrypt=Strict (TDS 8.0) requires the SqlServer module.' }
     $conn = [Activator]::CreateInstance($connType, $connectionString)
     $accessTokenProp = $connType.GetProperty('AccessToken')
     if (-not $accessTokenProp) { throw 'Current SQL client library does not expose AccessToken property; install Microsoft.Data.SqlClient package.' }
@@ -410,7 +603,93 @@ try {
     $accessTokenProp.SetValue($conn, $plainToken)
     $conn.Open()
     Write-Log "  ✓ Successfully connected to SQL Database"
+    if ($seedTelemetryEnabled) {
+        $null = Send-SeedSqlPrincipalEvent -Connection $conn -Scope "seed:$seedMode" -ExpectedClientId $env:AZURE_CLIENT_ID
+    }
     $cmd = $conn.CreateCommand()
+    if ($seedTelemetryEnabled) {
+        $null = Send-SeedLifecycleEvent -Phase stage -Stage data -Mode $seedMode -ScriptVersion $ScriptVersion `
+            -DurationSeconds ((Get-Date) - $scriptStartTime).TotalSeconds
+    }
+
+    if ($GuestCartsOnly) {
+        Initialize-GuestCartSchema -Connection $conn
+        $script:seedSuccess = $true
+        return
+    }
+
+    if ($RealtimeNotificationsOnly) {
+        if ([string]::IsNullOrWhiteSpace($env:RUNTIME_MANAGED_IDENTITY_NAME)) {
+            throw 'RUNTIME_MANAGED_IDENTITY_NAME is required for the realtime migration.'
+        }
+        Import-Module (Join-Path $PSScriptRoot 'RuntimeDatabaseAccess.psm1') -Force -ErrorAction Stop
+        Initialize-FinanceLedger -Connection $conn
+        Initialize-PeopleData -Connection $conn
+        Initialize-ChangeEventStreaming -Connection $conn -EventHubNamespace $env:SQL_CHANGES_EVENT_HUB_NAMESPACE -EventHubName $env:SQL_CHANGES_EVENT_HUB
+        Write-Log 'Realtime and order-processing Change Event Streaming verified.'
+        $script:seedSuccess = $true
+        return
+    }
+
+    Import-Module (Join-Path $PSScriptRoot 'ManufacturingOverlays.psm1') -Force -ErrorAction Stop
+    Import-Module (Join-Path $PSScriptRoot 'SeedDataFiles.psm1') -Force -ErrorAction Stop
+    # Validate all shipped artifacts before either importing or resetting a fresh database.
+    $null = Read-ManufacturingOverlays -SqlFolder (Join-Path $PSScriptRoot 'sql')
+    if ($ManufacturingOverlaysOnly) {
+        Write-Log "TARGETED MODE: importing only the approved manufacturing overlay artifacts."
+        $result = Import-ManufacturingOverlays -Connection $conn -SqlFolder (Join-Path $PSScriptRoot 'sql') -VerifyOnly:$VerifyOnly
+        Write-Log "Manufacturing overlays verified and committed: $($result | ConvertTo-Json -Compress -Depth 5)"
+        $script:seedSuccess = $true
+        return
+    }
+
+    if ($env:RUNTIME_MANAGED_IDENTITY_CLIENT_ID) {
+        Import-Module (Join-Path $PSScriptRoot 'RuntimeDatabaseAccess.psm1') -Force -ErrorAction Stop
+        Initialize-RuntimeDatabaseAccess -Connection $conn -IdentityName $env:RUNTIME_MANAGED_IDENTITY_NAME `
+            -ClientId $env:RUNTIME_MANAGED_IDENTITY_CLIENT_ID
+        Write-Log "Runtime identity database access initialized by SID (reader/writer/EXECUTE; existing roles preserved)."
+    }
+
+    if ($env:SEED_SKIP_EXISTING -eq 'true') {
+        $cmd.CommandText = "SELECT COUNT(*) FROM sys.tables WHERE is_ms_shipped = 0"
+        $existingTables = [int]$cmd.ExecuteScalar()
+        if ($existingTables -gt 0) {
+            $cmd.CommandText = @"
+IF OBJECT_ID('Production.ProductModel', 'U') IS NULL
+    THROW 51011, 'Existing database is not a completed AdventureWorks seed; refusing automatic reset.', 1;
+IF NOT EXISTS (SELECT 1 FROM Production.ProductModel)
+    THROW 51012, 'Existing ProductModel is empty; refusing automatic reset of a partial seed.', 1;
+IF OBJECT_ID('Production.Product', 'U') IS NULL
+    OR OBJECT_ID('Person.Person', 'U') IS NULL
+    OR OBJECT_ID('Sales.SalesOrderHeader', 'U') IS NULL
+    THROW 51013, 'Existing database is missing core base-seed tables; refusing automatic reset.', 1;
+IF NOT EXISTS (SELECT 1 FROM Production.Product)
+    OR NOT EXISTS (SELECT 1 FROM Person.Person)
+    OR NOT EXISTS (SELECT 1 FROM Sales.SalesOrderHeader)
+    THROW 51014, 'Existing database has empty core base-seed data; refusing automatic reset of a partial seed.', 1;
+"@
+            $null = $cmd.ExecuteNonQuery()
+            Write-Log "Existing base seed detected; preserving schema/data and applying manufacturing overlays only."
+            Initialize-GuestCartSchema -Connection $conn
+            Initialize-DiscountCodeSchema -Connection $conn
+            Initialize-PasswordResetTokenSchema -Connection $conn
+            Initialize-ProductReviewVoteSchema -Connection $conn
+            Initialize-EmailAddressUniqueness -Connection $conn
+            Initialize-FinanceLedger -Connection $conn
+            Initialize-PeopleData -Connection $conn
+            $result = Import-ManufacturingOverlays -Connection $conn -SqlFolder (Join-Path $PSScriptRoot 'sql')
+            Write-Log "Manufacturing overlays verified and committed: $($result | ConvertTo-Json -Compress -Depth 5)"
+            if ($env:RUNTIME_MANAGED_IDENTITY_CLIENT_ID) {
+                Initialize-ChangeEventStreaming -Connection $conn -EventHubNamespace $env:SQL_CHANGES_EVENT_HUB_NAMESPACE -EventHubName $env:SQL_CHANGES_EVENT_HUB
+                Grant-RuntimeXmlSchemaAccess -Connection $conn -IdentityName $env:RUNTIME_MANAGED_IDENTITY_NAME
+                Grant-RuntimeDefaultMetadataAccess -Connection $conn -IdentityName $env:RUNTIME_MANAGED_IDENTITY_NAME
+                Write-Log "Change Event Streaming, manufacturing XML schema and default metadata access configured."
+            }
+            $script:seedSuccess = $true
+            return
+        }
+        Write-Log "Empty database detected; running the complete base seed and manufacturing overlays."
+    }
 
     # ---------------------------------------------------------------------
     # NUCLEAR CLEANUP: Drop ALL user objects to guarantee a clean slate.
@@ -631,6 +910,8 @@ EXEC sp_executesql @sql;
     # Overall assessment
     if ($unexpectedErrorCount -eq 0) {
         Write-Log "  ✓ Schema is up to date and ready for use"
+        Initialize-EmployeeDirectory -Connection $conn
+        Write-Log "  ✓ Employee directory view created for DAB"
     } else {
         Write-Log "FATAL: SQL script execution failed with $unexpectedErrorCount unexpected errors. Cannot proceed with AI enhancements and data loading."
         $conn.Close()
@@ -789,7 +1070,7 @@ EXEC sp_executesql @sql;
             
             # Create connection for idempotency check
             $connType = [System.Type]::GetType('Microsoft.Data.SqlClient.SqlConnection, Microsoft.Data.SqlClient')
-            if (-not $connType) { $connType = [System.Data.SqlClient.SqlConnection] }
+            if (-not $connType) { throw 'Microsoft.Data.SqlClient is unavailable; Encrypt=Strict (TDS 8.0) requires the SqlServer module.' }
             
             $checkConn = [Activator]::CreateInstance($connType, $connString)
             $accessTokenProp = $connType.GetProperty('AccessToken')
@@ -845,6 +1126,22 @@ EXEC sp_executesql @sql;
                 return $result
             }
             
+            # Images are stored in Git LFS; a build without `git lfs pull` copies text pointers, which must not be stored as photos.
+            $pngSignature = [byte[]](0x89, 0x50, 0x4E, 0x47)
+            $notPng = @($pngFiles | Where-Object {
+                $stream = [System.IO.File]::OpenRead($_.FullName)
+                try {
+                    $head = [byte[]]::new(4)
+                    $read = $stream.Read($head, 0, 4)
+                    $read -lt 4 -or [System.Linq.Enumerable]::SequenceEqual($head, $pngSignature) -eq $false
+                } finally { $stream.Dispose() }
+            })
+            if ($notPng.Count -gt 0) {
+                $result.NotPngCount = $notPng.Count
+                $result.NotPngSample = ($notPng | Select-Object -First 3 | ForEach-Object { $_.Name }) -join ', '
+                return $result
+            }
+
             $result.ThumbnailCount = ($pngFiles | Where-Object { $_.Name -like "*_thumb.png" -or $_.Name -like "*_small.png" }).Count
             
             # Pre-process: create image pairs. Only product_<ProductID>_photo_<2|3|4> files are uploaded (no other filenames).
@@ -888,7 +1185,7 @@ EXEC sp_executesql @sql;
                     $token = $using:threadToken
                     
                     $connType = [System.Type]::GetType('Microsoft.Data.SqlClient.SqlConnection, Microsoft.Data.SqlClient')
-                    if (-not $connType) { $connType = [System.Data.SqlClient.SqlConnection] }
+                    if (-not $connType) { throw 'Microsoft.Data.SqlClient is unavailable; Encrypt=Strict (TDS 8.0) requires the SqlServer module.' }
                     
                     $threadConn = [Activator]::CreateInstance($connType, $connStr)
                     $accessTokenProp = $connType.GetProperty('AccessToken')
@@ -1041,9 +1338,9 @@ SET IDENTITY_INSERT Production.ProductPhoto OFF;
         # ProductNameEmbedding is VECTOR(1536) - stored as JSON array in CSV, loaded via CAST(N'...' AS VECTOR(1536)).
         # Must be loaded AFTER Product.csv (FK to Production.Product) and Culture data (FK to Production.Culture).
         @{ Table='Production.ProductName'; File='ProductNames-ai.csv'; Delimiter="`t"; RowTerminator="`n"; IsWideChar=$false; VectorColumns=@('ProductNameEmbedding') }
-        @{ Table='Production.ProductReview'; File='ProductReview.csv'; Delimiter="`t"; RowTerminator="`n"; IsWideChar=$false; DefaultColumns=@('CommentsEmbedding','HelpfulVotes','UserID'); MultiLineJoin=$true }
+        @{ Table='Production.ProductReview'; File='ProductReview.csv'; Delimiter="`t"; RowTerminator="`n"; IsWideChar=$false; DefaultColumns=@('CommentsEmbedding','HelpfulVotes','UserID','ModerationStatus','ModerationConfidence','ModerationReason'); MultiLineJoin=$true }
         # AI-generated product reviews: Comments are plain text (not hex); CommentsEmbedding is VECTOR; HelpfulVotes/UserID not in CSV
-        @{ Table='Production.ProductReview'; File='ProductReview-ai.csv'; Delimiter="`t"; RowTerminator="`n"; IsWideChar=$false; VectorColumns=@('CommentsEmbedding'); DefaultColumns=@('HelpfulVotes','UserID') }
+        @{ Table='Production.ProductReview'; File='ProductReview-ai.csv'; Delimiter="`t"; RowTerminator="`n"; IsWideChar=$false; VectorColumns=@('CommentsEmbedding'); DefaultColumns=@('HelpfulVotes','UserID','ModerationStatus','ModerationConfidence','ModerationReason') }
         @{ Table='Production.ProductCostHistory'; File='ProductCostHistory.csv'; Delimiter="`t"; RowTerminator="`n"; IsWideChar=$false }
         # AI-generated cost history for manufactured sub-assemblies that had zero StandardCost in original data.
         @{ Table='Production.ProductCostHistory'; File='ProductCostHistory-ai.csv'; Delimiter="`t"; RowTerminator="`n"; IsWideChar=$false }
@@ -1109,6 +1406,8 @@ SET IDENTITY_INSERT Production.ProductPhoto OFF;
         @{ Table='Production.Document'; File='Document.csv'; Delimiter="+|"; RowTerminator='&|'; IsWideChar=$false; HexColumns=@('DocumentNode', 'DocumentSummary', 'Document') }
         # ProductDocument references ProductIDs that all exist in Product.csv - load order ensures Product is loaded first
         @{ Table='Production.ProductDocument'; File='ProductDocument.csv'; Delimiter="`t"; RowTerminator="`n"; IsWideChar=$false; HexColumns=@('DocumentNode') }
+        # Atomic overlay path, after original models, illustrations, products, documents, and their links.
+        @{ ManufacturingOverlays=$true }
         @{ Table='Production.TransactionHistory'; File='TransactionHistory.csv'; Delimiter="`t"; RowTerminator="`n"; IsWideChar=$false }
         @{ Table='Production.TransactionHistoryArchive'; File='TransactionHistoryArchive.csv'; Delimiter="`t"; RowTerminator="`n"; IsWideChar=$false }
         @{ Table='Production.WorkOrder'; File='WorkOrder.csv'; Delimiter="`t"; RowTerminator="`n"; IsWideChar=$false }
@@ -1126,10 +1425,16 @@ SET IDENTITY_INSERT Production.ProductPhoto OFF;
     Write-Log "  Total CSV files to process: $($csvLoadConfig.Count)"
     $csvProcessed = 0
     foreach ($config in $csvLoadConfig) {
-        $csvPath = Join-Path $csvFolder $config.File
+        if ($config.ManufacturingOverlays) {
+            $result = Import-ManufacturingOverlays -Connection $conn -SqlFolder $csvFolder
+            Write-Log "Manufacturing overlays verified and committed: $($result | ConvertTo-Json -Compress -Depth 5)"
+            continue
+        }
+        # Large generated files ship as <File>.gz (Git LFS); the resolver accepts either form.
+        $csvPath = Resolve-SeedDataFile -Folder $csvFolder -FileName $config.File
         
-        if (-not (Test-Path $csvPath)) {
-            Write-Log "  ⚠ CSV file not found: $csvPath - Skipping"
+        if (-not $csvPath) {
+            Write-Log "  ⚠ CSV file not found: $(Join-Path $csvFolder $config.File) (or .gz) - Skipping"
             $csvLoadSkipped++
             continue
         }
@@ -1153,10 +1458,10 @@ SET IDENTITY_INSERT Production.ProductPhoto OFF;
             # Schema script drops tables if they exist before create; we assume empty tables for CSV load.
             # Read CSV with proper encoding
             $encoding = if ($config.IsWideChar) { [System.Text.Encoding]::Unicode } else { [System.Text.Encoding]::UTF8 }
-            $csvContent = [System.IO.File]::ReadAllText($csvPath, $encoding)
+            $csvContent = Read-SeedDataText -Path $csvPath -Encoding $encoding
             
             # Detect Git LFS pointer: file was not pulled, so we cannot load real data
-            if ($csvContent -match '^\s*version\s+https://git-lfs\.github\.com') {
+            if (Test-GitLfsPointerText $csvContent) {
                 Write-Log "    ⚠ File appears to be a Git LFS pointer (actual CSV not present). Run 'git lfs pull' before building the seed-job image, then rebuild and re-run the seed job to load this file."
                 $csvLoadSkipped++
                 continue
@@ -1173,13 +1478,13 @@ SET IDENTITY_INSERT Production.ProductPhoto OFF;
             else {
                 $rows = $csvContent -split [regex]::Escape($config.RowTerminator)
             }
-            $rows = $rows | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
+            $rows = $rows.Where({ -not [string]::IsNullOrWhiteSpace($_) })
             
             # Handle multi-line CSVs where text fields contain embedded newlines.
             # Join continuation lines with the previous row until each row has the expected field count.
             if ($config.MultiLineJoin) {
                 $delimiter = $config.Delimiter
-                $joinedRows = @()
+                $joinedRows = [System.Collections.Generic.List[string]]::new()
                 $currentRow = $null
                 foreach ($row in $rows) {
                     if ($null -eq $currentRow) {
@@ -1189,7 +1494,7 @@ SET IDENTITY_INSERT Production.ProductPhoto OFF;
                         # Check if this line starts a new logical row (first field is a numeric ID)
                         $firstField = ($row -split [regex]::Escape($delimiter))[0]
                         if ($firstField -match '^\d+$') {
-                            $joinedRows += $currentRow
+                            $joinedRows.Add($currentRow)
                             $currentRow = $row
                         }
                         else {
@@ -1198,7 +1503,7 @@ SET IDENTITY_INSERT Production.ProductPhoto OFF;
                         }
                     }
                 }
-                if ($null -ne $currentRow) { $joinedRows += $currentRow }
+                if ($null -ne $currentRow) { $joinedRows.Add($currentRow) }
                 $rows = $joinedRows
             }
             
@@ -1335,6 +1640,8 @@ ORDER BY c.ORDINAL_POSITION
                 Write-Log "    Filtering to ProductIDs present in Production.Product ($($validProductIds.Count) products)"
             }
             
+            # Hoisted out of the row loop: avoids a pipeline per row on large files.
+            $columnNames = [string[]]@($columns | ForEach-Object { $_.Name })
             foreach ($row in $rows) {
                 if ([string]::IsNullOrWhiteSpace($row)) { continue }
                 
@@ -1589,7 +1896,7 @@ ORDER BY c.ORDINAL_POSITION
                 }
                 # Skip placeholder/invalid row: Production.ProductDescription must not have ProductDescriptionID 0
                 if ($schemaName -eq 'Production' -and $tableName -eq 'ProductDescription') {
-                    $pidx = [array]::IndexOf(($columns | ForEach-Object { $_.Name }), 'ProductDescriptionID')
+                    $pidx = [array]::IndexOf($columnNames, 'ProductDescriptionID')
                     if ($pidx -ge 0) {
                         $pkVal = $dataRow[$pidx]
                         if ($null -ne $pkVal -and [int]$pkVal -eq 0) { continue }
@@ -1597,7 +1904,7 @@ ORDER BY c.ORDINAL_POSITION
                 }
                 # Skip placeholder/invalid row: Production.ProductReview must not have ProductReviewID 0
                 if ($schemaName -eq 'Production' -and $tableName -eq 'ProductReview') {
-                    $pidx = [array]::IndexOf(($columns | ForEach-Object { $_.Name }), 'ProductReviewID')
+                    $pidx = [array]::IndexOf($columnNames, 'ProductReviewID')
                     if ($pidx -ge 0) {
                         $pkVal = $dataRow[$pidx]
                         if ($null -ne $pkVal -and [int]$pkVal -eq 0) { continue }
@@ -1605,7 +1912,7 @@ ORDER BY c.ORDINAL_POSITION
                 }
                 # Skip ProductName rows whose ProductID is not in Production.Product (FK)
                 if ($null -ne $validProductIds) {
-                    $pidx = [array]::IndexOf(($columns | ForEach-Object { $_.Name }), 'ProductID')
+                    $pidx = [array]::IndexOf($columnNames, 'ProductID')
                     if ($pidx -ge 0) {
                         $pidVal = $dataRow[$pidx]
                         if ($null -eq $pidVal -or -not $validProductIds.Contains([int]$pidVal)) { continue }
@@ -1628,6 +1935,43 @@ ORDER BY c.ORDINAL_POSITION
             # - Identity columns, special columns (hierarchyid, geography, etc.)
             # - AI CSV files (use INSERT...SELECT WHERE NOT EXISTS for idempotent load; no IF batch to avoid PowerShell parse errors)
             if ($hasSpecialColumns -or $hasIdentityColumn -or $isAiCsv) {
+                # AI CSVs: try one bulk-staged, set-based upsert first (a few round trips instead of one per row).
+                # Binary/spatial columns stay on the row path; any failure rolls back and falls back to it.
+                $stagedEligible = $isAiCsv -and -not $config.HexColumns -and -not $config.Base64Columns -and
+                    @($loadedColumns | Where-Object { $_.Type -in @('hierarchyid', 'geography', 'geometry', 'varbinary') }).Count -eq 0
+                if ($stagedEligible) {
+                    $cmd.Transaction = $null
+                    $cmd.CommandText = @"
+SELECT kcu.COLUMN_NAME
+FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS tc
+JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE kcu
+  ON kcu.CONSTRAINT_SCHEMA = tc.CONSTRAINT_SCHEMA AND kcu.CONSTRAINT_NAME = tc.CONSTRAINT_NAME
+WHERE tc.TABLE_SCHEMA = '$schemaName' AND tc.TABLE_NAME = '$tableName' AND tc.CONSTRAINT_TYPE = 'PRIMARY KEY'
+ORDER BY kcu.ORDINAL_POSITION
+"@
+                    $stagedKeys = [System.Collections.Generic.List[string]]::new()
+                    $keyReader = $cmd.ExecuteReader()
+                    try { while ($keyReader.Read()) { $stagedKeys.Add([string]$keyReader['COLUMN_NAME']) } }
+                    finally { $keyReader.Close() }
+                    if ($stagedKeys.Count -gt 0) {
+                        try {
+                            $stagedUpdate = ($config.UpdateIfExists -eq $true) -or ($config.File -eq 'ProductDescription-ai-translations.csv')
+                            $staged = Invoke-SeedStagedUpsert -Connection $conn -Schema $schemaName -Table $tableName -Data $dataTable `
+                                -Columns $loadedColumns -KeyColumns $stagedKeys.ToArray() -UpdateIfExists $stagedUpdate
+                            $msg = "Successfully loaded $($staged.Inserted + $staged.Updated) rows set-based ($($staged.Inserted) inserted, $($staged.Updated) updated)"
+                            if ($staged.Skipped -gt 0) { $msg += " ($($staged.Skipped) existing skipped)" }
+                            Write-Log "    $msg"
+                            $csvLoadSuccess++
+                            $dataTable.Dispose()
+                            continue
+                        }
+                        catch {
+                            Write-Log "    Set-based load not possible ($($_.Exception.Message)); falling back to row-by-row INSERT"
+                            $cmd.Transaction = $null
+                        }
+                    }
+                }
+                
                 # Use batched INSERT statements for special tables (hierarchyid, geography, hex-encoded columns)
                 Write-Log "    Inserting $rowCount rows using batched INSERT (special columns)..."
                 
@@ -1988,7 +2332,7 @@ ORDER BY ORDINAL_POSITION
                 # Use SqlBulkCopy for fast insert (tables without special columns or identity columns)
                 Write-Log "    Bulk inserting $rowCount rows..."
                 
-                $bulkCopy = New-Object System.Data.SqlClient.SqlBulkCopy($conn)
+                $bulkCopy = New-Object Microsoft.Data.SqlClient.SqlBulkCopy($conn)
                 $bulkCopy.DestinationTableName = "[$schemaName].[$tableName]"
                 $bulkCopy.BatchSize = 5000
                 $bulkCopy.BulkCopyTimeout = 300
@@ -2036,134 +2380,115 @@ Write-Log "`nCSV Data Loading Summary: [+$([math]::Floor($elapsed.TotalMinutes))
         Write-Log "  ✗ Failed: $csvLoadFailed tables"
     }
 
-    # Apply ProductDescription embeddings from source API CSV (updates existing rows only).
-    # Build the CSV with: scripts/utilities/export-product-description-embeddings-from-source-api.sh
-    $embeddingsFromSourcePath = Join-Path $csvFolder 'ProductDescription-ai-embeddings.csv'
-    if (Test-Path $embeddingsFromSourcePath) {
-        $elapsed = (Get-Date) - $scriptStartTime
-        Write-Log "`n[+$([math]::Floor($elapsed.TotalMinutes))m] Applying ProductDescription embeddings from source API CSV..."
-        $updateEmbeddingSql = "UPDATE Production.ProductDescription SET DescriptionEmbedding = CAST(@emb AS VECTOR(1536)), ModifiedDate = @mod WHERE ProductDescriptionID = @id"
+    # Post-load updates from generated CSVs: each file is parsed into a de-duplicated table (last row per key
+    # wins, matching the former row-by-row order), applied with one staged set-based UPDATE, and falls back to
+    # per-row parameterized UPDATEs if the set-based statement cannot run.
+    function Invoke-SeedFileUpdate {
+        param(
+            [string] $FileName, [string] $Label, [string] $KeyColumn,
+            [System.Data.DataTable] $Data, [string] $StageDefinition, [string] $StagedSql, [string] $RowSql,
+            [switch] $QuietRowErrors
+        )
+        if ($Data.Rows.Count -eq 0) { Write-Log "  No rows found in $FileName"; return }
+        try {
+            $applied = Invoke-SeedStagedUpdate -Connection $conn -Data $Data -StageDefinition $StageDefinition -UpdateSql $StagedSql
+            Write-Log "  Applied $applied $Label updates from $FileName (set-based)"
+            return
+        }
+        catch {
+            Write-Log "  Set-based $Label update not possible ($($_.Exception.Message)); applying row by row"
+        }
         $cmd.Transaction = $null
-        $cmd.CommandText = $updateEmbeddingSql
-        $lines = Get-Content -Path $embeddingsFromSourcePath -Encoding UTF8
+        $cmd.CommandText = $RowSql
         $applied = 0
-        $batchSize = 100
-        for ($i = 1; $i -lt $lines.Count; $i++) {
-            $line = $lines[$i]
-            if ([string]::IsNullOrWhiteSpace($line)) { continue }
-            $parts = $line -split "`t", 3
-            if ($parts.Count -lt 2) { continue }
-            $id = [int]::Parse($parts[0].Trim())
-            if ($id -eq 0) { continue }
-            $embJson = $parts[1].Trim()
-            $modStr = if ($parts.Count -ge 3 -and -not [string]::IsNullOrWhiteSpace($parts[2])) { $parts[2].Trim() } else { $null }
+        foreach ($row in $Data.Rows) {
             $cmd.Parameters.Clear()
-            $null = $cmd.Parameters.AddWithValue('@id', $id)
-            $null = $cmd.Parameters.AddWithValue('@emb', $embJson)
-            if ($null -ne $modStr) {
-                try {
-                    $modDate = [DateTime]::Parse($modStr)
-                    $null = $cmd.Parameters.AddWithValue('@mod', $modDate)
-                } catch {
-                    $null = $cmd.Parameters.AddWithValue('@mod', [DateTime]::UtcNow)
-                }
-            } else {
-                $null = $cmd.Parameters.AddWithValue('@mod', [DateTime]::UtcNow)
-            }
+            foreach ($column in $Data.Columns) { $null = $cmd.Parameters.AddWithValue("@$($column.ColumnName)", $row[$column]) }
             try {
-                $n = $cmd.ExecuteNonQuery()
-                if ($n -gt 0) { $applied++ }
+                if ($cmd.ExecuteNonQuery() -gt 0) { $applied++ }
             } catch {
-                Write-Log "  Warning: Update failed for ProductDescriptionID $id : $($_.Exception.Message)"
-            }
-            if ($applied -gt 0 -and $applied % $batchSize -eq 0) {
-                Write-Log "  ...applied $applied embedding updates"
+                if (-not $QuietRowErrors) { Write-Log "  Warning: $Label update failed for $KeyColumn $($row[$KeyColumn]) : $($_.Exception.Message)" }
             }
         }
-        Write-Log "  Applied $applied ProductDescription embedding updates from ProductDescription-ai-embeddings.csv"
+        $cmd.Parameters.Clear()
+        Write-Log "  Applied $applied $Label updates from $FileName"
+    }
+
+    # Parses "<int id>\t<embedding json>[\t<modified date>]" rows (header skipped) into Id/Emb/Mod.
+    function Read-SeedEmbeddingTable {
+        param([string] $Path)
+        $byId = [System.Collections.Generic.Dictionary[int, object[]]]::new()
+        $lines = (Read-SeedDataText -Path $Path) -split '\r?\n'
+        for ($i = 1; $i -lt $lines.Count; $i++) {
+            if ([string]::IsNullOrWhiteSpace($lines[$i])) { continue }
+            $parts = $lines[$i] -split "`t", 3
+            $id = 0
+            if ($parts.Count -lt 2 -or -not [int]::TryParse($parts[0].Trim(), [ref]$id) -or $id -eq 0) { continue }
+            $mod = [DateTime]::UtcNow
+            if ($parts.Count -ge 3 -and -not [string]::IsNullOrWhiteSpace($parts[2])) {
+                $parsedMod = [DateTime]::MinValue
+                if ([DateTime]::TryParse($parts[2].Trim(), [ref]$parsedMod)) { $mod = $parsedMod }
+            }
+            $byId[$id] = @($id, $parts[1].Trim(), $mod)
+        }
+        $table = [System.Data.DataTable]::new()
+        $null = $table.Columns.Add('Id', [int]); $null = $table.Columns.Add('Emb', [string]); $null = $table.Columns.Add('Mod', [datetime])
+        foreach ($values in $byId.Values) { $null = $table.Rows.Add($values) }
+        return ,$table
+    }
+
+    # Apply ProductDescription embeddings from source API CSV (updates existing rows only).
+    # Build the CSV with: scripts/data-management/export-ai-seed-data.py description-embeddings
+    $embeddingsFromSourcePath = Resolve-SeedDataFile -Folder $csvFolder -FileName 'ProductDescription-ai-embeddings.csv'
+    if ($embeddingsFromSourcePath) {
+        $elapsed = (Get-Date) - $scriptStartTime
+        Write-Log "`n[+$([math]::Floor($elapsed.TotalMinutes))m] Applying ProductDescription embeddings from source API CSV..."
+        Invoke-SeedFileUpdate -FileName 'ProductDescription-ai-embeddings.csv' -Label 'ProductDescription embedding' -KeyColumn 'Id' `
+            -Data (Read-SeedEmbeddingTable -Path $embeddingsFromSourcePath) `
+            -StageDefinition '[Id] int NOT NULL PRIMARY KEY, [Emb] nvarchar(max) NOT NULL, [Mod] datetime NOT NULL' `
+            -StagedSql 'UPDATE d SET DescriptionEmbedding = CAST(s.Emb AS VECTOR(1536)), ModifiedDate = s.Mod FROM Production.ProductDescription d INNER JOIN #seed_update_stage s ON d.ProductDescriptionID = s.Id' `
+            -RowSql 'UPDATE Production.ProductDescription SET DescriptionEmbedding = CAST(@Emb AS VECTOR(1536)), ModifiedDate = @Mod WHERE ProductDescriptionID = @Id'
     }
 
     # Apply ProductReview UserID from ProductReview-ai-UserID.csv (assigns random Individual Person IDs to reviews).
     # Generate with: node scripts/utilities/generate-product-review-userids.js (requires API_URL pointing at DAB).
-    $productReviewUserIDPath = Join-Path $csvFolder 'ProductReview-ai-UserID.csv'
-    if (Test-Path $productReviewUserIDPath) {
+    $productReviewUserIDPath = Resolve-SeedDataFile -Folder $csvFolder -FileName 'ProductReview-ai-UserID.csv'
+    if ($productReviewUserIDPath) {
         $elapsed = (Get-Date) - $scriptStartTime
         Write-Log "`n[+$([math]::Floor($elapsed.TotalMinutes))m] Applying ProductReview UserID from ProductReview-ai-UserID.csv..."
-        $updateUserIDSql = "UPDATE Production.ProductReview SET UserID = @uid, ModifiedDate = GETDATE() WHERE ProductReviewID = @rid"
-        $cmd.Transaction = $null
-        $cmd.CommandText = $updateUserIDSql
-        $lines = Get-Content -Path $productReviewUserIDPath -Encoding UTF8
-        $applied = 0
-        $batchSize = 500
+        $userByReview = [System.Collections.Generic.Dictionary[int, int]]::new()
+        $lines = (Read-SeedDataText -Path $productReviewUserIDPath) -split '\r?\n'
         for ($i = 1; $i -lt $lines.Count; $i++) {
-            $line = $lines[$i]
-            if ([string]::IsNullOrWhiteSpace($line)) { continue }
-            $parts = $line -split "`t", 2
-            if ($parts.Count -lt 2) { continue }
-            $rid = [int]::Parse($parts[0].Trim())
-            $uid = [int]::Parse($parts[1].Trim())
-            $cmd.Parameters.Clear()
-            $null = $cmd.Parameters.AddWithValue('@rid', $rid)
-            $null = $cmd.Parameters.AddWithValue('@uid', $uid)
-            try {
-                $n = $cmd.ExecuteNonQuery()
-                if ($n -gt 0) { $applied++ }
-            } catch {
-                # With full Person data loaded, FK violations should not occur.
-                # Silently skip any remaining mismatches (Person records that weren't in the seed CSVs).
-                $null = $null
-            }
-            if ($applied -gt 0 -and $applied % $batchSize -eq 0) {
-                Write-Log "  ...applied $applied UserID updates"
-            }
+            if ([string]::IsNullOrWhiteSpace($lines[$i])) { continue }
+            $parts = $lines[$i] -split "`t", 2
+            $rid = 0; $uid = 0
+            if ($parts.Count -lt 2 -or -not [int]::TryParse($parts[0].Trim(), [ref]$rid) -or -not [int]::TryParse($parts[1].Trim(), [ref]$uid)) { continue }
+            $userByReview[$rid] = $uid
         }
-        Write-Log "  Applied $applied ProductReview UserID updates from ProductReview-ai-UserID.csv"
+        $userTable = [System.Data.DataTable]::new()
+        $null = $userTable.Columns.Add('Rid', [int]); $null = $userTable.Columns.Add('Uid', [int])
+        foreach ($pair in $userByReview.GetEnumerator()) { $null = $userTable.Rows.Add($pair.Key, $pair.Value) }
+        # Reviews whose person is not seeded are left unassigned (the FK would reject them), as before.
+        Invoke-SeedFileUpdate -FileName 'ProductReview-ai-UserID.csv' -Label 'ProductReview UserID' -KeyColumn 'Rid' -QuietRowErrors `
+            -Data $userTable `
+            -StageDefinition '[Rid] int NOT NULL PRIMARY KEY, [Uid] int NOT NULL' `
+            -StagedSql 'UPDATE r SET UserID = s.Uid, ModifiedDate = GETDATE() FROM Production.ProductReview r INNER JOIN #seed_update_stage s ON r.ProductReviewID = s.Rid WHERE EXISTS (SELECT 1 FROM Person.Person p WHERE p.BusinessEntityID = s.Uid)' `
+            -RowSql 'UPDATE Production.ProductReview SET UserID = @Uid, ModifiedDate = GETDATE() WHERE ProductReviewID = @Rid'
     }
 
     # Apply CommentsEmbedding for the 4 original AdventureWorks ProductReview records.
     # These rows are seeded from ProductReview.csv with CommentsEmbedding left NULL because
     # the hex-encoded comments cannot be embedded at bulk-insert time.
     # Generate this file with: scripts/generators/generate-original-review-embeddings.sh
-    $reviewEmbeddingsPath = Join-Path $csvFolder 'ProductReview-ai-Embeddings.csv'
-    if (Test-Path $reviewEmbeddingsPath) {
+    $reviewEmbeddingsPath = Resolve-SeedDataFile -Folder $csvFolder -FileName 'ProductReview-ai-Embeddings.csv'
+    if ($reviewEmbeddingsPath) {
         $elapsed = (Get-Date) - $scriptStartTime
         Write-Log "`n[+$([math]::Floor($elapsed.TotalMinutes))m] Applying ProductReview embeddings from ProductReview-ai-Embeddings.csv..."
-        $updateReviewEmbSql = "UPDATE Production.ProductReview SET CommentsEmbedding = CAST(@emb AS VECTOR(1536)), ModifiedDate = @mod WHERE ProductReviewID = @rid AND CommentsEmbedding IS NULL"
-        $cmd.Transaction = $null
-        $cmd.CommandText = $updateReviewEmbSql
-        $lines = Get-Content -Path $reviewEmbeddingsPath -Encoding UTF8
-        $applied = 0
-        $batchSize = 10
-        for ($i = 1; $i -lt $lines.Count; $i++) {
-            $line = $lines[$i]
-            if ([string]::IsNullOrWhiteSpace($line)) { continue }
-            $parts = $line -split "`t", 3
-            if ($parts.Count -lt 2) { continue }
-            $rid = [int]::Parse($parts[0].Trim())
-            if ($rid -eq 0) { continue }
-            $embJson = $parts[1].Trim()
-            $modStr = if ($parts.Count -ge 3 -and -not [string]::IsNullOrWhiteSpace($parts[2])) { $parts[2].Trim() } else { $null }
-            $cmd.Parameters.Clear()
-            $null = $cmd.Parameters.AddWithValue('@rid', $rid)
-            $null = $cmd.Parameters.AddWithValue('@emb', $embJson)
-            if ($null -ne $modStr) {
-                try {
-                    $modDate = [DateTime]::Parse($modStr)
-                    $null = $cmd.Parameters.AddWithValue('@mod', $modDate)
-                } catch {
-                    $null = $cmd.Parameters.AddWithValue('@mod', [DateTime]::UtcNow)
-                }
-            } else {
-                $null = $cmd.Parameters.AddWithValue('@mod', [DateTime]::UtcNow)
-            }
-            try {
-                $n = $cmd.ExecuteNonQuery()
-                if ($n -gt 0) { $applied++ }
-            } catch {
-                Write-Log "  Warning: Embedding update failed for ProductReviewID $rid : $($_.Exception.Message)"
-            }
-        }
-        Write-Log "  Applied $applied ProductReview embedding updates from ProductReview-ai-Embeddings.csv"
+        Invoke-SeedFileUpdate -FileName 'ProductReview-ai-Embeddings.csv' -Label 'ProductReview embedding' -KeyColumn 'Id' `
+            -Data (Read-SeedEmbeddingTable -Path $reviewEmbeddingsPath) `
+            -StageDefinition '[Id] int NOT NULL PRIMARY KEY, [Emb] nvarchar(max) NOT NULL, [Mod] datetime NOT NULL' `
+            -StagedSql 'UPDATE r SET CommentsEmbedding = CAST(s.Emb AS VECTOR(1536)), ModifiedDate = s.Mod FROM Production.ProductReview r INNER JOIN #seed_update_stage s ON r.ProductReviewID = s.Id WHERE r.CommentsEmbedding IS NULL' `
+            -RowSql 'UPDATE Production.ProductReview SET CommentsEmbedding = CAST(@Emb AS VECTOR(1536)), ModifiedDate = @Mod WHERE ProductReviewID = @Id AND CommentsEmbedding IS NULL'
     }
 
     # Remove any stray ProductDescriptionID 0 row (placeholder from malformed CSV or parse fallback)
@@ -2221,84 +2546,105 @@ INNER JOIN RankedPhotos rp ON pp.ProductID = rp.ProductID AND pp.ProductPhotoID 
     }
     
     # -------------------------------------------------------------------------
-    # Demo Admin User: create a known employee with a verifiable password so the
-    # admin UI can be demonstrated without any signup flow.
+    # Demo portal logins: give EXISTING AdventureWorks employees a known password
+    # so each portal can be demonstrated with a realistic, least-privilege account.
+    # The api-mcp authorization server derives the role from the employee's current
+    # department (HumanResources.EmployeeDepartmentHistory), and each portal only
+    # accepts its own user category:
+    #
+    #   Business Management   ken0@adventure-works.com     / Admin1234!
+    #     Ken Sánchez, Chief Executive Officer (dept 16 Executive)  -> executive-admin
+    #   Business Management   jean0@adventure-works.com    / ItAdmin1234!
+    #     Jean Trenary, Information Services Manager (dept 11)      -> it-admin
+    #   Business Management   wendy0@adventure-works.com   / Finance1234!
+    #     Wendy Kahn, Finance Manager (dept 10)                      -> finance-admin
+    #   Business Management   paula0@adventure-works.com   / People1234!
+    #     Paula Barreto de Mattos, Human Resources Manager (dept 9)  -> hr-admin
+    #   Business Management   brian3@adventure-works.com   / Sales1234!
+    #     Brian Welcker, Vice President of Sales (dept 3)            -> sales-admin
+    #   Business Management   david0@adventure-works.com   / Marketing1234!
+    #     David Bradley, Marketing Manager (dept 4)                  -> marketing-admin
+    #   Business Management   sheela0@adventure-works.com  / Purchasing1234!
+    #     Sheela Word, Purchasing Manager (dept 5)                   -> inventory-admin
+    #   Manufacturing portal  peter0@adventure-works.com  / Factory1234!
+    #     Peter Krebs, Production Control Manager (dept 8)        -> manufacturing-engineer
     #
     # Algorithm mirrors PasswordService.cs exactly:
     #   SaltSize=6, HashSize=96, Iterations=100000, SHA256
     # Fixed salt bytes "AWDemo" (0x41,0x57,0x44,0x65,0x6D,0x6F) -> base64 "QVdEZW1v"
-    # Password: Admin1234!
-    # BusinessEntityID: 99001 (well above seeded CSV data range)
+    # The original AdventureWorks password hashes are incompatible with this
+    # verifier, so seeded users can only sign in once a compatible hash is set here.
     # -------------------------------------------------------------------------
-    Write-Log "`nSeeding demo admin user (demo.admin@adventureworks.com)..."
-    try {
-        # Pick random first and last name from Person.csv (field delimiter +|, row terminator &|)
-        # Field indices (0-based): 4 = FirstName, 6 = LastName
-        $personCsvPath = Join-Path $PSScriptRoot 'sql/Person.csv'
-        $personRows = (Get-Content $personCsvPath -Raw) -split '&\|' |
-                      Where-Object { $_.Trim() -ne '' }
-        $fnFields    = ($personRows | Get-Random) -split '\+\|'
-        $lnFields    = ($personRows | Get-Random) -split '\+\|'
-        $demoFirstName = ($fnFields[4].Trim()) -replace "'", "''"
-        $demoLastName  = ($lnFields[6].Trim()) -replace "'", "''"
-        Write-Log "  Random name chosen: $demoFirstName $demoLastName"
+    Write-Log "`nSeeding demo portal logins (business management personas and Peter Krebs = manufacturing)..."
+    $demoSaltB64 = 'QVdEZW1v'  # base64([byte[]](0x41,0x57,0x44,0x65,0x6D,0x6F))
+    $demoLogins = @(
+        @{ Email = 'ken0@adventure-works.com';   Password = 'Admin1234!';   Label = 'admin portal (executive-admin)' },
+        @{ Email = 'jean0@adventure-works.com';  Password = 'ItAdmin1234!'; Label = 'admin portal (it-admin, no Finance)' },
+        @{ Email = 'wendy0@adventure-works.com'; Password = 'Finance1234!'; Label = 'admin portal (finance-admin)' },
+        @{ Email = 'paula0@adventure-works.com'; Password = 'People1234!';  Label = 'admin portal (hr-admin)' },
+        @{ Email = 'brian3@adventure-works.com';  Password = 'Sales1234!';      Label = 'admin portal (sales-admin)' },
+        @{ Email = 'david0@adventure-works.com';  Password = 'Marketing1234!';  Label = 'admin portal (marketing-admin)' },
+        @{ Email = 'sheela0@adventure-works.com'; Password = 'Purchasing1234!'; Label = 'admin portal (inventory-admin)' },
+        @{ Email = 'peter0@adventure-works.com'; Password = 'Factory1234!'; Label = 'manufacturing portal (manufacturing-engineer)' }
+    )
+    foreach ($demo in $demoLogins) {
+        try {
+            $saltBytes = [System.Convert]::FromBase64String($demoSaltB64)
+            $pbkdf2 = New-Object System.Security.Cryptography.Rfc2898DeriveBytes(
+                $demo.Password,
+                $saltBytes,
+                100000,
+                [System.Security.Cryptography.HashAlgorithmName]::SHA256
+            )
+            $demoHashB64 = [System.Convert]::ToBase64String($pbkdf2.GetBytes(96))
+            $pbkdf2.Dispose()
 
-        $demoId      = 99001
-        $demoEmail   = 'demo.admin@adventureworks.com'
-        $demoPass    = 'Admin1234!'
-        $demoSaltB64 = 'QVdEZW1v'  # base64([byte[]](0x41,0x57,0x44,0x65,0x6D,0x6F))
-
-        # Compute the PBKDF2-SHA256 hash using .NET (identical to PasswordService.cs)
-        $saltBytes = [System.Convert]::FromBase64String($demoSaltB64)
-        $pbkdf2 = New-Object System.Security.Cryptography.Rfc2898DeriveBytes(
-            $demoPass,
-            $saltBytes,
-            100000,
-            [System.Security.Cryptography.HashAlgorithmName]::SHA256
-        )
-        $hashBytes   = $pbkdf2.GetBytes(96)
-        $demoHashB64 = [System.Convert]::ToBase64String($hashBytes)
-        $pbkdf2.Dispose()
-
-        $cmd.CommandText = @"
--- BusinessEntity
-MERGE Person.BusinessEntity AS tgt
-USING (SELECT $demoId AS BusinessEntityID) AS src ON tgt.BusinessEntityID = src.BusinessEntityID
-WHEN NOT MATCHED THEN
-    INSERT (rowguid, ModifiedDate) VALUES (NEWID(), GETDATE());
-
--- Person (EM = Employee)
-MERGE Person.Person AS tgt
-USING (SELECT $demoId AS BusinessEntityID) AS src ON tgt.BusinessEntityID = src.BusinessEntityID
-WHEN MATCHED THEN
-    UPDATE SET FirstName='$demoFirstName', LastName='$demoLastName', PersonType='EM', ModifiedDate=GETDATE()
-WHEN NOT MATCHED THEN
-    INSERT (BusinessEntityID, PersonType, FirstName, LastName, rowguid, ModifiedDate)
-    VALUES ($demoId, 'EM', '$demoFirstName', '$demoLastName', NEWID(), GETDATE());
-
--- EmailAddress (EmailAddressID is IDENTITY – omit it from INSERT)
-MERGE Person.EmailAddress AS tgt
-USING (SELECT $demoId AS BusinessEntityID) AS src ON tgt.BusinessEntityID = src.BusinessEntityID
-WHEN MATCHED THEN
-    UPDATE SET EmailAddress='$demoEmail', ModifiedDate=GETDATE()
-WHEN NOT MATCHED THEN
-    INSERT (BusinessEntityID, EmailAddress, rowguid, ModifiedDate)
-    VALUES ($demoId, '$demoEmail', NEWID(), GETDATE());
-
--- Password
-MERGE Person.Password AS tgt
-USING (SELECT $demoId AS BusinessEntityID) AS src ON tgt.BusinessEntityID = src.BusinessEntityID
-WHEN MATCHED THEN
-    UPDATE SET PasswordHash='$demoHashB64', PasswordSalt='$demoSaltB64', ModifiedDate=GETDATE()
-WHEN NOT MATCHED THEN
-    INSERT (BusinessEntityID, PasswordHash, PasswordSalt, rowguid, ModifiedDate)
-    VALUES ($demoId, '$demoHashB64', '$demoSaltB64', NEWID(), GETDATE());
+            $cmd.CommandText = @"
+DECLARE @id INT = (
+    SELECT TOP 1 e.BusinessEntityID
+    FROM Person.EmailAddress e
+    JOIN Person.Person p ON p.BusinessEntityID = e.BusinessEntityID AND p.PersonType = 'EM'
+    WHERE e.EmailAddress = '$($demo.Email)'
+    ORDER BY e.BusinessEntityID);
+IF @id IS NULL
+    SELECT CAST(NULL AS INT);
+ELSE
+BEGIN
+    MERGE Person.Password AS tgt
+    USING (SELECT @id AS BusinessEntityID) AS src ON tgt.BusinessEntityID = src.BusinessEntityID
+    WHEN MATCHED THEN
+        UPDATE SET PasswordHash='$demoHashB64', PasswordSalt='$demoSaltB64', ModifiedDate=GETDATE()
+    WHEN NOT MATCHED THEN
+        INSERT (BusinessEntityID, PasswordHash, PasswordSalt, rowguid, ModifiedDate)
+        VALUES (@id, '$demoHashB64', '$demoSaltB64', NEWID(), GETDATE());
+    SELECT @id;
+END
 "@
-        $null = $cmd.ExecuteNonQuery()
-        Write-Log "  ✓ Demo admin user seeded (BusinessEntityID=$demoId, name=$demoFirstName $demoLastName, email=$demoEmail)"
+            $seededId = $cmd.ExecuteScalar()
+            if ($seededId -is [System.DBNull] -or $null -eq $seededId) {
+                Write-Log "  WARNING: Employee $($demo.Email) not found; demo login for the $($demo.Label) not seeded."
+            } else {
+                Write-Log "  ✓ $($demo.Email) (BusinessEntityID=$seededId) ready for the $($demo.Label)"
+            }
+        }
+        catch {
+            Write-Log "  WARNING: Failed to seed demo login $($demo.Email): $($_.Exception.Message)"
+        }
+    }
+
+    # Retire the former shared synthetic demo account (demo.admin@adventureworks.com,
+    # BusinessEntityID 99001) by removing its password so it can no longer sign in.
+    try {
+        $cmd.CommandText = @"
+DELETE pw FROM Person.Password pw
+JOIN Person.EmailAddress e ON e.BusinessEntityID = pw.BusinessEntityID
+WHERE e.EmailAddress = 'demo.admin@adventureworks.com';
+"@
+        $retired = $cmd.ExecuteNonQuery()
+        if ($retired -gt 0) { Write-Log "  ✓ Retired legacy demo.admin@adventureworks.com login" }
     }
     catch {
-        Write-Log "  WARNING: Failed to seed demo admin user: $($_.Exception.Message)"
+        Write-Log "  WARNING: Failed to retire legacy demo.admin login: $($_.Exception.Message)"
     }
 
     # -------------------------------------------------------------------------
@@ -2427,6 +2773,9 @@ WHEN NOT MATCHED THEN
     elseif ($true -eq $pngResult.NoFiles) {
         Write-Log "  No PNG files found in images directory"
     }
+    elseif ([int]$pngResult.NotPngCount -gt 0) {
+        Write-Log "  ERROR: $($pngResult.NotPngCount) image file(s) are not PNG data (likely Git LFS pointers; run 'git lfs pull' before building the seed image). Skipping upload. Examples: $($pngResult.NotPngSample)"
+    }
     elseif ($pngResult.Failed -eq -1) {
         Write-Log "  PNG upload job failed: $($pngResult.Error)"
         if ($pngResult.StackTrace) {
@@ -2456,49 +2805,39 @@ WHEN NOT MATCHED THEN
     }
     # Note: ProductProductPhoto-ai.csv mappings are loaded earlier in the CSV data loading section
 
-    # ==========================================
-    # Enable SQL Change Tracking (idempotent)
-    # Now safe to run because Sales.SalesOrderHeader exists after schema creation.
-    # ==========================================
-    Write-Log "`n=========================================="
-    Write-Log "Enabling SQL Change Tracking..."
-    Write-Log "=========================================="
-    try {
-        # Database-level Change Tracking
-        $checkCT = $conn.CreateCommand()
-        $checkCT.CommandText = 'SELECT COUNT(*) FROM sys.change_tracking_databases WHERE database_id = DB_ID()'
-        $ctOn = [int]$checkCT.ExecuteScalar()
-        if ($ctOn -eq 0) {
-            $alterCT = $conn.CreateCommand()
-            $alterCT.CommandText = "ALTER DATABASE [$DatabaseName] SET CHANGE_TRACKING = ON (CHANGE_RETENTION = 2 DAYS, AUTO_CLEANUP = ON)"
-            $null = $alterCT.ExecuteNonQuery()
-            Write-Log "  ✓ Database Change Tracking: ENABLED"
-        } else {
-            Write-Log "  ✓ Database Change Tracking: already enabled"
-        }
+    # Finance ledger after the sales load/date shift (opening balance) and before CES (streamed tables).
+    Initialize-FinanceLedger -Connection $conn
+    # People (HR) after the employee load/date shift (seed dates derive from it) and before CES (streamed tables).
+    Initialize-PeopleData -Connection $conn
 
-        # Table-level Change Tracking on Sales.SalesOrderHeader
-        $checkTable = $conn.CreateCommand()
-        $checkTable.CommandText = 'SELECT COUNT(*) FROM sys.change_tracking_tables WHERE object_id = OBJECT_ID(''[Sales].[SalesOrderHeader]'')'
-        $tableOn = [int]$checkTable.ExecuteScalar()
-        if ($tableOn -eq 0) {
-            $alterTable = $conn.CreateCommand()
-            $alterTable.CommandText = 'ALTER TABLE [Sales].[SalesOrderHeader] ENABLE CHANGE_TRACKING WITH (TRACK_COLUMNS_UPDATED = OFF)'
-            $null = $alterTable.ExecuteNonQuery()
-            Write-Log "  ✓ Sales.SalesOrderHeader Change Tracking: ENABLED"
-        } else {
-            Write-Log "  ✓ Sales.SalesOrderHeader Change Tracking: already enabled"
-        }
-    } catch {
-        Write-Log "  WARNING: Change Tracking setup failed (non-fatal): $($_.Exception.Message)"
+    # ==========================================
+    # Enable Change Event Streaming after the data load: CES streams only changes made after a table is
+    # enabled, so the bulk-loaded orders above never trigger post-checkout processing.
+    # ==========================================
+    if ($env:RUNTIME_MANAGED_IDENTITY_CLIENT_ID) {
+        Initialize-ChangeEventStreaming -Connection $conn -EventHubNamespace $env:SQL_CHANGES_EVENT_HUB_NAMESPACE -EventHubName $env:SQL_CHANGES_EVENT_HUB
+        Write-Log "Change Event Streaming enabled for realtime notification and order-processing tables."
+        Grant-RuntimeXmlSchemaAccess -Connection $conn -IdentityName $env:RUNTIME_MANAGED_IDENTITY_NAME
+        Write-Log "Runtime XML schema access granted on Production.ManuInstructionsSchemaCollection."
     }
 
+    Initialize-GuestCartSchema -Connection $conn
+    Initialize-DiscountCodeSchema -Connection $conn
+    Initialize-PasswordResetTokenSchema -Connection $conn
+    Initialize-ProductReviewVoteSchema -Connection $conn
+    Initialize-EmailAddressUniqueness -Connection $conn
+    if ($env:RUNTIME_MANAGED_IDENTITY_CLIENT_ID) {
+        Grant-RuntimeDefaultMetadataAccess -Connection $conn -IdentityName $env:RUNTIME_MANAGED_IDENTITY_NAME
+        Write-Log "Runtime object-scoped default/computed-column metadata access granted."
+    }
     $script:seedSuccess = $true
     $conn.Close()
 }
 catch {
     Write-Error "Failed to execute database seeding: $($_.Exception.Message)"
 } finally {
+    if ($cmd) { $cmd.Dispose() }
+    if ($conn) { $conn.Dispose() }
     $scriptEndTime = Get-Date
     $scriptDuration = $scriptEndTime - $scriptStartTime
     Write-Log "`n=========================================="
@@ -2510,5 +2849,8 @@ catch {
     Write-Log "Finished at: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
     Write-Log "Total duration: $([math]::Floor($scriptDuration.TotalMinutes))m $($scriptDuration.Seconds)s"
     Write-Log "=========================================="
+    if ($seedTelemetryEnabled) {
+        $null = Send-SeedLifecycleEvent -Phase $(if ($script:seedSuccess) { 'completed' } else { 'failed' }) `
+            -Stage finalize -Mode $seedMode -ScriptVersion $ScriptVersion -DurationSeconds $scriptDuration.TotalSeconds
+    }
 }
-

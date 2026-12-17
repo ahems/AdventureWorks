@@ -26,15 +26,18 @@ public class ReviewModerationQueueFunction
     private readonly ReviewAnalysisAgentService _reviewAnalysisAgentService;
     private readonly TelemetryClient _telemetryClient;
     private readonly WebPubSubService _webPubSub;
+    private readonly DecisionService _decisionService;
 
     public ReviewModerationQueueFunction(
         ILogger<ReviewModerationQueueFunction> logger,
         ReviewService reviewService,
         ReviewAnalysisAgentService reviewAnalysisAgentService,
         TelemetryClient telemetryClient,
-        WebPubSubService webPubSub)
+        WebPubSubService webPubSub,
+        DecisionService decisionService)
     {
         _logger = logger;
+        _decisionService = decisionService;
         _reviewService = reviewService;
         _reviewAnalysisAgentService = reviewAnalysisAgentService;
         _telemetryClient = telemetryClient;
@@ -47,6 +50,7 @@ public class ReviewModerationQueueFunction
         HttpRequestData req)
     {
         await StartLock.WaitAsync();
+        ReviewModerationJobState? startedState = null;
         try
         {
             var state = await _reviewService.GetReviewModerationJobStateAsync();
@@ -104,6 +108,7 @@ public class ReviewModerationQueueFunction
             };
 
             await _reviewService.SaveReviewModerationJobStateAsync(newState);
+            startedState = newState;
 
             foreach (var item in snapshot)
             {
@@ -118,7 +123,7 @@ public class ReviewModerationQueueFunction
                     EnqueuedAt = DateTimeOffset.UtcNow
                 };
 
-                await queue.SendMessageAsync(JsonSerializer.Serialize(message));
+                await queue.SendObservedMessageAsync(JsonSerializer.Serialize(message));
             }
 
             _telemetryClient.TrackEvent("ReviewModeration.Started", new Dictionary<string, string>
@@ -139,6 +144,13 @@ public class ReviewModerationQueueFunction
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to start review moderation job");
+            if (startedState != null)
+            {
+                startedState.IsRunning = false;
+                startedState.CompletedAt = DateTimeOffset.UtcNow;
+                startedState.LastError = "Failed to enqueue review moderation job.";
+                await _reviewService.SaveReviewModerationJobStateAsync(startedState);
+            }
             var error = req.CreateResponse(HttpStatusCode.InternalServerError);
             await error.WriteAsJsonAsync(new { error = "Failed to start review moderation job." });
             return error;
@@ -155,7 +167,6 @@ public class ReviewModerationQueueFunction
         HttpRequestData req)
     {
         var state = await _reviewService.GetReviewModerationJobStateAsync();
-        state = await ResetIfStaleAsync(state);
 
         var response = req.CreateResponse(HttpStatusCode.OK);
         await response.WriteAsJsonAsync(state);
@@ -166,6 +177,7 @@ public class ReviewModerationQueueFunction
     public async Task QueueTrigger(
         [QueueTrigger(QueueName, Connection = "AzureWebJobsStorage")] BinaryData queueMessage)
     {
+        using var attempt = BackgroundWorkTelemetry.Begin("review-moderation", queueMessage.ToString());
         ReviewModerationQueueMessage? message;
         try
         {
@@ -173,12 +185,14 @@ public class ReviewModerationQueueFunction
         }
         catch (Exception ex)
         {
+            attempt.SetOutcome("rejected");
             _logger.LogError(ex, "Invalid review moderation queue message.");
             return;
         }
 
         if (message == null || message.ProductReviewId <= 0 || string.IsNullOrWhiteSpace(message.JobId))
         {
+            attempt.SetOutcome("rejected");
             _logger.LogWarning("Skipping malformed review moderation message.");
             return;
         }
@@ -186,6 +200,7 @@ public class ReviewModerationQueueFunction
         var state = await _reviewService.GetReviewModerationJobStateAsync();
         if (!state.IsRunning || !string.Equals(state.JobId, message.JobId, StringComparison.Ordinal))
         {
+            attempt.SetOutcome("skipped");
             _logger.LogInformation(
                 "Ignoring stale moderation message for ProductReviewId={ReviewId}, JobId={JobId}.",
                 message.ProductReviewId,
@@ -195,6 +210,31 @@ public class ReviewModerationQueueFunction
 
         try
         {
+            var verdict = await ReviewModerationGate.EvaluateAsync(_decisionService, message);
+            if (!verdict.IsApproved)
+            {
+                var recorded = await _reviewService.RecordAutomatedModerationOutcomeAsync(
+                    message.ProductReviewId, verdict.Status, verdict.Confidence, verdict.Reason);
+                attempt.SetOutcome("skipped");
+                _telemetryClient.TrackEvent("ReviewModeration.Gated", new Dictionary<string, string>
+                {
+                    ["ProductReviewId"] = message.ProductReviewId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    ["Status"] = verdict.Status,
+                    ["Reason"] = verdict.Reason,
+                    ["Recorded"] = recorded.ToString()
+                });
+                await _reviewService.IncrementReviewModerationProgressAsync(
+                    message.JobId,
+                    success: false,
+                    skipped: true,
+                    failed: false,
+                    lastError: null,
+                    automatedOutcome: recorded ? verdict.Status : null);
+                await _webPubSub.SendToGroupAsync("reviews", new { @event = "moderation-progress", jobId = message.JobId });
+                attempt.Complete();
+                return;
+            }
+
             var analyses = await _reviewAnalysisAgentService.AnalyzeReviewsAsync(new List<ReviewInput>
             {
                 new()
@@ -211,6 +251,7 @@ public class ReviewModerationQueueFunction
             var suggestedResponse = analysis?.SuggestedResponse?.Trim();
             if (string.IsNullOrWhiteSpace(suggestedResponse))
             {
+                attempt.SetOutcome("failed");
                 await _reviewService.IncrementReviewModerationProgressAsync(
                     message.JobId,
                     success: false,
@@ -220,9 +261,19 @@ public class ReviewModerationQueueFunction
                 return;
             }
 
+            state = await _reviewService.GetReviewModerationJobStateAsync();
+            if (!state.IsRunning || !string.Equals(state.JobId, message.JobId, StringComparison.Ordinal))
+            {
+                attempt.SetOutcome("skipped");
+                _logger.LogInformation(
+                    "Skipping moderation write for stopped or replaced job {JobId}.", message.JobId);
+                return;
+            }
+
             var outcome = await _reviewService.ApplyModerationReplyAndApproveAsync(
                 message.ProductReviewId,
-                suggestedResponse);
+                suggestedResponse,
+                moderationConfidence: verdict.Confidence);
 
             switch (outcome)
             {
@@ -237,6 +288,7 @@ public class ReviewModerationQueueFunction
                 case ReviewModerationApplyOutcome.SkippedAlreadyModerated:
                 case ReviewModerationApplyOutcome.SkippedAlreadyReplied:
                 case ReviewModerationApplyOutcome.SkippedNotFound:
+                    attempt.SetOutcome("skipped");
                     await _reviewService.IncrementReviewModerationProgressAsync(
                         message.JobId,
                         success: false,
@@ -246,8 +298,22 @@ public class ReviewModerationQueueFunction
                     break;
             }
         }
+        catch (FoundryToolPolicyException ex)
+        {
+            attempt.SetOutcome("failed");
+            _logger.LogError(ex, "Review moderation stopped after a tool-policy violation for ProductReviewId={ReviewId}",
+                message.ProductReviewId);
+            await _reviewService.IncrementReviewModerationProgressAsync(
+                message.JobId,
+                success: false,
+                skipped: false,
+                failed: true,
+                lastError: "Review moderation stopped because the agent requested an unapproved tool.",
+                stopJob: true);
+        }
         catch (Exception ex)
         {
+            attempt.SetOutcome("failed");
             _logger.LogError(ex, "Review moderation failed for ProductReviewId={ReviewId}", message.ProductReviewId);
             await _reviewService.IncrementReviewModerationProgressAsync(
                 message.JobId,
@@ -258,6 +324,7 @@ public class ReviewModerationQueueFunction
         }
 
         await _webPubSub.SendToGroupAsync("reviews", new { @event = "moderation-progress", jobId = message.JobId });
+        attempt.Complete();
     }
 
     private async Task<ReviewModerationJobState> ResetIfStaleAsync(ReviewModerationJobState state)

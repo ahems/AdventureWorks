@@ -43,12 +43,16 @@ public record VendorQualityData(
 public record VendorQualityComponentData(
     int ComponentProductId, string ComponentName,
     int ScrapEvents, int TotalFailures);
-public record ActiveOperationData(int WorkOrderId, int ProductId, string ProductName, int OperationSequence, int LocationId, string LocationName, DateTime ActualStartDate, double ElapsedMinutes);
 public record LocationLoadData(int LocationId, string LocationName, DateTime? EarliestFreeSlotUtc, double AvailabilityHrs, int CapacityUnits);
 public record ManufacturingStatusData(bool IsRunning, long QueueDepth, int PendingWorkOrders, int InProgressWorkOrders, int CompletedToday, int StalledForMaterials, List<ShortageData> Shortages, List<ScrapEventData> RecentScrapEvents, List<LocationLoadData> LocationLoad);
 public record RunWoItem(int WorkOrderId, int ProductId, int? ParentProductId, bool IsLeaf);
 public record ManufacturingRunRecord(string RunId, int RootProductId, int RootWorkOrderId, DateTime StartedUtc, List<RunWoItem> WorkOrders);
 public record BeginManufacturingResult(string RunId, int RootWorkOrderId, int TotalWorkOrders, int LeafWorkOrders, List<InventoryWarning> Warnings);
+
+public interface IWorkOrderShortageCleanup
+{
+    Task<int> RemoveShortagesForWorkOrderAsync(int workOrderId);
+}
 
 internal class LocationSlot
 {
@@ -58,7 +62,7 @@ internal class LocationSlot
 
 // ── Service ──────────────────────────────────────────────────────────────────
 
-public class WorkOrderSimulationService
+public class WorkOrderSimulationService : IWorkOrderShortageCleanup
 {
     // Table Storage — one table, multiple logical partitions
     private const string TABLE_NAME = "awManufacturing";
@@ -107,7 +111,8 @@ public class WorkOrderSimulationService
         double defaultScrapRate,
         ILogger<WorkOrderSimulationService> logger,
         BankService? bank = null,
-        WarehouseService? warehouse = null)
+        WarehouseService? warehouse = null,
+        WebPubSubService? publisher = null)
     {
         _connectionString = connectionString;
         _simulationTimeScale = simulationTimeScale;
@@ -119,7 +124,8 @@ public class WorkOrderSimulationService
         var tableServiceClient = new TableServiceClient(
             new Uri(tableServiceUri),
             new DefaultAzureCredential());
-        _tableClient = tableServiceClient.GetTableClient(TABLE_NAME);
+        _tableClient = publisher == null ? tableServiceClient.GetTableClient(TABLE_NAME)
+            : new NotifyingTableClient(new Uri(tableServiceUri), TABLE_NAME, new DefaultAzureCredential(), publisher, "manufacturing-ops");
     }
 
     // ── SQL helpers ──────────────────────────────────────────────────────────
@@ -213,10 +219,12 @@ public class WorkOrderSimulationService
     {
         using var conn = await GetConnectionAsync();
         var workOrderId = await conn.ExecuteScalarAsync<int>(@"
+            DECLARE @InsertedIds TABLE (WorkOrderID int);
             INSERT INTO Production.WorkOrder
                 (ProductID, OrderQty, ScrappedQty, StartDate, DueDate, ModifiedDate)
-            OUTPUT INSERTED.WorkOrderID
-            VALUES (@ProductId, @OrderQty, 0, @StartDate, @DueDate, GETDATE())",
+            OUTPUT INSERTED.WorkOrderID INTO @InsertedIds
+            VALUES (@ProductId, @OrderQty, 0, @StartDate, @DueDate, GETDATE());
+            SELECT WorkOrderID FROM @InsertedIds;",
             new { ProductId = productId, OrderQty = orderQty, StartDate = startDate, DueDate = dueDate });
         return workOrderId;
     }
@@ -438,13 +446,16 @@ public class WorkOrderSimulationService
                 // totalActualCost already computed above when inserting TransactionHistory
                 if (totalActualCost > 0m)
                 {
-                    await _bank.InitializeAsync();
-                    await _bank.PostTransactionAsync(new BankTransactionRequest(
+                    await _bank.TryPostAsync(new BankTransactionRequest(
                         CurrencyCode:    "USD",
                         Amount:          -totalActualCost,
                         Description:     $"Manufacturing WO-{workOrderId}: {productName} ({stocked} units produced)",
                         ReferenceId:     $"WO-{workOrderId}",
-                        TransactionType: "purchase"));
+                        Category:        CashCategories.ManufacturingOverhead,
+                        TransactionType: "overhead",
+                        SourceType:      "WorkOrder",
+                        ProductId:       productId,
+                        WorkOrderId:     workOrderId));
                 }
             }
             catch (Exception ex)
@@ -974,47 +985,47 @@ public class WorkOrderSimulationService
         catch (Azure.RequestFailedException ex) when (ex.Status == 404) { /* Already gone */ }
     }
 
+    /// <summary>Returns the current shortage rows from Table Storage.</summary>
     public async Task<List<ShortageData>> GetAllShortagesAsync()
     {
-        var results = new List<ShortageData>();
-        var entities = new List<TableEntity>();
+        var shortages = new List<ShortageData>();
         await foreach (var entity in _tableClient.QueryAsync<TableEntity>(
             filter: $"PartitionKey eq '{PART_SHORTAGE}'"))
         {
-            entities.Add(entity);
+            shortages.Add(new ShortageData(
+            entity.GetInt32("WorkOrderId") ?? 0,
+            entity.GetInt32("ProductId") ?? 0,
+            entity.GetString("ProductName") ?? "",
+            entity.GetInt32("Needed") ?? 0,
+            entity.GetInt32("Available") ?? 0,
+            entity.GetInt32("Shortfall") ?? 0,
+            entity.GetDateTimeOffset("LastRetryUtc")?.UtcDateTime ?? DateTime.UtcNow));
         }
-        if (entities.Count == 0) return results;
+        return shortages;
+    }
 
-        // Validate against SQL — prune stale records referencing deleted work orders
-        var woIds = entities.Select(e => e.GetInt32("WorkOrderId") ?? 0).Where(id => id > 0).Distinct().ToList();
-        var validIds = new HashSet<int>();
-        using var conn = await GetConnectionAsync();
-        foreach (var batch in woIds.Chunk(500))
-        {
-            var ids = string.Join(",", batch);
-            var rows = await conn.QueryAsync<int>($"SELECT WorkOrderID FROM Production.WorkOrder WHERE WorkOrderID IN ({ids})");
-            foreach (var id in rows) validIds.Add(id);
-        }
+    /// <summary>Deletes shortage rows when CES reports that their work order was deleted.</summary>
+    public async Task<int> RemoveShortagesForWorkOrderAsync(int workOrderId)
+    {
+        if (workOrderId <= 0)
+            throw new ArgumentOutOfRangeException(nameof(workOrderId));
 
-        foreach (var entity in entities)
+        var stale = new List<TableEntity>();
+        await foreach (var entity in _tableClient.QueryAsync<TableEntity>(
+            filter: $"PartitionKey eq '{PART_SHORTAGE}' and WorkOrderId eq {workOrderId}"))
+            stale.Add(entity);
+
+        var deleted = 0;
+        foreach (var entity in stale)
         {
-            var woId = entity.GetInt32("WorkOrderId") ?? 0;
-            if (!validIds.Contains(woId))
+            try
             {
-                // Stale record — delete from Table Storage
-                _ = _tableClient.DeleteEntityAsync(entity.PartitionKey, entity.RowKey);
-                continue;
+                await _tableClient.DeleteEntityAsync(entity.PartitionKey, entity.RowKey);
+                deleted++;
             }
-            results.Add(new ShortageData(
-                woId,
-                entity.GetInt32("ProductId") ?? 0,
-                entity.GetString("ProductName") ?? "",
-                entity.GetInt32("Needed") ?? 0,
-                entity.GetInt32("Available") ?? 0,
-                entity.GetInt32("Shortfall") ?? 0,
-                entity.GetDateTimeOffset("LastRetryUtc")?.UtcDateTime ?? DateTime.UtcNow));
+            catch (Azure.RequestFailedException ex) when (ex.Status == 404) { /* Already gone */ }
         }
-        return results;
+        return deleted;
     }
 
     // ── Scrap events (Table Storage) ─────────────────────────────────────────
@@ -1202,24 +1213,4 @@ public class WorkOrderSimulationService
         return ((int)row.Pending, (int)row.InProgress, (int)row.CompletedToday);
     }
 
-    public async Task<List<ActiveOperationData>> GetActiveOperationsAsync()
-    {
-        using var conn = await GetConnectionAsync();
-        var rows = await conn.QueryAsync(@"
-            SELECT wor.WorkOrderID, wor.ProductID,
-                   p.Name AS ProductName,
-                   wor.OperationSequence, wor.LocationID,
-                   l.Name AS LocationName,
-                   wor.ActualStartDate,
-                   DATEDIFF(SECOND, wor.ActualStartDate, GETDATE()) / 60.0 AS ElapsedMinutes
-            FROM Production.WorkOrderRouting wor
-            INNER JOIN Production.Product p ON wor.ProductID = p.ProductID
-            INNER JOIN Production.Location l ON wor.LocationID = l.LocationID
-            WHERE wor.ActualStartDate IS NOT NULL AND wor.ActualEndDate IS NULL
-            ORDER BY wor.ActualStartDate");
-        return rows.Select(r => new ActiveOperationData(
-            (int)r.WorkOrderID, (int)r.ProductID, (string)r.ProductName,
-            (int)r.OperationSequence, (int)r.LocationID, (string)r.LocationName,
-            (DateTime)r.ActualStartDate, (double)r.ElapsedMinutes)).ToList();
-    }
 }

@@ -25,6 +25,13 @@ public class SimulationOrderResultEntity : ITableEntity
     public string? PersonaType { get; set; }
     public string? AiReasoning { get; set; }
     public int ItemCount { get; set; }
+    public double? DurationMs { get; set; }
+    public bool HasDetails { get; set; }
+    public string? Model { get; set; }
+    public int? InputTokens { get; set; }
+    public int? OutputTokens { get; set; }
+    public int? CachedTokens { get; set; }
+    public int? ReasoningTokens { get; set; }
     public DateTimeOffset CompletedAt { get; set; }
 
     /// <summary>Order type: "consumer", "b2b-store", "cart-recovery", "no-order-customer".</summary>
@@ -32,5 +39,5 @@ public class SimulationOrderResultEntity : ITableEntity
 
     /// <summary>Generates an inverted-tick row key so Table Storage returns most recent first.</summary>
     public static string GenerateRowKey(DateTimeOffset time)
-        => $"{DateTimeOffset.MaxValue.Ticks - time.Ticks:D19}";
+        => $"{DateTimeOffset.MaxValue.Ticks - time.Ticks:D19}-{Guid.NewGuid():N}";
 }

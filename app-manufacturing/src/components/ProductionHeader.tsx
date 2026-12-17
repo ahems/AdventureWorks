@@ -21,9 +21,9 @@ import {
   LogOut,
   Warehouse,
   Bot,
-  DollarSign,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { canReviewCollaboration } from "@/services/dabAuth";
 import AppBreadcrumb from "@/components/AppBreadcrumb";
 import ManufacturingLogo from "@/components/ManufacturingLogo";
 import {
@@ -84,7 +84,7 @@ const primaryNav = [
   },
 ];
 
-const secondaryNavGroups = [
+const navigationGroups = [
   {
     label: "Operations",
     items: [
@@ -100,7 +100,6 @@ const secondaryNavGroups = [
     items: [
       { to: "/plan/demand", label: "Demand", icon: ShoppingCart },
       { to: "/plan/intelligence", label: "Planning", icon: BarChart3 },
-      { to: "/plan/finance", label: "Finance", icon: DollarSign },
     ],
   },
   {
@@ -120,6 +119,10 @@ const ProductionHeader: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
+  const secondaryNavGroups = navigationGroups.map(group =>
+    group.label === "Intelligence" && user?.appRole === "manufacturing-engineer" && canReviewCollaboration()
+      ? { ...group, items: [...group.items, { to: "/business-reviews", label: "Business Reviews", icon: ClipboardList }] }
+      : group);
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
   const [userMenuOpen, setUserMenuOpen] = React.useState(false);
   const userMenuRef = React.useRef<HTMLDivElement>(null);
@@ -230,6 +233,11 @@ const ProductionHeader: React.FC = () => {
                       <p className="font-doodle font-bold text-doodle-text">
                         {user.firstName} {user.lastName}
                       </p>
+                      {user.jobTitle && (
+                        <p className="font-doodle text-xs text-doodle-text/80" data-testid="user-job-title">
+                          {user.jobTitle}
+                        </p>
+                      )}
                       <p className="font-doodle text-xs text-doodle-text/60 truncate">
                         {user.email}
                       </p>
@@ -308,6 +316,7 @@ const ProductionHeader: React.FC = () => {
                 <div className="border-t-2 border-dashed border-doodle-text/30 my-2 pt-2">
                   <p className="font-doodle text-xs text-doodle-text/50 mb-2">
                     {user.firstName} {user.lastName}
+                    {user.jobTitle && <> · {user.jobTitle}</>}
                   </p>
                   <button
                     onClick={() => {

@@ -57,8 +57,8 @@ public class ProductService
                 pd.Description,
                 p.ModifiedDate
             FROM Production.Product p
-            LEFT JOIN Production.ProductSubcategory ps ON p.ProductSubcategoryID = ps.ProductSubcategoryID
-            LEFT JOIN Production.ProductCategory pc ON ps.ProductCategoryID = pc.ProductCategoryID
+            LEFT JOIN Production.ProductSubcategory ps ON p.ProductSubcategoryID = ps.ProductSubcategoryID AND RTRIM(ps.CultureID) = 'en'
+            LEFT JOIN Production.ProductCategory pc ON ps.ProductCategoryID = pc.ProductCategoryID AND RTRIM(pc.CultureID) = 'en'
             LEFT JOIN Production.ProductModel pm ON p.ProductModelID = pm.ProductModelID
             LEFT JOIN Production.ProductModelProductDescriptionCulture pmpdc ON pm.ProductModelID = pmpdc.ProductModelID AND pmpdc.CultureID = 'en'
             LEFT JOIN Production.ProductDescription pd ON pmpdc.ProductDescriptionID = pd.ProductDescriptionID
@@ -75,6 +75,28 @@ public class ProductService
         return products.ToList();
     }
 
+    public async Task<string> GetProductAvailabilityAsync(int productId)
+    {
+        using var connection = await GetConnectionAsync();
+        var inStock = await connection.QuerySingleOrDefaultAsync<bool?>(@"
+            SELECT CAST(CASE WHEN EXISTS (
+                SELECT 1
+                FROM Production.ProductInventory pi
+                INNER JOIN Production.Location l ON pi.LocationID = l.LocationID
+                WHERE pi.ProductID = p.ProductID
+                  AND l.Name LIKE 'Finished Goods%'
+                  AND pi.Quantity > 0
+            ) THEN 1 ELSE 0 END AS bit)
+            FROM Production.Product p
+            WHERE p.ProductID = @ProductId AND p.FinishedGoodsFlag = 1",
+            new { ProductId = productId });
+
+        return FormatProductAvailability(productId, inStock);
+    }
+
+    internal static string FormatProductAvailability(int productId, bool? inStock) =>
+        JsonSerializer.Serialize(new { productId, inStock });
+
     public async Task<string> CheckInventoryAvailabilityAsync(int productId, string cultureId = "en")
     {
         // Set culture for localization
@@ -82,15 +104,16 @@ public class ProductService
 
         using var connection = await GetConnectionAsync();
 
-        // Get product name (only for finished goods)
-        var productName = await connection.QueryFirstOrDefaultAsync<string>(
-            "SELECT Name FROM Production.Product WHERE ProductID = @ProductId AND FinishedGoodsFlag = 1",
+        // Get product name and stock policy (only for finished goods)
+        var product = await connection.QueryFirstOrDefaultAsync<StockPolicy>(
+            "SELECT Name, SafetyStockLevel, ReorderPoint FROM Production.Product WHERE ProductID = @ProductId AND FinishedGoodsFlag = 1",
             new { ProductId = productId });
 
-        if (string.IsNullOrEmpty(productName))
+        if (product is not { } policy || string.IsNullOrEmpty(policy.Name))
         {
             return _localizer["ProductNotFound", productId].Value;
         }
+        var productName = policy.Name;
 
         // Get total inventory from finished goods locations only
         var totalStock = await connection.QueryFirstOrDefaultAsync<int?>(@"
@@ -119,7 +142,28 @@ public class ProductService
             result.AppendLine(_localizer["InStock", totalStock.Value].Value);
         }
 
+        result.Append(FormatStockPolicy(totalStock ?? 0, policy.SafetyStockLevel, policy.ReorderPoint));
         return result.ToString();
+    }
+
+    private sealed record StockPolicy(string Name, short SafetyStockLevel, short ReorderPoint);
+
+    /// <summary>
+    /// Invariant "Label: value" lines so agents can compare stock against the product's
+    /// safety stock and reorder point, and activity evidence can project them.
+    /// </summary>
+    internal static string FormatStockPolicy(int available, int safetyStockLevel, int reorderPoint)
+    {
+        var status = available < safetyStockLevel ? "below safety stock"
+            : available <= reorderPoint ? "at or below reorder point"
+            : "healthy";
+        return new System.Text.StringBuilder()
+            .AppendLine()
+            .AppendLine(CultureInfo.InvariantCulture, $"Available quantity: {available} units")
+            .AppendLine(CultureInfo.InvariantCulture, $"Safety stock level: {safetyStockLevel} units")
+            .AppendLine(CultureInfo.InvariantCulture, $"Reorder point: {reorderPoint} units")
+            .AppendLine($"Stock status: {status}")
+            .ToString();
     }
 
     public async Task<string> GetProductsWithPromotionDataAsync(
@@ -130,101 +174,8 @@ public class ProductService
     {
         using var connection = await GetConnectionAsync();
 
-        // Ordering strategy based on promotion type
-        // Clearance / Excess Inventory: high stock, low recent sales
-        // Volume Discount: high recent sales (popular items)
-        // Others: ordered by name, optionally filtered by category/subcategory
-        var isExcessInventory = promotionType.Equals("Clearance", StringComparison.OrdinalIgnoreCase)
-            || promotionType.Equals("Excess Inventory", StringComparison.OrdinalIgnoreCase);
-        var isVolumeDiscount = promotionType.Equals("Volume Discount", StringComparison.OrdinalIgnoreCase);
-
-        var categoryFilter = subcategoryId.HasValue
-            ? "AND p.ProductSubcategoryID = @SubcategoryId"
-            : categoryId.HasValue
-                ? "AND ps.ProductCategoryID = @CategoryId"
-                : "";
-
-        var orderBy = isExcessInventory
-            ? "ORDER BY TotalInventory DESC, RecentSalesCount ASC"
-            : isVolumeDiscount
-                ? "ORDER BY RecentSalesCount DESC, TotalInventory ASC"
-                : "ORDER BY p.Name ASC";
-
-        var sql = $@"
-            SELECT TOP (@TopN)
-                p.ProductID,
-                p.Name AS ProductName,
-                p.ListPrice,
-                p.StandardCost,
-                pc.Name AS CategoryName,
-                ps.Name AS SubcategoryName,
-                ISNULL(inv.TotalInventory, 0) AS TotalInventory,
-                ISNULL(sales.RecentSalesCount, 0) AS RecentSalesCount,
-                ISNULL(sales.RecentRevenue, 0) AS RecentRevenue,
-                ISNULL(discounts.ActiveDiscounts, 0) AS ActiveDiscounts
-            FROM Production.Product p
-            LEFT JOIN Production.ProductSubcategory ps ON p.ProductSubcategoryID = ps.ProductSubcategoryID
-            LEFT JOIN Production.ProductCategory pc ON ps.ProductCategoryID = pc.ProductCategoryID
-            LEFT JOIN (
-                SELECT pi.ProductID, SUM(pi.Quantity) AS TotalInventory
-                FROM Production.ProductInventory pi
-                INNER JOIN Production.Location l ON pi.LocationID = l.LocationID
-                WHERE l.Name LIKE 'Finished Goods%'
-                GROUP BY pi.ProductID
-            ) inv ON p.ProductID = inv.ProductID
-            LEFT JOIN (
-                SELECT sod.ProductID,
-                       COUNT(DISTINCT sod.SalesOrderID) AS RecentSalesCount,
-                       SUM(sod.LineTotal) AS RecentRevenue
-                FROM Sales.SalesOrderDetail sod
-                INNER JOIN Sales.SalesOrderHeader soh ON sod.SalesOrderID = soh.SalesOrderID
-                WHERE soh.OrderDate >= DATEADD(DAY, -90, GETDATE())
-                GROUP BY sod.ProductID
-            ) sales ON p.ProductID = sales.ProductID
-            LEFT JOIN (
-                SELECT sop.ProductID, COUNT(*) AS ActiveDiscounts
-                FROM Sales.SpecialOfferProduct sop
-                INNER JOIN Sales.SpecialOffer so ON sop.SpecialOfferID = so.SpecialOfferID
-                WHERE so.EndDate >= GETDATE() AND so.DiscountPct > 0
-                GROUP BY sop.ProductID
-            ) discounts ON p.ProductID = discounts.ProductID
-            WHERE p.FinishedGoodsFlag = 1
-              AND p.ListPrice > 0
-              {categoryFilter}
-            {orderBy}";
-
-        var products = await connection.QueryAsync(sql, new
-        {
-            TopN = topN,
-            CategoryId = categoryId,
-            SubcategoryId = subcategoryId
-        });
-
-        var productList = products.ToList();
-
-        if (!productList.Any())
-        {
-            return "No products found matching the specified criteria.";
-        }
-
-        var result = new System.Text.StringBuilder();
-        result.AppendLine($"Products suitable for '{promotionType}' promotion ({productList.Count} results):");
-        result.AppendLine();
-
-        foreach (var p in productList)
-        {
-            result.AppendLine($"ProductID: {p.ProductID} | {p.ProductName}");
-            result.AppendLine($"  Category: {p.CategoryName ?? "N/A"} > {p.SubcategoryName ?? "N/A"}");
-            result.AppendLine($"  List Price: ${p.ListPrice:N2}");
-            result.AppendLine($"  Standard Cost: ${p.StandardCost:N2}");
-            result.AppendLine($"  Gross Margin at List Price: {(p.ListPrice > 0 ? ((p.ListPrice - p.StandardCost) / p.ListPrice * 100) : 0):N1}%");
-            result.AppendLine($"  Inventory (Finished Goods): {p.TotalInventory} units");
-            result.AppendLine($"  Sales last 90 days: {p.RecentSalesCount} orders | Revenue: ${p.RecentRevenue:N2}");
-            result.AppendLine($"  Active discounts: {p.ActiveDiscounts}");
-            result.AppendLine();
-        }
-
-        return result.ToString();
+        return await AdventureWorks.Shared.PromotionProductData.GetAsync(
+            connection, promotionType, categoryId, subcategoryId, topN);
     }
 
     private static readonly HashSet<string> SupportedCultures = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -281,8 +232,9 @@ public class ProductService
                 ROW_NUMBER() OVER (PARTITION BY ps.ProductSubcategoryID ORDER BY p.ListPrice DESC) AS rn
             FROM Production.ProductCategory pc
             INNER JOIN Production.ProductSubcategory ps ON ps.ProductCategoryID = pc.ProductCategoryID
+                AND RTRIM(ps.CultureID) = 'en'
             INNER JOIN Production.Product p ON p.ProductSubcategoryID = ps.ProductSubcategoryID
-            WHERE p.FinishedGoodsFlag = 1 AND p.ListPrice > 0";
+            WHERE p.FinishedGoodsFlag = 1 AND p.ListPrice > 0 AND RTRIM(pc.CultureID) = 'en'";
 
         var rows = await connection.QueryAsync(sql, new { MaxProducts = maxProductsPerSubcategory });
 
@@ -545,8 +497,8 @@ public class ProductService
                 ON pm.ProductModelID = pmpdc.ProductModelID
             INNER JOIN Production.ProductDescription pd 
                 ON pmpdc.ProductDescriptionID = pd.ProductDescriptionID
-            LEFT JOIN Production.ProductSubcategory ps ON p.ProductSubcategoryID = ps.ProductSubcategoryID
-            LEFT JOIN Production.ProductCategory pc ON ps.ProductCategoryID = pc.ProductCategoryID
+            LEFT JOIN Production.ProductSubcategory ps ON p.ProductSubcategoryID = ps.ProductSubcategoryID AND RTRIM(ps.CultureID) = 'en'
+            LEFT JOIN Production.ProductCategory pc ON ps.ProductCategoryID = pc.ProductCategoryID AND RTRIM(pc.CultureID) = 'en'
             WHERE p.FinishedGoodsFlag = 1
               AND pd.DescriptionEmbedding IS NOT NULL
               AND pmpdc.CultureID = @CultureId

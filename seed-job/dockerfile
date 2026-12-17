@@ -9,12 +9,20 @@ RUN apt-get update && apt-get upgrade -y \
        ca-certificates curl unzip \
     && rm -rf /var/lib/apt/lists/*
 
+# SqlServer bundles Microsoft.Data.SqlClient, required for Encrypt=Strict (TDS 8.0 / TLS 1.3).
+# PowerShell's built-in System.Data.SqlClient can't use TDS 8.0.
+RUN pwsh -NoLogo -NoProfile -Command "Set-PSRepository PSGallery -InstallationPolicy Trusted; Install-Module SqlServer -RequiredVersion 22.4.5.1 -Scope AllUsers -Force -AcceptLicense -AllowClobber -ErrorAction Stop"
+
 # Set a working directory inside the container
 WORKDIR /app
 
 # Copy your job script + assets into the image
 # Note: Paths are relative to the seed-job folder (build context)
 COPY seed-database.ps1 /app/seed-database.ps1
+COPY ManufacturingOverlays.psm1 /app/ManufacturingOverlays.psm1
+COPY RuntimeDatabaseAccess.psm1 /app/RuntimeDatabaseAccess.psm1
+COPY SeedTelemetry.psm1 /app/SeedTelemetry.psm1
+COPY SeedDataFiles.psm1 /app/SeedDataFiles.psm1
 
 # Copy SQL scripts
 COPY sql/ /app/sql/

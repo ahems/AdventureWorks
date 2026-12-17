@@ -4,6 +4,8 @@
  */
 
 import { trackError } from "@/lib/appInsights";
+import { getEshopAccessToken } from "@/services/eshopOAuth";
+import { decodeTokenClaims } from "@/services/functionsAuth";
 
 const getAgentEndpoint = (): string => {
   // Check for runtime config first (Azure deployment)
@@ -40,6 +42,12 @@ interface AgentChatResponse {
   suggestedQuestions: string[];
   toolsUsed: string[];
   threadId?: string;
+  monitoringSessionId?: string;
+  safety?: {
+    source: string;
+    policy?: string;
+    blocked: boolean;
+  };
 }
 
 /**
@@ -48,36 +56,54 @@ interface AgentChatResponse {
 export const chatWithAgent = async (
   message: string,
   conversationHistory: ChatMessage[],
-  customerId?: number,
+  businessEntityId?: number,
   userName?: string,
   cultureId?: string,
   threadId?: string,
 ): Promise<AgentChatResponse> => {
   const endpoint = getAgentEndpoint();
 
-  const request: AgentChatRequest = {
-    message,
-    conversationHistory,
-    customerId,
-    userName,
-    cultureId,
-    threadId,
-  };
-
   try {
+    const functionsToken = await getEshopAccessToken("functions");
+    const claims = functionsToken ? decodeTokenClaims(functionsToken) : null;
+    // customer_id is 0 until a new consumer's first purchase; the server resolves identity itself.
+    const customerId = Number(claims?.customer_id);
+    if (
+      !Number.isInteger(customerId) ||
+      customerId < 0 ||
+      !businessEntityId ||
+      Number(claims?.business_entity_id) !== businessEntityId
+    ) {
+      throw new Error("Your customer session is unavailable. Please sign in again.");
+    }
+    // MCP validates this resource-bound token and enforces ownership server-side.
+    const mcpToken = await getEshopAccessToken("mcp");
+    if (!mcpToken) {
+      throw new Error("Your secure session has expired. Please sign in again.");
+    }
+    const request: AgentChatRequest = {
+      message,
+      conversationHistory,
+      customerId: customerId > 0 ? customerId : undefined,
+      userName,
+      cultureId,
+      threadId,
+    };
     const response = await fetch(`${endpoint}/chat`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        Authorization: `Bearer ${mcpToken}`,
       },
       body: JSON.stringify(request),
     });
 
     if (!response.ok) {
-      throw new Error(`Agent call failed: ${response.statusText}`);
+      throw new Error(`Agent call failed: HTTP ${response.status} ${response.statusText}`);
     }
 
     const data = await response.json();
+    const monitoringSessionId = data.MonitoringSessionId || data.monitoringSessionId;
 
     // Map API response (capital case) to interface (lowercase)
     const result: AgentChatResponse = {
@@ -86,7 +112,12 @@ export const chatWithAgent = async (
         data.SuggestedQuestions || data.suggestedQuestions || [],
       toolsUsed: data.ToolsUsed || data.toolsUsed || [],
       threadId: data.ThreadId || data.threadId,
+      monitoringSessionId: typeof monitoringSessionId === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(monitoringSessionId) ? monitoringSessionId : undefined,
+      safety: data.safety || data.Safety,
     };
+    if (!result.response.trim()) {
+      throw new Error("The AI agent returned an empty response.");
+    }
 
     return result;
   } catch (error) {
@@ -126,7 +157,8 @@ export const getAgentStatus = async () => {
   }
 };
 
-// Legacy MCP tool direct call functions (kept for backward compatibility)
+// Unused legacy MCP helpers: they target Functions /api/mcp/call and /api/mcp/tools,
+// which do not exist. MCP tools are invoked server-side by the Foundry agents.
 const getMCPEndpoint = (): string => {
   // Check for runtime config first (Azure deployment)
   if (typeof window !== "undefined" && window.APP_CONFIG?.API_FUNCTIONS_URL) {

@@ -24,20 +24,24 @@ public class AIService
 {
     private readonly string _endpoint;
     private readonly string _embeddingDeploymentName = "embedding";
-    private readonly string _imageDeploymentName = "gpt-image-1";
+    private readonly string? _imageDeploymentName;
     private readonly ILogger<AIService> _logger;
     private readonly TelemetryClient _telemetryClient;
 
-    public AIService(string endpoint, ILogger<AIService> logger, TelemetryClient telemetryClient)
+    public AIService(string endpoint, ILogger<AIService> logger, TelemetryClient telemetryClient, string? imageDeploymentName = null)
     {
         _endpoint = endpoint;
         _logger = logger;
         _telemetryClient = telemetryClient;
+        _imageDeploymentName = string.IsNullOrWhiteSpace(imageDeploymentName) ? null : imageDeploymentName.Trim();
     }
+
+    /// <summary>Foundry image deployment name from the <c>AI_IMAGE_DEPLOYMENT_NAME</c> setting, or null when none is deployed.</summary>
+    public string? ImageDeploymentName => _imageDeploymentName;
 
     public async Task<List<ProductDescriptionEmbedding>> GenerateEmbeddingsAsync(List<ProductDescriptionData> descriptions)
     {
-        using var operation = _telemetryClient.StartOperation<RequestTelemetry>("GenerateEmbeddings");
+        using var operation = _telemetryClient.StartOperation<DependencyTelemetry>("GenerateEmbeddings");
         operation.Telemetry.Properties["DescriptionCount"] = descriptions.Count.ToString();
 
         try
@@ -74,7 +78,9 @@ public class AIService
 
                         try
                         {
+                            using var model = GenAiTelemetry.Start("embeddings", _embeddingDeploymentName);
                             var embeddingResponse = await embeddingClient.GenerateEmbeddingAsync(enrichedText);
+                            model.RecordResponse(embeddingResponse.GetRawResponse().Content.ToString(), embeddingResponse.GetRawResponse().Status);
                             embeddingVector = embeddingResponse.Value.ToFloats();
                             embeddingOperation.Telemetry.Success = true;
                         }
@@ -126,20 +132,16 @@ public class AIService
             operation.Telemetry.Success = true;
             return embeddings;
         }
-        catch (Exception ex)
+        catch (Exception)
         {
             operation.Telemetry.Success = false;
-            _telemetryClient.TrackException(ex, new Dictionary<string, string>
-            {
-                ["Operation"] = "GenerateEmbeddings",
-                ["DescriptionCount"] = descriptions.Count.ToString()
-            });
             throw;
         }
     }
 
     public async Task<List<ProductNameEmbedding>> GenerateProductNameEmbeddingsAsync(List<ProductNameEmbeddingData> names)
     {
+        using var batch = GenAiTelemetry.Start("batch_embeddings", _embeddingDeploymentName);
         var credential = new DefaultAzureCredential();
         var client = new AzureOpenAIClient(new Uri(_endpoint), credential);
         var embeddingClient = client.GetEmbeddingClient(_embeddingDeploymentName);
@@ -148,9 +150,11 @@ public class AIService
 
         foreach (var item in names)
         {
+            using var model = GenAiTelemetry.Start("embeddings", _embeddingDeploymentName);
             try
             {
                 var embeddingResponse = await embeddingClient.GenerateEmbeddingAsync(item.Name);
+                model.RecordResponse(embeddingResponse.GetRawResponse().Content.ToString(), embeddingResponse.GetRawResponse().Status);
                 embeddings.Add(new ProductNameEmbedding
                 {
                     ProductID = item.ProductID,
@@ -164,6 +168,7 @@ public class AIService
             }
         }
 
+        batch.Complete(embeddings.Count == names.Count ? "success" : "partial");
         return embeddings;
     }
 
@@ -240,8 +245,10 @@ public class AIService
 
             try
             {
+                using var model = GenAiTelemetry.Start("embeddings", _embeddingDeploymentName);
                 // Generate embedding for the review comments
                 var embeddingResponse = await embeddingClient.GenerateEmbeddingAsync(review.Comments);
+                model.RecordResponse(embeddingResponse.GetRawResponse().Content.ToString(), embeddingResponse.GetRawResponse().Status);
                 var embeddingVector = embeddingResponse.Value.ToFloats();
 
                 // Store as float array for VECTOR column
@@ -276,6 +283,7 @@ public class AIService
 
     public async Task<float[]> GenerateQueryEmbeddingAsync(string queryText)
     {
+        using var model = GenAiTelemetry.Start("embeddings", _embeddingDeploymentName);
         var credential = new DefaultAzureCredential();
         var client = new AzureOpenAIClient(new Uri(_endpoint), credential);
         var embeddingClient = client.GetEmbeddingClient(_embeddingDeploymentName);
@@ -287,6 +295,7 @@ public class AIService
 
         // Generate embedding for the query text
         var embeddingResponse = await embeddingClient.GenerateEmbeddingAsync(queryText);
+        model.RecordResponse(embeddingResponse.GetRawResponse().Content.ToString(), embeddingResponse.GetRawResponse().Status);
         var embeddingVector = embeddingResponse.Value.ToFloats();
 
         // Return float array for VECTOR comparison
@@ -302,8 +311,12 @@ public class AIService
 
     public async Task<List<ProductPhotoData>> GenerateProductImagesAsync(List<ProductImageData> products)
     {
+        if (_imageDeploymentName is null)
+            throw new InvalidOperationException(
+                "Image generation is unavailable: AI_IMAGE_DEPLOYMENT_NAME is not set (no image model was deployed).");
+
         var credential = new DefaultAzureCredential();
-        // gpt-image-1 generation can take 2-4 minutes per image.  The SDK default
+        // Image generation can take 2-4 minutes per image.  The SDK default
         // NetworkTimeout is 100 s which is too short, causing AggregateException
         // "Retry failed after N tries" instead of a catchable 429.  Set a longer
         // per-request timeout so the SDK waits for the actual response.
@@ -432,14 +445,15 @@ public class AIService
                 while (true)
                 {
                     attempt++;
+                    using var model = GenAiTelemetry.Start("image_generation", _imageDeploymentName);
+                    model.Tag("aw.retry.attempt", attempt - 1);
                     try
                     {
                         _logger.LogInformation(
-                            "Generating image {index} for ProductID {productId} (attempt {attempt}): {prompt}",
+                            "Generating image {index} for ProductID {productId} (attempt {attempt})",
                             i + 1,
                             product.ProductID,
-                            attempt,
-                            prompts[i].Substring(0, Math.Min(100, prompts[i].Length))
+                            attempt
                         );
 
                         var imageOptions = new ImageGenerationOptions
@@ -450,7 +464,9 @@ public class AIService
                         };
 
                         var imageResult = await imageClient.GenerateImageAsync(prompts[i], imageOptions);
+                        model.RecordResponse(imageResult.GetRawResponse().Content.ToString(), imageResult.GetRawResponse().Status);
                         var imageBytes = imageResult.Value.ImageBytes.ToArray();
+                        model.Tag("aw.image.output.bytes", imageBytes.Length);
 
                         var photoNumber = product.ExistingPhotoCount + i + 1;
                         var fileName = $"product_{product.ProductID}_photo_{photoNumber}.png";

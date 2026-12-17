@@ -24,6 +24,14 @@ public class ProductService
         return connection;
     }
 
+    public async Task<List<IllustrationSource>> GetIllustrationsAsync()
+    {
+        using var connection = await GetConnectionAsync();
+        var rows = await connection.QueryAsync<IllustrationSource>(
+            "SELECT IllustrationID AS IllustrationId, CONVERT(nvarchar(max), Diagram) AS Diagram FROM Production.Illustration WHERE Diagram IS NOT NULL ORDER BY IllustrationID");
+        return rows.ToList();
+    }
+
     public async Task<List<ProductData>> GetFinishedGoodsProductsAsync(List<int>? productIds = null)
     {
         using var connection = await GetConnectionAsync();
@@ -53,8 +61,8 @@ public class ProductService
                 pd.Description,
                 p.ModifiedDate
             FROM Production.Product p
-            LEFT JOIN Production.ProductSubcategory ps ON p.ProductSubcategoryID = ps.ProductSubcategoryID
-            LEFT JOIN Production.ProductCategory pc ON ps.ProductCategoryID = pc.ProductCategoryID
+            LEFT JOIN Production.ProductSubcategory ps ON p.ProductSubcategoryID = ps.ProductSubcategoryID AND RTRIM(ps.CultureID) = 'en'
+            LEFT JOIN Production.ProductCategory pc ON ps.ProductCategoryID = pc.ProductCategoryID AND RTRIM(pc.CultureID) = 'en'
             LEFT JOIN Production.ProductModel pm ON p.ProductModelID = pm.ProductModelID
             LEFT JOIN Production.ProductModelProductDescriptionCulture pmpdc ON pm.ProductModelID = pmpdc.ProductModelID AND pmpdc.CultureID = 'en'
             LEFT JOIN Production.ProductDescription pd ON pmpdc.ProductDescriptionID = pd.ProductDescriptionID
@@ -71,7 +79,7 @@ public class ProductService
         return products.ToList();
     }
 
-    public async Task<List<CultureInfo>> GetSupportedCulturesAsync()
+    public virtual async Task<List<CultureInfo>> GetSupportedCulturesAsync()
     {
         using var connection = await GetConnectionAsync();
 
@@ -80,7 +88,15 @@ public class ProductService
         return cultures.ToList();
     }
 
-    public async Task<List<TranslationRequest>> GetProductsByModelIdsAsync(List<int> productModelIds)
+    public virtual async Task<string> GetProductsWithPromotionDataAsync(
+        string promotionType, int? categoryId = null, int? subcategoryId = null, int topN = 20)
+    {
+        using var connection = await GetConnectionAsync();
+        return await AdventureWorks.Shared.PromotionProductData.GetAsync(
+            connection, promotionType, categoryId, subcategoryId, topN);
+    }
+
+    public virtual async Task<List<TranslationRequest>> GetProductsByModelIdsAsync(List<int> productModelIds)
     {
         using var connection = await GetConnectionAsync();
 
@@ -129,7 +145,7 @@ public class ProductService
         return products.ToList();
     }
 
-    public async Task<List<SavedDescriptionResult>> SaveTranslationsAsync(List<TranslatedDescription> translations)
+    public virtual async Task<List<SavedDescriptionResult>> SaveTranslationsAsync(List<TranslatedDescription> translations)
     {
         using var connection = await GetConnectionAsync();
         var results = new List<SavedDescriptionResult>();
@@ -238,8 +254,8 @@ public class ProductService
             INNER JOIN Production.ProductModelProductDescriptionCulture pmx
                 ON pd.ProductDescriptionID = pmx.ProductDescriptionID
             LEFT JOIN Production.Product p ON p.ProductModelID = pmx.ProductModelID
-            LEFT JOIN Production.ProductSubcategory ps ON p.ProductSubcategoryID = ps.ProductSubcategoryID
-            LEFT JOIN Production.ProductCategory pc ON ps.ProductCategoryID = pc.ProductCategoryID
+            LEFT JOIN Production.ProductSubcategory ps ON p.ProductSubcategoryID = ps.ProductSubcategoryID AND RTRIM(ps.CultureID) = 'en'
+            LEFT JOIN Production.ProductCategory pc ON ps.ProductCategoryID = pc.ProductCategoryID AND RTRIM(pc.CultureID) = 'en'
             WHERE pd.DescriptionEmbedding IS NULL
               AND (p.FinishedGoodsFlag = 1 OR p.FinishedGoodsFlag IS NULL)
             GROUP BY pd.ProductDescriptionID, pd.Description, pmx.CultureID, pmx.ProductModelID
@@ -324,8 +340,8 @@ public class ProductService
                 p.Style,
                 COUNT(DISTINCT ppp.ProductPhotoID) AS ExistingPhotoCount
             FROM Production.Product p
-            LEFT JOIN Production.ProductSubcategory ps ON p.ProductSubcategoryID = ps.ProductSubcategoryID
-            LEFT JOIN Production.ProductCategory pc ON ps.ProductCategoryID = pc.ProductCategoryID
+            LEFT JOIN Production.ProductSubcategory ps ON p.ProductSubcategoryID = ps.ProductSubcategoryID AND RTRIM(ps.CultureID) = 'en'
+            LEFT JOIN Production.ProductCategory pc ON ps.ProductCategoryID = pc.ProductCategoryID AND RTRIM(pc.CultureID) = 'en'
             LEFT JOIN Production.ProductModel pm ON p.ProductModelID = pm.ProductModelID
             LEFT JOIN Production.ProductModelProductDescriptionCulture pmx 
                 ON pm.ProductModelID = pmx.ProductModelID AND pmx.CultureID = 'en'
@@ -357,8 +373,8 @@ public class ProductService
                 p.Style,
                 COUNT(DISTINCT ppp.ProductPhotoID) AS ExistingPhotoCount
             FROM Production.Product p
-            LEFT JOIN Production.ProductSubcategory ps ON p.ProductSubcategoryID = ps.ProductSubcategoryID
-            LEFT JOIN Production.ProductCategory pc ON ps.ProductCategoryID = pc.ProductCategoryID
+            LEFT JOIN Production.ProductSubcategory ps ON p.ProductSubcategoryID = ps.ProductSubcategoryID AND RTRIM(ps.CultureID) = 'en'
+            LEFT JOIN Production.ProductCategory pc ON ps.ProductCategoryID = pc.ProductCategoryID AND RTRIM(pc.CultureID) = 'en'
             LEFT JOIN Production.ProductModel pm ON p.ProductModelID = pm.ProductModelID
             LEFT JOIN Production.ProductModelProductDescriptionCulture pmx 
                 ON pm.ProductModelID = pmx.ProductModelID AND pmx.CultureID = 'en'
@@ -718,7 +734,7 @@ public class ProductService
     /// <summary>
     /// Returns the English-language category and subcategory names for building AI prompts.
     /// </summary>
-    public async Task<(List<CategoryHierarchyItem> categories, List<SubcategoryHierarchyItem> subcategories)> GetCategoryHierarchyAsync()
+    public virtual async Task<(List<CategoryHierarchyItem> categories, List<SubcategoryHierarchyItem> subcategories)> GetCategoryHierarchyAsync()
     {
         using var connection = await GetConnectionAsync();
 
@@ -731,21 +747,21 @@ public class ProductService
         return (categories, subcategories);
     }
 
-    public async Task<int> GetNextCategoryIdAsync()
+    public virtual async Task<int> GetNextCategoryIdAsync()
     {
         using var connection = await GetConnectionAsync();
         var maxId = await connection.QueryFirstOrDefaultAsync<int?>("SELECT MAX(ProductCategoryID) FROM Production.ProductCategory") ?? 0;
         return maxId + 1;
     }
 
-    public async Task<int> GetNextSubcategoryIdAsync()
+    public virtual async Task<int> GetNextSubcategoryIdAsync()
     {
         using var connection = await GetConnectionAsync();
         var maxId = await connection.QueryFirstOrDefaultAsync<int?>("SELECT MAX(ProductSubcategoryID) FROM Production.ProductSubcategory") ?? 0;
         return maxId + 1;
     }
 
-    public async Task InsertCategoryRowAsync(int categoryId, string cultureId, string name)
+    public virtual async Task InsertCategoryRowAsync(int categoryId, string cultureId, string name)
     {
         using var connection = await GetConnectionAsync();
         var sql = @"
@@ -758,7 +774,7 @@ public class ProductService
         await connection.ExecuteAsync(sql, new { CategoryId = categoryId, CultureID = cultureId.PadRight(6), Name = name });
     }
 
-    public async Task InsertSubcategoryRowAsync(int subcategoryId, int categoryId, string cultureId, string name)
+    public virtual async Task InsertSubcategoryRowAsync(int subcategoryId, int categoryId, string cultureId, string name)
     {
         using var connection = await GetConnectionAsync();
         var sql = @"
@@ -996,7 +1012,7 @@ public class ProductService
         }
     }
 
-    public async Task<List<CultureInfo>> GetAllCulturesAsync()
+    public virtual async Task<List<CultureInfo>> GetAllCulturesAsync()
     {
         using var connection = await GetConnectionAsync();
         var sql = "SELECT CultureID, Name FROM Production.Culture";

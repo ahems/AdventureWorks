@@ -1,354 +1,190 @@
-# Quickstart: Run AdventureWorks in GitHub Codespaces with `azd`
-
-This guide walks you through cloning this repo into your own GitHub account, starting a devcontainer in **GitHub Codespaces**, and provisioning the full Azure environment with **Azure Developer CLI (`azd`)**. It also explains how `azure.yaml` and the azd lifecycle hooks work together.
-
-> **What you're deploying:** See the [architecture diagram](docs/AdventureWorks-Reference-Architecture.svg) for a visual map of all Azure components provisioned by `azd up`.
-
+---
+title: Deploy and explore AdventureWorks
+summary: Step-by-step guide to deploying the AdventureWorks Azure demo with the Azure Developer CLI (`azd up`), waiting for the asynchronous seed job, signing in with the demo identities and removing the environment afterwards.
+audience: [operator, demo-presenter]
+components: [app, app-admin, app-manufacturing, api, api-functions, api-mcp, mcp-inspector, manufacturing-agent, finance-agent, people-agent, executive-agent, seed-job, infra]
+related: [README.md, docs/operations/deployment.md, docs/overview/demo-walkthrough.md, docs/testing/AZURE_AUTHENTICATED_SCRIPTS.md, seed-job/README.md, docs/AZD_DEPLOYER_PERMISSIONS.md]
 ---
 
-## 1. Fork and Clone the Repository
+# Deploy and explore AdventureWorks
 
-1. **Fork on GitHub**
-   - Go to the original AdventureWorks repository.
-   - Click **Fork** to create a copy under your own GitHub account.
+This quickstart deploys the whole AdventureWorks demo — three web apps, the APIs, the OAuth/MCP
+server, Microsoft Foundry agents and all supporting Azure resources — into your own subscription with
+one Azure Developer CLI (azd) command, then shows you how to sign in and explore it. You do not need to
+run anything locally.
 
-2. **(Optional) Clone locally**
-   - If you want a local clone in addition to Codespaces, run:
+For the full hook-by-hook explanation, see [Deployment](docs/operations/deployment.md). If your
+subscription only allows deployment from GitHub, the optional
+[GitHub Actions service-principal workflow](.github/workflows/README.md#azd-up-service-principalyml)
+runs the same `azd up` hooks after administrator setup.
 
-     ```bash
-     git clone https://github.com/<your-account>/AdventureWorks.git
-     cd AdventureWorks
-     ```
+## 1. Prerequisites
 
-The remaining steps assume you are working in **your fork**.
+| Requirement | Notes |
+| --- | --- |
+| Azure subscription | With quota for Azure SQL, Container Apps, Flex Consumption Functions and Foundry models in your chosen regions |
+| Deployer permissions | Contributor plus a conditioned role-assignment role — see [Deployer permissions](docs/AZD_DEPLOYER_PERMISSIONS.md) and [infra/README.md](infra/README.md) |
+| Azure Developer CLI (azd) 1.39.1 or later | Plus the `azure.ai.agents` extension (`azd extension install azure.ai.agents`), used to deploy the hosted agents |
+| Azure CLI (`az`) | Used by the deployment hooks |
+| Node.js and npm | Builds the storefront |
+| .NET 10 SDK | Publishes the Functions app and hosted agents |
+| Git LFS | Pulls the seed data and product images used by the seed job |
+| Docker | Optional; container images are built remotely in Azure Container Registry |
 
----
+The repository's GitHub Codespace / dev container already includes these tools — see
+[Dev container](docs/operations/dev-container.md). On Windows, see
+[WSL deployment](docs/operations/wsl-deployment.md).
 
-## 2. Open in GitHub Codespaces (Dev Container)
+## 2. Create an azd environment
 
-This repository is configured with a devcontainer so you get all required tooling (Azure CLI, azd, .NET, Node, Docker‑in‑Docker) preinstalled.
-
-1. From your fork on GitHub, click **Code → Codespaces → Create codespace on main**.
-2. Wait for the container to build and VS Code (web or desktop) to connect.
-3. Once the container is ready, you should see the repo under `/workspaces/AdventureWorks` and the Azure CLI (`az`) and Azure Developer CLI (`azd`) available in the integrated terminal.
-
-> Tip: You can also open the devcontainer locally with VS Code Remote Containers using the same repo.
-
----
-
-## 3. Create an Environment and Log in to Azure
-
-Inside the Codespace terminal:
-
-```bash
-azd env new <your-environment-name>
-```
-
-The value you use to name your environment will be prepended with 'rg-' and this will be the name of the resource group used to deploy to.
-
-(Optional) If you need to set the Tenant ID or SUBSCRIPTION ID when logging in to Azure, you can do so first like so:
-
-```bash
-azd env set TENANT_ID "<your-tenant-id>"
-azd env set AZURE_SUBSCRIPTION_ID "<your-subscription-id>"
-```
-
-Also ensure `azd` is pointed at the correct subscription:
-
-```bash
-azd config set defaults.subscription <your-subscription-id>
-```
-
-Login to Azure:
+Fork or clone the repository, open a terminal at the repository root and sign in:
 
 ```bash
 az login --tenant <your-tenant-id>
+azd auth login
+azd env new <your-environment-name>
+azd env set AZURE_SUBSCRIPTION_ID <your-subscription-id>
+azd env set AZURE_LOCATION eastus2
+azd env set FOUNDRY_LOCATION swedencentral
 ```
 
-Note: If you encounter problems signing in to Azure due to multi-factor authentication enabled on your account, you may need to launch the codespace in Visual Studio Code on your desktop instead of in a browser.
+The resource group is named `rg-<your-environment-name>`. `AZURE_LOCATION` hosts the application
+resources and `FOUNDRY_LOCATION` hosts Microsoft Foundry and its model deployments.
 
-Once you have successfully signed in using azd, sign in via Powershell:
+### Optional: choose the AI models
 
-```pwsh
-Connect-AzAccount -UseDeviceAuthentication -Tenant <your-tenant-id>
-Connect-AzAccount Set-AzContext -Subscription <your-subscription-id>
-```
+By default the `preup` hook discovers which chat, embedding and image models have quota in
+`FOUNDRY_LOCATION` and picks one of each. You can steer chat-model selection with:
 
-Set the Azure regions you want to deploy services to:
+| Setting | Effect |
+| --- | --- |
+| `CHAT_MODEL_COST_TIER` | `economy`, `balanced` (default) or `premium` |
+| `CHAT_MODEL_NAME_REGEX` | Restrict candidates to matching model names |
+| `CHAT_MODEL_EXCLUDE_REGEX` | Exclude matching model names (default `^gpt-6\.2-astra$`, which returns empty agent output; `^$` excludes nothing) |
+| `CHAT_MODEL_MIN_CAPACITY` | Minimum deployable capacity (default `1`) |
+
+For example, `azd env set CHAT_MODEL_COST_TIER economy` before `azd up`. Let the hook discover
+the model versions, SKUs and capacities rather than setting them by hand: the hook also prepares
+other environment values on a fresh environment.
+
+The image model is optional: when no image quota is available the demo deploys without AI image
+generation.
+
+## 3. Deploy with `azd up`
 
 ```bash
-azd env set AZURE_LOCATION "eastus2"
-azd env set FOUNDRY_LOCATION "swedencentral"
-```
-
-Optional: Set the OpenAI model parameters to use for chat, embeddings and image generation (example values shown):
-
-```bash
-azd env set availableChatGptDeploymentCapacity 4500
-azd env set availableEmbeddingDeploymentCapacity 754
-azd env set availableImageDeploymentCapacity 1
-azd env set chatGptDeploymentVersion "2025-04-14"
-azd env set chatGptModelName "gpt-4.1-mini"
-azd env set chatGptSkuName "Standard"
-azd env set embeddingDeploymentModelName "text-embedding-3-small"
-azd env set embeddingDeploymentSkuName "GlobalStandard"
-azd env set embeddingDeploymentVersion 1
-azd env set imageDeploymentModelName "gpt-image-2"
-azd env set imageDeploymentSkuName "GlobalStandard"
-azd env set imageDeploymentVersion "2026-04-21"
-azd env set imageModelFormat "OpenAI"
-```
-
-## 4. Provision and Deploy with `azd up`
-
-From the repo root inside the Codespace:
-
-```bash
-cd /workspaces/AdventureWorks
 azd up --no-prompt
 ```
 
-> **Important:** Always use `--no-prompt` to avoid interactive prompts that can stall the deployment. The `azd` preflight validation may warn about AI model catalog entries and prompt for confirmation — `--no-prompt` auto-accepts non-destructive warnings and ensures the deployment runs end-to-end without hanging.
+Always pass `--no-prompt` so the run is unattended. Deployment time varies with region and quota;
+infrastructure provisioning alone takes around 20 minutes.
 
-`azd up` will:
+`azd up` provisions the Bicep templates in `infra/` and deploys the services defined in [`azure.yaml`](azure.yaml):
+`app` (Static Web App), `app-admin`, `app-manufacturing`, `mcp-inspector`, `api` (Data API Builder) and
+`api-mcp` (Container Apps), `api-functions` (Flex Consumption), and the Foundry-hosted
+`manufacturing-agent`, `finance-agent`, `people-agent`, `executive-agent` and `review-specialist`.
+Bash lifecycle hooks in `scripts/hooks/` run around those steps:
 
-1. Execute the **preup** hook to create an AI Foundry and discover available model quotas for chat, embeddings, and image generation in your subscription (~2-3 minutes).
-2. Run `azd provision` to deploy Bicep infrastructure templates under `infra/` (Container Apps, Azure SQL, Storage, OpenAI, etc.) — **~21 minutes**.
-3. Execute **postprovision.sh** to configure Azure SQL managed identity permissions and deploy the seed-job Container App Job (~2-3 minutes). The seed-job runs asynchronously in the background to create database schema and import AdventureWorks seed data (**~8 minutes**).
-4. Run `azd deploy` to build container images via ACR remote build and deploy services to Container Apps and Static Web Apps.
-5. Execute the **postdeploy** hook to configure runtime CORS settings and environment variables on the API Container App.
-6. Execute the **postup** hook to generate a local `.env` file in the repo root for easier debugging.
-
-**Total deployment time: ~29 minutes** (infrastructure provisioning + seed-job execution)
-
-At the end, `azd` will print out key endpoints such as the Static Web App URL, API URLs, and Function endpoints.
-
-> **Tip:** After deployment completes, visit `https://<your-static-web-app-url>/health` to verify all services are running and the database is fully loaded. The health check will show the status of the API, Functions, and database connectivity.
-
-### Important: what happens when the demo is idle
-
-The SQL Database is configured as General Purpose serverless with a 60-minute auto-pause delay. This does not mean the database will pause whenever the frontends and Container Apps are idle. `api-functions` keeps one Flex Consumption instance always ready for `OrderPlacedSqlTrigger`, which polls SQL Change Tracking on `Sales.SalesOrderHeader` so new orders can be processed reliably. That listener maintains SQL activity and prevents the zero-session condition required for auto-pause. The hourly delivery timer and weekly transaction-history archive are additional, intermittent SQL callers.
-
-For a demo that is unused most of the time, the recommended no-code workaround is to delete the Azure environment after use and redeploy it when needed:
-
-```bash
-azd down --no-prompt
-azd up --no-prompt
+```mermaid
+sequenceDiagram
+    participant You
+    participant azd
+    participant Hooks as scripts/hooks
+    participant Azure
+    You->>azd: azd up --no-prompt
+    azd->>Hooks: preup.sh
+    Hooks->>Azure: Create resource group and Foundry account, select models
+    azd->>Azure: provision (Bicep)
+    azd->>Hooks: postprovision.sh
+    Hooks->>Azure: RBAC, signing certificate, start seed job (async), create Foundry agents
+    azd->>Hooks: predeploy.sh
+    Hooks->>Hooks: Generate storefront build configuration
+    azd->>Azure: Deploy services (remote builds, publish, SWA, hosted agents)
+    azd->>Hooks: postdeploy.sh
+    Hooks->>Azure: OAuth redirects, hosted-agent trust, Functions agent settings
+    azd->>Hooks: postup.sh
+    Hooks->>Azure: Disable public SQL access
+    Hooks-->>You: Print application URLs
 ```
 
-`azd down` deletes the deployed resources, so do not run it while using the local-development workflow in this guide if that workflow needs the Azure-hosted database, authentication, or APIs. See [infra/README.md](infra/README.md) for the design trade-off and possible future alternatives.
+| Hook | What it does |
+| --- | --- |
+| `preup.sh` | Persists your subscription and identity, creates the resource group and Foundry account, and selects AI models with available quota. |
+| `postprovision.sh` | Reports legacy runtime role assignments, creates the OAuth signing certificate in Key Vault, builds the seed-job image and starts the seed job asynchronously, grants Foundry permissions and creates the Foundry agents. |
+| `predeploy.sh` | Writes `app/.env.production` (API, Functions, MCP and Application Insights URLs) and renders the Static Web App configuration. |
+| Service hooks | Configure DAB, Functions and the storefront after each deploys. |
+| `postdeploy.sh` | Resolves hosted-agent endpoints, configures trusted identities and OAuth redirect URIs in api-mcp, and refreshes Functions agent settings. |
+| `postup.sh` | Ensures hosted agents are deployed, disables public network access to Azure SQL, removes any temporary client firewall rule and prints the URLs. |
 
----
+Database users and permissions for the runtime identity are created by the seed job, which connects
+over the private network. Details: [Deployment](docs/operations/deployment.md).
 
-## 5. Files Used by `azd`
+## 4. Wait for the seed job
 
-### 5.1 `azure.yaml`
+The seed job is a Container Apps job that loads the AdventureWorks schema and data, around 1,800
+AI-generated product images and the demo extensions (vector embeddings, translations, manufacturing
+content and real-time triggers). It starts during `postprovision` and keeps running after `azd up`
+finishes — usually 8–15 minutes.
 
-`azure.yaml` is the **central configuration file** for Azure Developer CLI.
+Check progress in either of these ways:
 
-Key sections:
+- Open the storefront **`/health`** page (printed by `postup`). Its data section shows the seed status
+  reported by the Functions endpoint `GET /api/seed/status`.
+- List job executions with the Azure CLI:
 
-- **`name`**
-  - Logical application name: `adventureworks`.
+  ```bash
+  az containerapp job execution list \
+    --name "$(azd env get-value SERVICE_SEED_JOB_NAME --no-prompt)" \
+    --resource-group "$(azd env get-value AZURE_RESOURCE_GROUP --no-prompt)" \
+    --output table
+  ```
 
-- **`hooks`**
-  - Defines lifecycle scripts that run at specific `azd` phases (see below).
+Wait for the job to succeed before exploring data-backed features. See
+[seed-job/README.md](seed-job/README.md) for what it loads.
 
-- **`services`**
-  - Lists application services that `azd` will deploy:
-    - `api-mcp`: MCP server (host: `containerapp`, language: `docker`, remote ACR build).
-    - `api`: Data API Builder (`containerapp`, `docker`, remote build).
-    - `api-functions`: .NET Azure Functions (`containerapp`, `csharp`, Docker remote build).
-    - `app`: React frontend (`staticwebapp`, `js`), custom `buildCommand` and `dist` output.
-    - `app-admin`: Admin portal (`containerapp`, `docker`, remote ACR build).
-    - `mcp-inspector`: MCP Inspector UI (`containerapp`, `docker`, remote ACR build).
+## 5. Sign in and explore
 
-- **`infra`**
-  - Points at the Bicep templates in `infra/` for infrastructure provisioning.
-
-`azd` reads this file to know **what to deploy**, **how to build it**, and **which hooks to run**.
-
----
-
-## 5.2 azd Lifecycle Hooks and Scripts
-
-The hooks configured in `azure.yaml` live under `scripts/` and are invoked automatically by `azd`.
-
-### Hook Overview
-
-Defined hooks:
-
-- `preup` → `scripts/hooks/preup.sh`
-- `postprovision` → `scripts/hooks/postprovision.sh`
-- `predeploy` → `scripts/hooks/predeploy.sh`
-- `postup` → `scripts/hooks/postup.sh`
-- `postdeploy` → `scripts/hooks/api-postdeploy.sh` (for api service)
-- `postdeploy` → `scripts/hooks/app-postdeploy.sh` (for app service)
-
-#### Execution Order Around `azd up`
-
-1. `preup` (before anything else)
-2. `azd provision` (deploy infra)
-3. `postprovision`
-4. `azd deploy` (build + deploy app services)
-5. `predeploy` and `postdeploy` (around deployment, especially frontend)
-6. `postup` (final message display after `azd up` completes)
-
----
-
-### 5.2.1 `scripts/hooks/preup.sh`
-
-**Hook:** `preup`
-
-**When it runs:** Before `azd up` begins provisioning or deployment.
-
-**Purpose:** Create an AI Foundry and discover available AI model quotas for the application.
-
-Key responsibilities:
-
-- Provides helper functions to read and write `azd` environment values (`Get-AzdValue`, `Set-AzdValue`).
-- Ensures you are logged into Azure with the correct tenant and subscription.
-- Creates an **AI Foundry** in your subscription.
-- Discovers and validates available model quotas for:
-  - Chat models (e.g., GPT-4, GPT-5x, etc.)
-  - Embedding models (e.g., text-embedding-ada-002, gpt-x, etc.)
-  - Image generation models (e.g., gpt-image-x)
-- Sets or updates `azd` environment values with discovered model names and availability for later stages.
-
-This script is responsible for the **AI infrastructure preparation** that the rest of the app depends on.
-
----
-
-### 5.2.2 `scripts/hooks/postup.sh`
-
-**Hook:** `postup`
-
-**When it runs:** After `azd up` completes successfully.
-
-**Purpose:** Generate or update a project‑root `.env` file for easier local debugging.
-
-What it does:
-
-- Provides functions to:
-  - Safely retrieve values from `azd env` (`Get-AzdValue`).
-  - Parse and update `.env` files while preserving comments and unrelated entries.
-- Resolves a small set of variables from the `azd` environment:
-  - `IS_LOCALHOST` – always set to `true` as a local‑execution marker.
-  - `APPLICATIONINSIGHTS_CONNECTION_STRING` – if available.
-  - `AZURE_CLIENT_ID` – from `AZURE_CLIENT_ID` or `CLIENT_ID`.
-  - `API_URL` – from `API_URL` or `GRAPHQL_API_URL`.
-- Writes or updates `.env` in the repo root with these keys, quoting values where needed.
-
-This makes it easy to run local tools, tests, or scripts that rely on simple `.env` semantics.
-
----
-
-### 5.2.3 `scripts/postprovision.sh`
-
-**Hook:** `postprovision`
-
-**When it runs:** After `azd provision` (infrastructure deployment) but **before** app services are built and deployed.
-
-**Duration:** The hook itself completes quickly (~2-3 minutes), but it launches an asynchronous seed-job that runs for **~8 minutes** in the background.
-
-**Purpose:** Finalize infrastructure configuration, especially around Azure SQL, managed identity, and database seeding.
-
-Key responsibilities:
-
-- Sets environment variables for frontend build (VITE_API_URL, VITE_API_FUNCTIONS_URL).
-- Configures Aspire Dashboard access by assigning Contributor role to the current user on the Container Apps Environment.
-- Ensures the user‑assigned managed identity has the correct database permissions:
-  - Connects to Azure SQL using the current user's Azure CLI credentials.
-  - Executes `seed-job/sql/assign-database-roles.sql` to grant db_datareader, db_datawriter, and db_ddladmin roles to the managed identity.
-- Deploys the **seed-job** Container App Job:
-  - Builds the seed-job container image using Azure Container Registry (`az acr build`).
-  - Updates the Container App Job with the new image.
-  - Starts the seed-job asynchronously to populate the database with schema and data from `seed-job/sql/`.
-
-The seed-job runs as a containerized Azure Container App Job that:
-
-- Executes `seed-database.ps1` inside the container.
-- Loads SQL scripts (`AdventureWorks.sql`, `AdventureWorks-AI.sql`) and CSV files (both original and AI-enhanced).
-- Populates product images from the `seed-job/images/` directory.
-- **Takes approximately 8 minutes** to complete database seeding.
-
-In short, `postprovision` wires up the **database and identity layer**, then triggers an asynchronous job to populate the database so the app can talk to SQL using managed identity with a fully seeded dataset.
-
-**Note:** You can monitor seed-job execution with:
+Print the application URLs at any time:
 
 ```bash
-az containerapp job execution list --name <seed-job-name> --resource-group <resource-group>
+bash scripts/utilities/list-app-urls.sh
 ```
 
-For complete details on the seed-job architecture, components, and data loading process, see [seed-job/README.md](../seed-job/README.md).
+| App | Who signs in | Demo identity |
+| --- | --- | --- |
+| Storefront | Shoppers — browse anonymously or create an account with **Sign up** | Your own new consumer account |
+| Business Management Portal | Employees | Brian (Sales), David (Marketing), Sheela (Purchasing), Wendy (Finance), Paula (Human Resources), Jean (IT Administration) and Ken (Executive). See the [persona guide](docs/apps/admin-portal.md) for access by role. |
+| Manufacturing portal | Manufacturing staff | Peter Krebs, `peter0@adventure-works.com` (role `manufacturing-engineer`) |
+| MCP Inspector | Developers exploring MCP tools | Signs in through api-mcp OAuth with a demo identity |
 
----
+The portal login pages offer seeded personas as click-to-fill choices. To switch roles, sign out and
+select another persona on the login page. Container Apps scale to zero, so the first request after
+an idle period can take a few seconds.
 
-### 5.2.4 `scripts/predeploy.sh`
+Next steps:
 
-**Hook:** `predeploy`
+- Follow the [demo walkthrough](docs/overview/demo-walkthrough.md) for a guided 15–30 minute tour.
+- Call protected APIs from scripts with
+  [authenticated deployment scripts](docs/testing/AZURE_AUTHENTICATED_SCRIPTS.md)
+  (`scripts/utilities/azure-auth.py`).
+- Browse the [feature catalog](docs/overview/feature-catalog.md) or the
+  [documentation hub](docs/README.md).
 
-**When it runs:** Before `azd deploy` builds and deploys app services (especially the Static Web App).
+## 6. Update, recreate and remove
 
-**Purpose:** Prepare the frontend build with the correct runtime API endpoints.
+- **Deploy code changes** to the existing environment with `azd deploy --no-prompt` (optionally naming
+  a service, for example `azd deploy api-functions --no-prompt`).
+- **Recreate the environment** when a change needs new infrastructure or a fresh database. Follow the
+  [deployment guide](docs/operations/deployment.md); removal permanently deletes the current
+  resources and their data.
+- **Idle cost:** resources are not shut down automatically. Functions scales to zero and the
+  serverless database auto-pauses after 15 idle minutes, but other resources, such as the Event
+  Hubs Standard namespace, have a fixed hourly cost. Remove everything when finished:
 
-What it does:
+  ```bash
+  azd down --no-prompt
+  ```
 
-- Reads `API_URL`, `API_FUNCTIONS_URL`, and `APPINSIGHTS_CONNECTIONSTRING` from `azd env`.
-- Exports them as `VITE_API_URL`, `VITE_API_FUNCTIONS_URL`, and `VITE_APPINSIGHTS_CONNECTIONSTRING` so they’re available during `npm run build`.
-- Writes `app/.env.production` with these Vite variables to drive the production build.
-- Cleans `app/dist` to ensure a fresh build.
-- Generates `app/staticwebapp.config.json` from `staticwebapp.config.template.json` by substituting `{{API_FUNCTIONS_URL}}` with the actual Functions endpoint.
+  Add `--purge` to also purge soft-deleted Key Vault and Foundry resources.
 
-This ensures the deployed Static Web App is built **against the correct backend URLs and telemetry settings**.
-
----
-
-### 5.2.5 `scripts/postdeploy.ps1`
-
-**Hook:** `postdeploy`
-
-**When it runs:** After `azd deploy` has deployed services (Container Apps, Static Web App, etc.).
-
-**Purpose:** Final runtime configuration, primarily CORS and environment variables for the API Container App.
-
-What it does:
-
-- Reads `APP_REDIRECT_URI` from `azd env` and derives the base frontend URL (removing `/getAToken` if present).
-- Retrieves `SERVICE_API_NAME` and `AZURE_RESOURCE_GROUP` from `azd env`.
-- Uses `az containerapp update` to set an `APP_URL` environment variable on the **API Container App**, which the API code uses for:
-  - CORS configuration.
-  - Runtime awareness of the frontend origin.
-- Prints out the configured API and Functions URLs.
-
-Together with `predeploy.sh`, this script ensures the **frontend and backend agree on URLs and CORS settings**.
-
----
-
-### 5.2.6 `scripts/postdown.ps1`
-
-**Hook:** `postdown`
-
-**When it runs:** After `azd down` tears down the Azure resources.
-
-**Purpose:** Clean up local artifacts created for development.
-
-What it does:
-
-- Locates the repo root based on the script path.
-- Deletes the root `.env` file generated by `postup.ps1`, if present.
-- Deletes `api/.env`, if present.
-
-This keeps the local workspace clean and avoids stale configuration values after environments are destroyed.
-
----
-
-## 6. Next Steps
-
-After `azd up` completes successfully:
-
-- Browse to the Static Web App URL printed by `azd` to explore the AdventureWorks storefront.
-- Use the Functions and API endpoints (see [api-functions/README.md](api-functions/README.md) and [infra/README.md](infra/README.md)) to understand how the backend is wired.
-- Dive into the docs under `docs/` (AI agent, telemetry, SEO, translations, etc.) for deeper architectural guidance.
-
-From here, you can iterate on the frontend (`app/`), Functions (`api-functions/`), MCP server (`api-mcp/`), or infrastructure (`infra/`) and redeploy using `azd deploy` as needed.
+If something fails, see [Troubleshooting](docs/operations/troubleshooting.md).

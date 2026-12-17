@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useMemo, Fragment } from 'react';
 import { ArrowLeft, Activity, Clock, AlertTriangle, CheckCircle2, Circle, Timer } from 'lucide-react';
 import { DetailPageSkeleton } from '@/components/LoadingSkeletons';
+import ManufacturingInstructionsLink from '@/components/ManufacturingInstructionsLink';
 import { fetchWorkOrder, fetchWorkOrderRouting, fetchProduct, fetchLocations, fetchScrapReasons, fetchActiveBOM, fetchAllProducts, fetchActiveOperations, fetchProductInventory } from '@/services/api';
 import type { Product, ProductInventory } from '@/types/production';
 
@@ -11,13 +12,13 @@ const ExecuteWorkOrder = () => {
   const woId = Number(id);
 
   const { data: wo, isLoading } = useQuery({ queryKey: ['work-order', woId], queryFn: () => fetchWorkOrder(woId) });
-  const { data: routing } = useQuery({ queryKey: ['wo-routing', woId], queryFn: () => fetchWorkOrderRouting(woId), enabled: !!wo, refetchInterval: 120_000 });
+  const { data: routing } = useQuery({ queryKey: ['wo-routing', woId], queryFn: () => fetchWorkOrderRouting(woId), enabled: !!wo });
   const { data: product } = useQuery({ queryKey: ['product', wo?.ProductID], queryFn: () => fetchProduct(wo!.ProductID), enabled: !!wo });
   const { data: locations } = useQuery({ queryKey: ['locations'], queryFn: fetchLocations });
   const { data: scrapReasons } = useQuery({ queryKey: ['scrap-reasons'], queryFn: fetchScrapReasons });
   const { data: bom } = useQuery({ queryKey: ['active-bom'], queryFn: fetchActiveBOM });
   const { data: allProducts } = useQuery({ queryKey: ['all-products'], queryFn: () => fetchAllProducts() });
-  const { data: activeOps } = useQuery({ queryKey: ['active-operations'], queryFn: fetchActiveOperations, refetchInterval: 60_000 });
+  const { data: activeOps } = useQuery({ queryKey: ['active-operations'], queryFn: fetchActiveOperations });
   const { data: inventory } = useQuery({ queryKey: ['product-inventory'], queryFn: () => fetchProductInventory() });
 
   const locationMap = useMemo(() => {
@@ -88,6 +89,8 @@ const ExecuteWorkOrder = () => {
           <div>
             <h1 className="font-doodle text-2xl font-bold text-doodle-text">WO #{wo.WorkOrderID}</h1>
             <p className="font-doodle text-doodle-blue">{product?.Name}</p>
+            {product && <ManufacturingInstructionsLink modelId={product.ProductModelID} productId={product.ProductID} locationId={activeOp?.locationId} />}
+            <Link className="ml-3 text-sm text-doodle-blue underline" to={`/execute/work-order/${woId}/instructions`}>Workstation view</Link>
           </div>
           <span className={`font-doodle text-xs font-bold px-3 py-1 rounded-full border-2 border-doodle-text ${
             simStatus === 'In Progress' ? 'bg-doodle-green/20 text-doodle-green' :

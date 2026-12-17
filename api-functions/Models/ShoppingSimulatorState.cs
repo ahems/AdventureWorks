@@ -1,5 +1,6 @@
 using Azure;
 using Azure.Data.Tables;
+using System.Runtime.Serialization;
 
 namespace api_functions.Models;
 
@@ -22,6 +23,15 @@ public class ShoppingSimulatorState : ITableEntity
     /// At 60 orders/min the queue receives approximately 1 new order message per second.
     /// </summary>
     public int OrdersPerMinute { get; set; } = 1;
+
+    [IgnoreDataMember]
+    public int EffectiveOrdersPerMinute { get; set; } = 1;
+
+    [IgnoreDataMember]
+    public DateTimeOffset? ThrottlePauseUntil { get; set; }
+
+    [IgnoreDataMember]
+    public DateTimeOffset? LastThrottledAt { get; set; }
 
     /// <summary>Percentage of enqueued orders that target existing customers (0–100).</summary>
     public int ExistingCustomerPercentage { get; set; } = 30;

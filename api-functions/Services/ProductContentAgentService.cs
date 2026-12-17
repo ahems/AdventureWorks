@@ -59,9 +59,10 @@ public class ProductContentAgentService
     /// </returns>
     public async Task<(GenerateProductContentResponse Result, string? ThreadId)> GenerateProductContentAsync(
         GenerateProductContentRequest request,
-        string? previousResponseId = null)
+        string? previousResponseId = null,
+        string? conversationOwner = null)
     {
-        using var operation = _telemetryClient.StartOperation<RequestTelemetry>("ProductContentAgent.Generate");
+        using var operation = _telemetryClient.StartOperation<DependencyTelemetry>("ProductContentAgent.Generate");
         operation.Telemetry.Properties["Category"] = request.Category;
         operation.Telemetry.Properties["Subcategory"] = request.Subcategory;
         operation.Telemetry.Properties["HasPreviousResponse"] = (!string.IsNullOrEmpty(previousResponseId)).ToString();
@@ -109,7 +110,8 @@ public class ProductContentAgentService
                 userMessage: userMessage,
                 userId: memoryUserId,
                 previousResponseId: string.IsNullOrEmpty(previousResponseId) ? null : previousResponseId,
-                toolChoice: "none");
+                toolChoice: "none",
+                conversationOwner: conversationOwner);
 
             _logger.LogInformation(
                 "ProductContentAgent: Category={Category}, Subcategory={Subcategory}, ResponseLength={Length}",
@@ -158,12 +160,20 @@ public class ProductContentAgentService
         {
             result = JsonSerializer.Deserialize<GenerateProductContentResponse>(cleaned,
                 new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
-                ?? new GenerateProductContentResponse();
+                ?? throw new InvalidOperationException("The product content agent returned an empty draft.");
         }
         catch (JsonException)
         {
-            result = new GenerateProductContentResponse();
+            throw new InvalidOperationException("The product content agent returned invalid JSON.");
         }
+
+        if (string.IsNullOrWhiteSpace(result.ProductName) ||
+            string.IsNullOrWhiteSpace(result.ProductDescription) ||
+            result.EstimatedWeightLb <= 0 ||
+            result.SuggestedStandardCost <= 0 ||
+            result.SuggestedListPrice <= 0 ||
+            result.SuggestedSizes is null || result.SuggestedColors is null || result.SuggestedStyles is null)
+            throw new InvalidOperationException("The product content agent returned an incomplete or invalid draft.");
 
         // Guard: list price must be >= standard cost
         if (result.SuggestedListPrice < result.SuggestedStandardCost && result.SuggestedStandardCost > 0)

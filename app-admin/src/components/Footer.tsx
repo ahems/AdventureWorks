@@ -20,7 +20,7 @@ const Footer: React.FC = () => {
               </div>
               <span className="font-doodle text-lg font-bold">
                 Adventure<span className="text-doodle-accent">Works</span>
-                <span className="text-xs ml-2 opacity-60">Admin Portal</span>
+                <span className="text-xs ml-2 opacity-60">Business Management Portal</span>
               </span>
             </Link>
           </div>

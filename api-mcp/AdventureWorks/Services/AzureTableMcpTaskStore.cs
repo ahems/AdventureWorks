@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using Azure.Data.Tables;
 using Azure.Identity;
+using AdventureWorks.Auth;
 using ModelContextProtocol.Extensions.Tasks;
 using ModelContextProtocol.Protocol;
 
@@ -18,19 +19,49 @@ public sealed class AzureTableMcpTaskStore : IMcpTaskStore
     private static readonly TimeSpan DefaultPollInterval = TimeSpan.FromSeconds(2);
 
     private readonly TableClient _table;
+    private readonly McpTaskOwnership _ownership;
     private readonly ConcurrentDictionary<string, TaskCompletionSource<IDictionary<string, InputResponse>>> _inputWaiters = new();
 
     public event Action<InputResponseReceivedEventArgs>? InputResponseReceived;
 
-    public AzureTableMcpTaskStore(string storageAccountName)
+    public AzureTableMcpTaskStore(string storageAccountName, McpTaskOwnership ownership)
     {
         var serviceUri = new Uri($"https://{storageAccountName}.table.core.windows.net");
         var serviceClient = new TableServiceClient(serviceUri, new DefaultAzureCredential());
         _table = serviceClient.GetTableClient(TableName);
+        _ownership = ownership;
+    }
+
+    public AzureTableMcpTaskStore(TableClient table, McpTaskOwnership ownership)
+    {
+        _table = table;
+        _ownership = ownership;
+    }
+
+    private async Task<TableEntity?> ReadAuthorizedAsync(string taskId, CancellationToken cancellationToken)
+    {
+        TableEntity? entity;
+        try
+        {
+            entity = (await _table.GetEntityAsync<TableEntity>(
+                PartitionKey, taskId, cancellationToken: cancellationToken)).Value;
+        }
+        catch (Azure.RequestFailedException ex) when (ex.Status == 404)
+        {
+            entity = null;
+        }
+        _ownership.AuthorizeAccess(entity is null ? null : new(
+            entity.GetString("OwnerSubject") ?? "",
+            entity.GetString("OwnerApplication") ?? "",
+            entity.GetString("OwnerCategory") ?? "",
+            entity.GetString("OwnerTool") ?? "",
+            entity.GetString("RequiredScope") ?? ""));
+        return entity;
     }
 
     public async Task<McpTaskInfo> CreateTaskAsync(CancellationToken cancellationToken = default)
     {
+        var owner = _ownership.AuthorizeCreation();
         var taskId = Guid.NewGuid().ToString("N");
         var now = DateTimeOffset.UtcNow;
 
@@ -40,6 +71,11 @@ public sealed class AzureTableMcpTaskStore : IMcpTaskStore
             ["CreatedAt"] = now,
             ["UpdatedAt"] = now,
             ["PollIntervalMs"] = (long)DefaultPollInterval.TotalMilliseconds,
+            ["OwnerSubject"] = owner.Subject,
+            ["OwnerApplication"] = owner.Application,
+            ["OwnerCategory"] = owner.Category,
+            ["OwnerTool"] = owner.Tool,
+            ["RequiredScope"] = owner.RequiredScope,
         };
 
         await _table.AddEntityAsync(entity, cancellationToken);
@@ -59,42 +95,38 @@ public sealed class AzureTableMcpTaskStore : IMcpTaskStore
 
     public async Task<McpTaskInfo?> GetTaskAsync(string taskId, CancellationToken cancellationToken = default)
     {
-        try
-        {
-            var response = await _table.GetEntityAsync<TableEntity>(PartitionKey, taskId, cancellationToken: cancellationToken);
-            return MapToTaskInfo(response.Value);
-        }
-        catch (Azure.RequestFailedException ex) when (ex.Status == 404)
-        {
-            return null;
-        }
+        var entity = await ReadAuthorizedAsync(taskId, cancellationToken);
+        return entity is null ? null : MapToTaskInfo(entity);
     }
 
     public async Task SetCompletedAsync(string taskId, JsonElement result, CancellationToken cancellationToken = default)
     {
+        await ReadAuthorizedAsync(taskId, cancellationToken);
         var entity = new TableEntity(PartitionKey, taskId)
         {
             ["Status"] = McpTaskStatus.Completed.ToString(),
             ["UpdatedAt"] = DateTimeOffset.UtcNow,
-            ["Result"] = result.GetRawText(),
             ["ProgressPercentage"] = 100L,
         };
+        WriteJson(entity, "Result", result.GetRawText());
         await _table.UpdateEntityAsync(entity, Azure.ETag.All, TableUpdateMode.Merge, cancellationToken);
     }
 
     public async Task SetFailedAsync(string taskId, JsonElement error, CancellationToken cancellationToken = default)
     {
+        await ReadAuthorizedAsync(taskId, cancellationToken);
         var entity = new TableEntity(PartitionKey, taskId)
         {
             ["Status"] = McpTaskStatus.Failed.ToString(),
             ["UpdatedAt"] = DateTimeOffset.UtcNow,
-            ["Error"] = error.GetRawText(),
         };
+        WriteJson(entity, "Error", error.GetRawText());
         await _table.UpdateEntityAsync(entity, Azure.ETag.All, TableUpdateMode.Merge, cancellationToken);
     }
 
     public async Task<bool> SetCancelledAsync(string taskId, CancellationToken cancellationToken = default)
     {
+        await ReadAuthorizedAsync(taskId, cancellationToken);
         try
         {
             var entity = new TableEntity(PartitionKey, taskId)
@@ -113,6 +145,7 @@ public sealed class AzureTableMcpTaskStore : IMcpTaskStore
 
     public async Task SetInputRequestsAsync(string taskId, IDictionary<string, InputRequest> inputRequests, CancellationToken cancellationToken = default)
     {
+        await ReadAuthorizedAsync(taskId, cancellationToken);
         var entity = new TableEntity(PartitionKey, taskId)
         {
             ["Status"] = McpTaskStatus.InputRequired.ToString(),
@@ -124,6 +157,7 @@ public sealed class AzureTableMcpTaskStore : IMcpTaskStore
 
     public async Task ResolveInputRequestsAsync(string taskId, IDictionary<string, InputResponse> inputResponses, CancellationToken cancellationToken = default)
     {
+        await ReadAuthorizedAsync(taskId, cancellationToken);
         var entity = new TableEntity(PartitionKey, taskId)
         {
             ["Status"] = McpTaskStatus.Working.ToString(),
@@ -155,6 +189,39 @@ public sealed class AzureTableMcpTaskStore : IMcpTaskStore
         return tcs.Task;
     }
 
+    // Table string properties are limited to 64 KiB (32K UTF-16 chars) and entities to 1 MiB,
+    // so larger tool results are split across Name_0..Name_{n-1} with a NameParts count.
+    internal const int JsonPartLength = 30_000;
+    internal const int MaxJsonParts = 14;
+
+    internal static void WriteJson(TableEntity entity, string name, string json)
+    {
+        if (json.Length <= JsonPartLength)
+        {
+            entity[name] = json;
+            entity[name + "Parts"] = 0L;
+            return;
+        }
+        var parts = (json.Length + JsonPartLength - 1) / JsonPartLength;
+        if (parts > MaxJsonParts)
+            throw new InvalidOperationException(
+                $"MCP task {name.ToLowerInvariant()} is {json.Length} characters, above the {JsonPartLength * MaxJsonParts}-character task store limit.");
+        entity[name] = string.Empty;
+        entity[name + "Parts"] = (long)parts;
+        for (var i = 0; i < parts; i++)
+            entity[$"{name}_{i}"] = json.Substring(i * JsonPartLength, Math.Min(JsonPartLength, json.Length - i * JsonPartLength));
+    }
+
+    internal static string? ReadJson(TableEntity entity, string name)
+    {
+        var parts = entity.GetInt64(name + "Parts") ?? 0;
+        if (parts <= 0) return entity.GetString(name);
+        var builder = new System.Text.StringBuilder();
+        for (var i = 0; i < parts; i++)
+            builder.Append(entity.GetString($"{name}_{i}"));
+        return builder.ToString();
+    }
+
     private static McpTaskInfo MapToTaskInfo(TableEntity entity)
     {
         var status = Enum.Parse<McpTaskStatus>(entity.GetString("Status"));
@@ -163,8 +230,8 @@ public sealed class AzureTableMcpTaskStore : IMcpTaskStore
         var pollMs = entity.GetInt64("PollIntervalMs");
         var progressPct = entity.GetInt64("ProgressPercentage");
         var progressMsg = entity.GetString("ProgressMessage");
-        var resultJson = entity.GetString("Result");
-        var errorJson = entity.GetString("Error");
+        var resultJson = ReadJson(entity, "Result");
+        var errorJson = ReadJson(entity, "Error");
         var inputRequestsJson = entity.GetString("InputRequests");
 
         JsonElement? result = string.IsNullOrEmpty(resultJson) ? null : JsonDocument.Parse(resultJson).RootElement;

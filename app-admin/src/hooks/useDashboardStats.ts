@@ -34,7 +34,7 @@ export interface DashboardStats {
 }
 
 // Map numeric SalesOrderHeader.Status to display string
-// 1=In Process, 2=Approved, 3=Backordered, 4=Rejected, 5=Shipped, 6=Cancelled
+// 1=In Process, 2=Approved, 3=Backordered, 4=Rejected, 5=Shipped, 6=Cancelled, 7=Delivered
 export const ORDER_STATUS_LABELS: Record<number, string> = {
   1: "In Process",
   2: "Approved",
@@ -42,6 +42,7 @@ export const ORDER_STATUS_LABELS: Record<number, string> = {
   4: "Rejected",
   5: "Shipped",
   6: "Cancelled",
+  7: "Delivered",
 };
 
 export const getOrderStatusLabel = (status: number): string =>
@@ -55,29 +56,63 @@ interface DashboardCountsResponse {
   reviewsToModerate: number;
 }
 
-export const useDashboardStats = () => {
+export interface DashboardStatsOptions {
+  /** Persona holds sales.read (dashboard-counts route). */
+  counts: boolean;
+  /** Persona holds orders.read (recent orders via DAB). */
+  recentOrders: boolean;
+}
+
+const skipped = <T>(): PromiseSettledResult<T> => ({ status: "rejected", reason: "skipped" });
+
+export const useDashboardStats = ({ counts: loadCounts, recentOrders: loadRecent }: DashboardStatsOptions) => {
   return useQuery<DashboardStats>({
-    queryKey: ["dashboardStats"],
+    // Real-time handlers invalidate the ["dashboardStats"] prefix.
+    queryKey: ["dashboardStats", loadCounts, loadRecent],
+    enabled: loadCounts || loadRecent,
     queryFn: async () => {
-      const [countsRes, recentData] = await Promise.all([
-        fetch(`${getFunctionsApiUrl()}/api/reporting/dashboard-counts`).then(
-          (r) => {
-            if (!r.ok) throw new Error(`dashboard-counts HTTP ${r.status}`);
-            return r.json() as Promise<DashboardCountsResponse>;
-          },
-        ),
-        graphqlClient.request<{
-          salesOrderHeaders?: { items: DashboardOrder[] };
-        }>(GET_RECENT_ORDERS),
+      // Load KPI counts and recent orders independently so one failing source
+      // doesn't blank the whole dashboard. Sources the persona cannot read are skipped.
+      const [countsResult, recentResult] = await Promise.all([
+        loadCounts
+          ? Promise.allSettled([
+              fetch(`${getFunctionsApiUrl()}/api/reporting/dashboard-counts`).then((r) => {
+                if (!r.ok) throw new Error(`dashboard-counts HTTP ${r.status}`);
+                return r.json() as Promise<DashboardCountsResponse>;
+              }),
+            ]).then(([result]) => result)
+          : skipped<DashboardCountsResponse>(),
+        loadRecent
+          ? Promise.allSettled([
+              graphqlClient.request<{
+                salesOrderHeaders?: { items: DashboardOrder[] };
+              }>(GET_RECENT_ORDERS),
+            ]).then(([result]) => result)
+          : skipped<{ salesOrderHeaders?: { items: DashboardOrder[] } }>(),
       ]);
 
+      if (countsResult.status === "rejected" && recentResult.status === "rejected") {
+        throw loadCounts ? countsResult.reason : recentResult.reason;
+      }
+      if (loadCounts && countsResult.status === "rejected") {
+        console.error("Dashboard counts failed:", countsResult.reason);
+      }
+      if (loadRecent && recentResult.status === "rejected") {
+        console.error("Recent orders failed:", recentResult.reason);
+      }
+
+      const counts =
+        countsResult.status === "fulfilled" ? countsResult.value : undefined;
       return {
-        totalProducts: countsRes.totalProducts,
-        totalCustomers: countsRes.totalCustomers,
-        totalOrders: countsRes.totalOrders,
-        pendingOrders: countsRes.pendingOrders,
-        reviewsToModerate: countsRes.reviewsToModerate,
-        recentOrders: recentData.salesOrderHeaders?.items ?? [],
+        totalProducts: counts?.totalProducts ?? 0,
+        totalCustomers: counts?.totalCustomers ?? 0,
+        totalOrders: counts?.totalOrders ?? 0,
+        pendingOrders: counts?.pendingOrders ?? 0,
+        reviewsToModerate: counts?.reviewsToModerate ?? 0,
+        recentOrders:
+          recentResult.status === "fulfilled"
+            ? (recentResult.value.salesOrderHeaders?.items ?? [])
+            : [],
       };
     },
     staleTime: 2 * 60 * 1000,

@@ -11,11 +11,6 @@
 # =============================================================================
 source "$(dirname "$0")/lib/common.sh"
 
-# Set up shared project connections when running standalone.
-# The orchestrator sets FOUNDRY_CONNECTIONS_READY=1 before calling this script,
-# which skips the duplicate connection upserts.
-[[ "${FOUNDRY_CONNECTIONS_READY:-}" = "1" ]] || setup_shared_connections
-
 # ── Memory store ───────────────────────────────────────────────────────────────
 echo "Upserting memory store for admin-promotion-agent..."
 MEMORY_STORE=$(upsert_memory_store \
@@ -83,7 +78,8 @@ STRUCTURED_INPUTS='{
   "subcategoryName": {"type": "string", "description": "Optional display name of the target product subcategory.", "default_value": ""}
 }'
 
-AGENT_ID=$(upsert_agent "admin-promotion-agent" "Promotions & Offers Advisor" "$INSTRUCTIONS" "$MEMORY_STORE" "$DESCRIPTION" "$STARTER_PROMPTS" "$STRUCTURED_INPUTS")
+# Product and promotion data is supplied by the backend; this agent must not query MCP.
+AGENT_ID=$(AGENT_MODEL_DEPLOYMENT="$(content_model_deployment)" upsert_agent "admin-promotion-agent" "Promotions & Offers Advisor" "$INSTRUCTIONS" "$MEMORY_STORE" "$DESCRIPTION" "$STARTER_PROMPTS" "$STRUCTURED_INPUTS" "[]" "false")
 if [ -z "$AGENT_ID" ]; then error "Failed to create admin-promotion-agent"; exit 1; fi
 success "admin-promotion-agent created: $AGENT_ID"
 azd env set AI_AGENT_PROMOTION_ID "$AGENT_ID"

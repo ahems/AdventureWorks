@@ -21,9 +21,6 @@
     "size": "Size",
     "save": "Save {{percent}}%",
     "saveForLater": "Save for Later",
-    "saveLater": "Save for later",
-    "moveToWishlist": "Move to wishlist",
-    "moveAllToWishlist": "Move All to Wishlist",
     "moveToCart": "Move to Cart",
     "applyCoupon": "Apply Coupon",
     "couponCode": "Coupon Code",
@@ -34,6 +31,7 @@
     "estimatedTotal": "Estimated Total",
     "freeShipping": "Free Shipping on orders over $50",
     "cartUpdated": "Cart updated",
+    "retryGuestMerge": "Retry guest cart merge",
     "itemRemoved": "Item removed from cart",
     "clearCart": "Clear Cart",
     "confirmClear": "Are you sure you want to clear your cart?"

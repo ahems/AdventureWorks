@@ -313,8 +313,8 @@ public class OrderService
             FROM Sales.SalesOrderHeader soh
             INNER JOIN Sales.SalesOrderDetail sod ON soh.SalesOrderID = sod.SalesOrderID
             INNER JOIN Production.Product p ON sod.ProductID = p.ProductID
-            LEFT JOIN Production.ProductSubcategory psc ON p.ProductSubcategoryID = psc.ProductSubcategoryID
-            LEFT JOIN Production.ProductCategory pc ON psc.ProductCategoryID = pc.ProductCategoryID
+            LEFT JOIN Production.ProductSubcategory psc ON p.ProductSubcategoryID = psc.ProductSubcategoryID AND RTRIM(psc.CultureID) = 'en'
+            LEFT JOIN Production.ProductCategory pc ON psc.ProductCategoryID = pc.ProductCategoryID AND RTRIM(pc.CultureID) = 'en'
             WHERE soh.CustomerID = @CustomerId
             AND pc.ProductCategoryID IS NOT NULL
             GROUP BY pc.ProductCategoryID, pc.Name
@@ -331,8 +331,8 @@ public class OrderService
             SELECT TOP {limit} p.ProductID, p.Name, p.ListPrice, pc.Name as CategoryName,
                    COALESCE(p.Color, 'N/A') as Color
             FROM Production.Product p
-            LEFT JOIN Production.ProductSubcategory psc ON p.ProductSubcategoryID = psc.ProductSubcategoryID
-            LEFT JOIN Production.ProductCategory pc ON psc.ProductCategoryID = pc.ProductCategoryID
+            LEFT JOIN Production.ProductSubcategory psc ON p.ProductSubcategoryID = psc.ProductSubcategoryID AND RTRIM(psc.CultureID) = 'en'
+            LEFT JOIN Production.ProductCategory pc ON psc.ProductCategoryID = pc.ProductCategoryID AND RTRIM(pc.CultureID) = 'en'
             WHERE pc.ProductCategoryID IN @CategoryIds
             AND p.ProductID NOT IN (
                 SELECT DISTINCT sod.ProductID
@@ -445,15 +445,36 @@ public class OrderService
     /// <summary>
     /// Updates the status of a sales order in Sales.SalesOrderHeader.
     /// </summary>
+    /// <param name="salesOrderId">Order to update.</param>
+    /// <param name="status">New order status.</param>
     /// <returns>Number of rows affected (0 or 1).</returns>
-    public async Task<int> UpdateOrderStatusAsync(int salesOrderId, byte status)
+    /// <param name="expectedCurrentStatuses">
+    /// When supplied, the update only applies if the order is currently in one of these
+    /// statuses, so stale or duplicate queue messages cannot regress or repeat a transition.
+    /// </param>
+    public virtual async Task<int> UpdateOrderStatusAsync(
+        int salesOrderId, byte status, IReadOnlyCollection<byte>? expectedCurrentStatuses = null)
     {
         using var connection = await GetConnectionAsync();
-        // Guard: do not overwrite a terminal status (Rejected=4, Cancelled=6, Delivered=7).
-        // Shipped (5) is no longer guarded here — the delivery timer must be able to
-        // transition 5→7.  Rejected, Cancelled, and Delivered are true terminals.
-        // Also sets ShipDate when transitioning to Shipped (5) so the delivery timer
-        // has a reliable timestamp to base the delivery window on.
+        if (expectedCurrentStatuses is { Count: > 0 })
+        {
+            const string guardedSql = @"
+            UPDATE Sales.SalesOrderHeader
+            SET    Status       = @Status,
+                   ShipDate     = CASE WHEN @Status = 5 AND ShipDate IS NULL THEN GETDATE() ELSE ShipDate END,
+                   ModifiedDate = GETDATE()
+            WHERE  SalesOrderID = @SalesOrderId
+              AND  Status NOT IN (4, 6, 7)
+              AND  Status IN @Expected";
+            return await connection.ExecuteAsync(guardedSql, new
+            {
+                SalesOrderId = salesOrderId,
+                Status = status,
+                Expected = expectedCurrentStatuses.Select(s => (int)s).ToArray(),
+            });
+        }
+        // Preserve terminal statuses. Stamp ShipDate on shipment so delivery
+        // processing can calculate when the order is eligible.
         const string sql = @"
             UPDATE Sales.SalesOrderHeader
             SET    Status       = @Status,
@@ -462,6 +483,17 @@ public class OrderService
             WHERE  SalesOrderID = @SalesOrderId
               AND  Status NOT IN (4, 6, 7)";
         return await connection.ExecuteAsync(sql, new { SalesOrderId = salesOrderId, Status = status });
+    }
+
+    /// <summary>
+    /// Returns the current Status of a sales order, or null when the order does not exist.
+    /// </summary>
+    public virtual async Task<byte?> GetOrderStatusAsync(int salesOrderId)
+    {
+        using var connection = await GetConnectionAsync();
+        return await connection.QuerySingleOrDefaultAsync<byte?>(
+            "SELECT Status FROM Sales.SalesOrderHeader WHERE SalesOrderID = @SalesOrderId",
+            new { SalesOrderId = salesOrderId });
     }
 
     /// <summary>
@@ -479,6 +511,21 @@ public class OrderService
             WHERE soh.SalesOrderID = @SalesOrderId
             ORDER BY ea.EmailAddressID";
         var row = await connection.QueryFirstOrDefaultAsync<(int CustomerId, int EmailAddressId)>(sql, new { SalesOrderId = salesOrderId });
+        return row.CustomerId != 0 ? row : null;
+    }
+
+    /// <summary>
+    /// Reads the order fields post-checkout processing needs when a Change Event Streaming event
+    /// did not carry them (for example a split or truncated message). Returns null when the order is gone.
+    /// </summary>
+    public async Task<(int CustomerId, bool OnlineOrderFlag)?> GetOrderPlacementInfoAsync(int salesOrderId)
+    {
+        using var connection = await GetConnectionAsync();
+        const string sql = @"
+            SELECT CustomerID AS CustomerId, OnlineOrderFlag
+            FROM Sales.SalesOrderHeader
+            WHERE SalesOrderID = @SalesOrderId";
+        var row = await connection.QueryFirstOrDefaultAsync<(int CustomerId, bool OnlineOrderFlag)>(sql, new { SalesOrderId = salesOrderId });
         return row.CustomerId != 0 ? row : null;
     }
 
@@ -576,14 +623,39 @@ public class OrderService
     }
 
     /// <summary>
-    /// Promotes all Shipped (Status=5) orders whose ship date has elapsed the configured
-    /// delivery window to Delivered (Status=7).  B2C and B2B orders use separate minimum
-    /// day thresholds.  Falls back to ModifiedDate when ShipDate is NULL so that orders
-    /// shipped before the ShipDate-on-ship fix are also handled correctly.
+    /// Normalizes a configured delivery window so min is at least 0 and max is at least min.
+    /// </summary>
+    public static (int Min, int Max) NormalizeDeliveryWindow(int minDays, int maxDays)
+    {
+        var min = Math.Max(0, minDays);
+        return (min, Math.Max(min, maxDays));
+    }
+
+    /// <summary>
+    /// Deterministic per-order delivery threshold within the inclusive [min, max] window.
+    /// Mirrors the SQL used by <see cref="MarkOrdersAsDeliveredAsync"/>, so every order is
+    /// delivered no earlier than min days and no later than max days after shipping.
+    /// </summary>
+    public static int DeliveryThresholdDays(int salesOrderId, int minDays, int maxDays)
+    {
+        var (min, max) = NormalizeDeliveryWindow(minDays, maxDays);
+        return min + (int)((uint)salesOrderId % (uint)(max - min + 1));
+    }
+
+    /// <summary>
+    /// Promotes all Shipped (Status=5) orders whose ship date has elapsed their delivery
+    /// threshold to Delivered (Status=7). Each order's threshold is a deterministic value
+    /// in its order type's [min, max] window (see <see cref="DeliveryThresholdDays"/>), so
+    /// deliveries spread across the window and none exceed the max. Falls back to
+    /// ModifiedDate when ShipDate is NULL so that orders shipped before the
+    /// ShipDate-on-ship fix are also handled correctly.
     /// </summary>
     /// <returns>SalesOrderIDs that were promoted to Delivered.</returns>
-    public async Task<IReadOnlyList<int>> MarkOrdersAsDeliveredAsync(int minDaysB2C, int minDaysB2B)
+    public async Task<IReadOnlyList<int>> MarkOrdersAsDeliveredAsync(
+        int minDaysB2C, int maxDaysB2C, int minDaysB2B, int maxDaysB2B)
     {
+        var (minB2C, maxB2C) = NormalizeDeliveryWindow(minDaysB2C, maxDaysB2C);
+        var (minB2B, maxB2B) = NormalizeDeliveryWindow(minDaysB2B, maxDaysB2B);
         using var connection = await GetConnectionAsync();
         const string sql = @"
             UPDATE Sales.SalesOrderHeader
@@ -593,11 +665,17 @@ public class OrderService
             WHERE  Status = 5
               AND (
                     (OnlineOrderFlag = 1
-                     AND ISNULL(ShipDate, ModifiedDate) <= DATEADD(day, -@MinDaysB2C, GETDATE()))
+                     AND ISNULL(ShipDate, ModifiedDate) <= DATEADD(day,
+                         -(@MinDaysB2C + SalesOrderID % (@MaxDaysB2C - @MinDaysB2C + 1)), GETDATE()))
                  OR (OnlineOrderFlag = 0
-                     AND ISNULL(ShipDate, ModifiedDate) <= DATEADD(day, -@MinDaysB2B, GETDATE()))
+                     AND ISNULL(ShipDate, ModifiedDate) <= DATEADD(day,
+                         -(@MinDaysB2B + SalesOrderID % (@MaxDaysB2B - @MinDaysB2B + 1)), GETDATE()))
               )";
-        var ids = await connection.QueryAsync<int>(sql, new { MinDaysB2C = minDaysB2C, MinDaysB2B = minDaysB2B });
+        var ids = await connection.QueryAsync<int>(sql, new
+        {
+            MinDaysB2C = minB2C, MaxDaysB2C = maxB2C,
+            MinDaysB2B = minB2B, MaxDaysB2B = maxB2B,
+        });
         return ids.ToList();
     }
 }

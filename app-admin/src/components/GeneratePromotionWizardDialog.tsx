@@ -43,14 +43,16 @@ const OFFER_CATEGORIES_WITHOUT_NO_DISCOUNT = OFFER_CATEGORIES.filter(
 
 interface GeneratePromotionWizardDialogProps {
   existingOffers: SpecialOffer[];
+  /** Opens the wizard on mount, e.g. from a `?wizard=generate` deep link. */
+  defaultOpen?: boolean;
 }
 
 type Step = "configure" | "running" | "review" | "refining";
 
 const GeneratePromotionWizardDialog: React.FC<
   GeneratePromotionWizardDialogProps
-> = ({ existingOffers }) => {
-  const [isOpen, setIsOpen] = useState(false);
+> = ({ existingOffers, defaultOpen = false }) => {
+  const [isOpen, setIsOpen] = useState(defaultOpen);
   const [step, setStep] = useState<Step>("configure");
 
   // Configure step state
@@ -485,8 +487,8 @@ const GeneratePromotionWizardDialog: React.FC<
                   AI is analysing your catalogue…
                 </p>
                 <p className="font-doodle text-sm text-doodle-text/60">
-                  Checking inventory levels and 90-day sales data via the MCP
-                  server, then selecting the best products and discount for a{" "}
+                  Checking live inventory levels and 90-day sales data, then
+                  selecting the best products and discount for a{" "}
                   <em>{selectedType}</em> promotion.
                 </p>
               </div>

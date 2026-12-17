@@ -12,6 +12,8 @@ import { Users, HardHat, Clock, AlertCircle, Activity, MapPin, ChevronRight } fr
 import { fetchWorkforce, fetchWorkforceDetail, type WorkforceSnapshot, type WorkerStatus } from '@/services/planningApi';
 import { fetchActiveOperations, type ActiveOperation } from '@/services/api';
 import LocationCapabilityPanel from '@/components/workforce/LocationCapabilityPanel';
+import { RosterCoverageBanner, RosterHrReview, RosterStatusBadge } from '@/components/workforce/RosterStatus';
+import { localIsoDate, useManufacturingRoster } from '@/hooks/useManufacturingRoster';
 
 const statusColors: Record<string, string> = {
   'available': 'bg-green-100 text-green-800',
@@ -22,24 +24,26 @@ const statusColors: Record<string, string> = {
 
 const WorkforcePage: React.FC = () => {
   const [tab, setTab] = useState('overview');
+  const [reviewDate, setReviewDate] = useState(localIsoDate);
 
   const { data: snapshot, isLoading: snapshotLoading } = useQuery({
     queryKey: ['workforce'],
     queryFn: fetchWorkforce,
-    refetchInterval: 60_000,
   });
 
   const { data: workers, isLoading: workersLoading } = useQuery({
     queryKey: ['workforce-detail'],
     queryFn: fetchWorkforceDetail,
-    refetchInterval: 60_000,
   });
 
   const { data: activeOps } = useQuery({
     queryKey: ['active-operations'],
     queryFn: fetchActiveOperations,
-    refetchInterval: 60_000,
   });
+
+  const today = localIsoDate();
+  const { byWorker: rosterByWorker } = useManufacturingRoster(today);
+  const { data: roster, isLoading: rosterLoading, error: rosterError } = useManufacturingRoster(reviewDate);
 
   const workersWithLiveAssignments = useMemo(() => {
     if (!workers) return [] as WorkerStatus[];
@@ -143,6 +147,17 @@ const WorkforcePage: React.FC = () => {
         </h1>
         <p className="text-muted-foreground text-sm mt-1">185 manufacturing employees across 7 production stations — shift-aware availability</p>
       </div>
+
+      <section className="space-y-2" aria-label="Published roster coverage">
+        <label className="flex items-center gap-2 text-sm font-medium">
+          Published roster coverage
+          <input type="date" className="rounded border bg-background px-2 py-1" value={reviewDate}
+            onChange={(e) => setReviewDate(e.target.value || today)} />
+        </label>
+        <RosterCoverageBanner roster={roster} isLoading={rosterLoading} />
+        {rosterError && <p role="alert">{rosterError.message}</p>}
+        {roster && <RosterHrReview key={roster.date} roster={roster} />}
+      </section>
 
       {usingLiveFallback && (
         <Card className="border-primary/20 bg-primary/5">
@@ -258,7 +273,6 @@ const WorkforcePage: React.FC = () => {
                               <TableHead>Title</TableHead>
                               <TableHead>Status</TableHead>
                               <TableHead>Current Work Order</TableHead>
-                              <TableHead className="text-right">Rate/hr</TableHead>
                             </TableRow>
                           </TableHeader>
                           <TableBody>
@@ -267,12 +281,14 @@ const WorkforcePage: React.FC = () => {
                                 <TableCell className="font-medium">{w.name}</TableCell>
                                 <TableCell className="text-sm text-muted-foreground">{w.jobTitle}</TableCell>
                                 <TableCell>
-                                  <Badge className={`${statusColors[w.status] || ''} text-xs`}>{w.status}</Badge>
+                                  <div className="flex flex-wrap items-center gap-1">
+                                    <Badge className={`${statusColors[w.status] || ''} text-xs`}>{w.status}</Badge>
+                                    <RosterStatusBadge entry={rosterByWorker.get(w.employeeId)} />
+                                  </div>
                                 </TableCell>
                                 <TableCell className="text-sm">
                                   {renderWoLink(w)}
                                 </TableCell>
-                                <TableCell className="text-right font-mono">${w.hourlyRate.toFixed(2)}</TableCell>
                               </TableRow>
                             ))}
                           </TableBody>
@@ -325,7 +341,6 @@ const WorkforcePage: React.FC = () => {
                       <TableHead>Shift</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead>Current Work</TableHead>
-                      <TableHead className="text-right">Rate/hr</TableHead>
                       <TableHead className="text-right">Tenure</TableHead>
                       <TableHead className="text-right">Scrap ×</TableHead>
                     </TableRow>
@@ -338,12 +353,14 @@ const WorkforcePage: React.FC = () => {
                         <TableCell className="text-sm">{w.locationName}</TableCell>
                         <TableCell className="text-sm">{w.shiftName}</TableCell>
                         <TableCell>
-                          <Badge className={`${statusColors[w.status] || ''} text-xs`}>{w.status}</Badge>
+                          <div className="flex flex-wrap items-center gap-1">
+                            <Badge className={`${statusColors[w.status] || ''} text-xs`}>{w.status}</Badge>
+                            <RosterStatusBadge entry={rosterByWorker.get(w.employeeId)} />
+                          </div>
                         </TableCell>
                         <TableCell className="text-sm">
                           {renderWoLink(w)}
                         </TableCell>
-                        <TableCell className="text-right font-mono">${w.hourlyRate.toFixed(2)}</TableCell>
                         <TableCell className="text-right font-mono">{w.tenureYears.toFixed(1)}y</TableCell>
                         <TableCell className="text-right font-mono">{w.scrapRateMultiplier.toFixed(2)}×</TableCell>
                       </TableRow>

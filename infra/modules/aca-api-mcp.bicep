@@ -7,16 +7,37 @@ param containerAppEnvId string
 param bootstrapImage string = 'mcr.microsoft.com/dotnet/aspnet:10.0'
 param apiFunctionsUrl string
 @minValue(0)
-@maxValue(25)
+@maxValue(1)
 param minReplica int = 0
-@minValue(0)
-@maxValue(25)
-param maxReplica int = 3
+// api-mcp keeps OAuth state in process memory: the OpenIddict store, the single-use
+// authorization-code/assertion replay cache (OneTimeUseCache), the /token and /login rate
+// limiters and the login-cookie Data Protection keys. A second replica would accept a
+// replayed code, split rate-limit budgets and reject cookies issued by its peer, so the
+// app is capped at one replica. Scale-to-zero (min 0) is kept for cost: issued access and
+// refresh tokens are self-contained and signed with the Key Vault key, so only a sign-in
+// still in progress during an idle scale-in has to be restarted.
+@minValue(1)
+@maxValue(1)
+param maxReplica int = 1
 @secure()
 param revisionSuffix string
 @secure()
 param sqlConnectionString string
 param aiFoundryEndpoint string
+param storageAccountName string
+
+@description('Managed environment default domain, used to derive this app FQDN for the OAuth issuer/resource without a self-reference.')
+param containerAppEnvDefaultDomain string = ''
+
+@description('Key Vault URI holding the RSA signing certificate. When empty, api-mcp uses an ephemeral dev key.')
+param keyVaultUri string = ''
+
+@description('Name of the signing certificate/secret in Key Vault.')
+param signingCertificateName string = 'mcp-signing'
+
+// Canonical public base URL (issuer) for the OAuth authorization server. Derived from the
+// deployed FQDN; never a hard-coded hostname. The resource identifier is this + "/mcp".
+var apiMcpPublicBaseUrl = empty(containerAppEnvDefaultDomain) ? '' : 'https://${apiMcpName}.${containerAppEnvDefaultDomain}'
 
 resource azidentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' existing = {
   name: identityName
@@ -101,6 +122,10 @@ resource apiMcp 'Microsoft.App/containerApps@2024-03-01' = {
               value: azidentity.properties.clientId
             }
             {
+              name: 'AzureWebJobsStorage__accountName'
+              value: storageAccountName
+            }
+            {
               name: 'AZURE_OPENAI_ENDPOINT'
               value: aiFoundryEndpoint
             }
@@ -111,6 +136,38 @@ resource apiMcp 'Microsoft.App/containerApps@2024-03-01' = {
             {
               name: 'ASPNETCORE_URLS'
               value: 'http://+:8080'
+            }
+            {
+              name: 'MCP_PUBLIC_BASE_URL'
+              value: apiMcpPublicBaseUrl
+            }
+            {
+              name: 'MCP_SIGNING_KEY_VAULT_URI'
+              value: keyVaultUri
+            }
+            {
+              name: 'MCP_KEYVAULT_MANAGED_IDENTITY_CLIENT_ID'
+              value: azidentity.properties.clientId
+            }
+            {
+              name: 'MCP_SIGNING_CERTIFICATE_NAME'
+              value: signingCertificateName
+            }
+            {
+              // Entra tenant whose managed-identity assertions may be exchanged for a
+              // service MCP token (urn:adventureworks:params:oauth:grant-type:managed-identity).
+              name: 'MCP_ENTRA_TENANT_ID'
+              value: subscription().tenantId
+            }
+            {
+              // Allow-list of managed-identity object ids (the shared runtime identity used
+              // by api-functions) trusted to obtain a service MCP token for AI agents.
+              name: 'MCP_TRUSTED_SERVICE_PRINCIPAL_IDS'
+              value: azidentity.properties.principalId
+            }
+            {
+              name: 'MCP_FUNCTIONS_PRINCIPAL_ID'
+              value: azidentity.properties.principalId
             }
           ]
         }

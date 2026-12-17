@@ -413,6 +413,35 @@ END;
 
 GO
 
+-- Step 17b: Review moderation outcome (Azure OpenAI Decisions gate)
+-- pending  = not yet decided (public); approved = published by staff or the AI job (public);
+-- held     = needs human review (hidden from customers); rejected = spam/abuse (hidden).
+
+IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'[Production].[ProductReview]') AND name = 'ModerationStatus')
+BEGIN
+    ALTER TABLE [Production].[ProductReview]
+    ADD [ModerationStatus] NVARCHAR(10) NOT NULL
+            CONSTRAINT [DF_ProductReview_ModerationStatus] DEFAULT (N'pending')
+            CONSTRAINT [CK_ProductReview_ModerationStatus]
+                CHECK ([ModerationStatus] IN (N'pending', N'approved', N'held', N'rejected')),
+        [ModerationConfidence] DECIMAL(5,4) NULL,
+        [ModerationReason] NVARCHAR(100) NULL;
+
+    PRINT 'ProductReview moderation outcome columns added';
+END
+ELSE
+BEGIN
+    PRINT 'ProductReview moderation outcome columns already exist - skipping';
+END;
+
+GO
+
+UPDATE [Production].[ProductReview]
+SET [ModerationStatus] = N'approved'
+WHERE [IsModerated] = 1 AND [ModerationStatus] = N'pending';
+
+GO
+
 -- Step 18: Create Production.ProductReviewReply table
 -- Stores optional staff replies to product reviews, linked 1:many to ProductReview.
 -- No CultureID: replies are always written in the language of the original review.

@@ -47,6 +47,7 @@ public class ReviewService
                 ModifiedDate
             FROM Production.ProductReview
             WHERE ProductID = @ProductId
+              AND ModerationStatus NOT IN (N'held', N'rejected')
             ORDER BY ReviewDate DESC",
             new { ProductId = productId });
 
@@ -201,6 +202,7 @@ public class ReviewService
                 ON pmpdc.ProductDescriptionID = pd.ProductDescriptionID
             WHERE p.FinishedGoodsFlag = 1
               AND pr.CommentsEmbedding IS NOT NULL
+              AND pr.ModerationStatus NOT IN (N'held', N'rejected')
               AND pmpdc.CultureID = @CultureId
             ORDER BY VECTOR_DISTANCE('cosine', pr.CommentsEmbedding, CAST(@QueryEmbedding AS VECTOR(1536)))";
 

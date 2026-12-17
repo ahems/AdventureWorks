@@ -20,8 +20,7 @@ public record WarehouseWorkerStatus(
     string  Status,             // "available" | "working" | "off-shift" | "unavailable"
     string? CurrentOperationId,
     string? CurrentOperation,
-    double  HourlyRate,
-    double  TenureYears);
+    double  TenureYears);       // pay stays server-side for costing
 
 public record WarehouseWorkerSnapshot(
     int TotalWorkers,
@@ -274,14 +273,14 @@ public class WarehouseService
         string tableServiceUri,
         string queueServiceUri,
         BankService? bank,
-        ILogger<WarehouseService> logger)
+        ILogger<WarehouseService> logger,
+        WebPubSubService publisher)
     {
         _connectionString = connectionString;
         _bank             = bank;
         _logger           = logger;
 
-        var tableSvc  = new TableServiceClient(new Uri(tableServiceUri), new DefaultAzureCredential());
-        _tableClient  = tableSvc.GetTableClient(TABLE_NAME);
+        _tableClient = new NotifyingTableClient(new Uri(tableServiceUri), TABLE_NAME, new DefaultAzureCredential(), publisher, "warehouse");
 
         var queueSvc  = new QueueServiceClient(new Uri(queueServiceUri), new DefaultAzureCredential());
         _queueClient              = queueSvc.GetQueueClient(QUEUE_NAME);
@@ -512,6 +511,7 @@ public class WarehouseService
         // Self-reschedule if not yet due
         if (msg.ScheduledCompletionUtc > DateTime.UtcNow.AddSeconds(2))
         {
+            BackgroundWorkTelemetry.Outcome("retrying");
             var delay = msg.ScheduledCompletionUtc - DateTime.UtcNow;
             await EnqueueMessageAsync(msg, visibilityDelay: delay);
             return;
@@ -531,26 +531,24 @@ public class WarehouseService
         // Record damage event and debit bank if damage occurred
         if (isDamaged)
         {
+            BackgroundWorkTelemetry.Outcome(isTotalLoss ? "failed" : "partial");
             double writeOffValue = damagedUnits * msg.ProductStandardCost;
             await RecordDamageEventAsync(msg, damagedUnits, reasonId, reasonName, isTotalLoss, writeOffValue);
 
             if (_bank != null && writeOffValue > 0)
             {
-                try
-                {
-                    await _bank.InitializeAsync();
-                    await _bank.PostTransactionAsync(new BankTransactionRequest(
-                        CurrencyCode:    "USD",
-                        Amount:          -(decimal)writeOffValue,
-                        Description:     $"Warehouse damage ({msg.OperationType}): {msg.ProductName} " +
-                                         $"({damagedUnits} unit(s)) — {reasonName}",
-                        ReferenceId:     $"WH-DMG-{msg.OperationId}",
-                        TransactionType: "purchase"));
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "Failed to post damage write-off to bank for op {OperationId}", msg.OperationId);
-                }
+                await _bank.TryPostAsync(new BankTransactionRequest(
+                    CurrencyCode:    "USD",
+                    Amount:          -(decimal)writeOffValue,
+                    Description:     $"Warehouse damage ({msg.OperationType}): {msg.ProductName} " +
+                                     $"({damagedUnits} unit(s)) — {reasonName}",
+                    ReferenceId:     $"WH-DMG-{msg.OperationId}",
+                    Category:        CashCategories.WarehouseDamage,
+                    TransactionType: "write-off",
+                    SourceType:      "Warehouse",
+                    ProductId:       msg.ProductId,
+                    LocationId:      WAREHOUSE_LOCATION_ID,
+                    EmployeeId:      msg.AssignedEmployeeId));
             }
         }
 
@@ -562,25 +560,22 @@ public class WarehouseService
             // Payroll bank debit
             if (_bank != null && msg.AssignedHourlyRate > 0)
             {
-                try
+                double durationHours = (msg.ScheduledCompletionUtc - msg.ScheduledStartUtc).TotalHours;
+                double payroll = durationHours * msg.AssignedHourlyRate;
+                if (payroll > 0)
                 {
-                    double durationHours = (msg.ScheduledCompletionUtc - msg.ScheduledStartUtc).TotalHours;
-                    double payroll = durationHours * msg.AssignedHourlyRate;
-                    if (payroll > 0)
-                    {
-                        await _bank.InitializeAsync();
-                        await _bank.PostTransactionAsync(new BankTransactionRequest(
-                            CurrencyCode:    "USD",
-                            Amount:          -(decimal)payroll,
-                            Description:     $"Warehouse payroll ({msg.OperationType}): {msg.AssignedWorkerName} " +
-                                             $"— {msg.ProductName}",
-                            ReferenceId:     $"WH-{msg.OperationId}",
-                            TransactionType: "payroll"));
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "Failed to post warehouse payroll for op {OperationId}", msg.OperationId);
+                    await _bank.TryPostAsync(new BankTransactionRequest(
+                        CurrencyCode:    "USD",
+                        Amount:          -(decimal)payroll,
+                        Description:     $"Warehouse payroll ({msg.OperationType}): {msg.AssignedWorkerName} " +
+                                         $"— {msg.ProductName}",
+                        ReferenceId:     $"WH-{msg.OperationId}",
+                        Category:        CashCategories.Payroll,
+                        TransactionType: "payroll",
+                        SourceType:      "Warehouse",
+                        ProductId:       msg.ProductId,
+                        LocationId:      WAREHOUSE_LOCATION_ID,
+                        EmployeeId:      msg.AssignedEmployeeId));
                 }
             }
         }
@@ -645,7 +640,7 @@ public class WarehouseService
     {
         var payload = System.Text.Json.JsonSerializer.Serialize(new { SalesOrderID = salesOrderId, Status = 5 });
         var bytes   = System.Text.Encoding.UTF8.GetBytes(payload);
-        await _orderStatusQueueClient.SendMessageAsync(Convert.ToBase64String(bytes));
+        await _orderStatusQueueClient.SendObservedMessageAsync(Convert.ToBase64String(bytes));
         _logger.LogInformation("Warehouse: all picks complete for SalesOrder-{SalesOrderId} — enqueued Status=5", salesOrderId);
     }
 
@@ -846,6 +841,7 @@ public class WarehouseService
     {
         var byShift = new Dictionary<int, (string name, int total, int avail, int working, int offShift)>();
         int total = 0, working = 0, available = 0, offShift = 0, unavailable = 0;
+        var overlay = await WorkforceRosterOverlay.GetAsync(_connectionString, _logger);
 
         await foreach (var e in _tableClient.QueryAsync<TableEntity>(
             filter: $"PartitionKey eq '{PART_WORKFORCE}'"))
@@ -853,7 +849,7 @@ public class WarehouseService
             total++;
             int shiftId    = e.GetInt32("ShiftId") ?? 1;
             string shiftName = e.GetString("ShiftName") ?? "Day";
-            string status  = GetEffectiveWorkerStatus(e);
+            string status  = GetEffectiveWorkerStatus(e, overlay);
 
             if (!byShift.ContainsKey(shiftId))
                 byShift[shiftId] = (shiftName, 0, 0, 0, 0);
@@ -882,10 +878,11 @@ public class WarehouseService
     public async Task<List<WarehouseWorkerStatus>> GetWorkersDetailAsync()
     {
         var result = new List<WarehouseWorkerStatus>();
+        var overlay = await WorkforceRosterOverlay.GetAsync(_connectionString, _logger);
         await foreach (var e in _tableClient.QueryAsync<TableEntity>(
             filter: $"PartitionKey eq '{PART_WORKFORCE}'"))
         {
-            string status = GetEffectiveWorkerStatus(e);
+            string status = GetEffectiveWorkerStatus(e, overlay);
             result.Add(new WarehouseWorkerStatus(
                 EmployeeId:         int.TryParse(e.RowKey, out int eid) ? eid : 0,
                 Name:               e.GetString("FullName") ?? "",
@@ -895,7 +892,6 @@ public class WarehouseService
                 Status:             status,
                 CurrentOperationId: status == "working" ? e.GetString("CurrentOperationId") : null,
                 CurrentOperation:   status == "working" ? e.GetString("CurrentOperation") : null,
-                HourlyRate:         e.GetDouble("HourlyRate") ?? 18.0,
                 TenureYears:        e.GetDouble("TenureYears") ?? 0));
         }
         return result.OrderBy(w => w.ShiftId).ThenBy(w => w.Name).ToList();
@@ -907,10 +903,11 @@ public class WarehouseService
         string operationId, string operationType)
     {
         var workers = new List<TableEntity>();
+        var overlay = await WorkforceRosterOverlay.GetAsync(_connectionString, _logger);
         await foreach (var e in _tableClient.QueryAsync<TableEntity>(
             filter: $"PartitionKey eq '{PART_WORKFORCE}'"))
         {
-            if (GetEffectiveWorkerStatus(e) == "available")
+            if (GetEffectiveWorkerStatus(e, overlay) == "available")
                 workers.Add(e);
         }
 
@@ -1346,6 +1343,7 @@ public class WarehouseService
             FROM Production.Product p
             LEFT JOIN Production.ProductSubcategory ps
                 ON p.ProductSubcategoryID = ps.ProductSubcategoryID
+                AND RTRIM(ps.CultureID) = 'en'
             WHERE p.ProductID = @ProductId
             ORDER BY ps.ProductSubcategoryID",
             new { ProductId = productId });
@@ -1387,7 +1385,7 @@ public class WarehouseService
     {
         string json   = JsonSerializer.Serialize(msg);
         string base64 = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(json));
-        await _queueClient.SendMessageAsync(base64, visibilityTimeout: visibilityDelay);
+        await _queueClient.SendObservedMessageAsync(base64, visibilityTimeout: visibilityDelay);
     }
 
     // ── Private: entity mappers ───────────────────────────────────────────────
@@ -1425,9 +1423,12 @@ public class WarehouseService
             Note:           e.GetString("Note"));
     }
 
-    private static string GetEffectiveWorkerStatus(TableEntity e)
+    // Approved People time off makes a warehouse worker unassignable ("on-leave").
+    private static string GetEffectiveWorkerStatus(TableEntity e, RosterOverlaySnapshot? overlay = null)
     {
         string stored = e.GetString("Status") ?? "available";
+        if (stored != "working" && overlay != null && int.TryParse(e.RowKey, out var beid) && overlay.OnLeave.Contains(beid))
+            return "on-leave";
         if (stored == "working")
         {
             // Auto-release if safety timeout expired

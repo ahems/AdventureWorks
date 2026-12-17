@@ -96,6 +96,7 @@ public class SupplyChainService
     private const string TABLE_NAME           = "awSupplyChain";
     private const string PART_STOCK           = "stock";
     private const string PART_PENDING_INJECTED = "pending-injected";
+    private const string PART_REPLAYED_APPROVED = "replayed-approved";
 
     internal const string QUEUE_NAME = "supply-chain-orders-queue";
 
@@ -141,7 +142,8 @@ public class SupplyChainService
         ILogger<SupplyChainService> logger,
         TelemetryClient telemetry,
         BankService? bank = null,
-        WarehouseService? warehouse = null)
+        WarehouseService? warehouse = null,
+        WebPubSubService? publisher = null)
     {
         _connectionString = connectionString;
         _simTimeScale     = simTimeScale;
@@ -152,7 +154,8 @@ public class SupplyChainService
         _warehouse        = warehouse;
 
         var svc = new TableServiceClient(new Uri(tableServiceUri), new DefaultAzureCredential());
-        _tableClient = svc.GetTableClient(TABLE_NAME);
+        _tableClient = publisher == null ? svc.GetTableClient(TABLE_NAME)
+            : new NotifyingTableClient(new Uri(tableServiceUri), TABLE_NAME, new DefaultAzureCredential(), publisher, "supply-chain");
     }
 
     // ── Vendor loading (replaces static list) ────────────────────────────────
@@ -193,8 +196,7 @@ public class SupplyChainService
             INNER JOIN Purchasing.ProductVendor pv
                 ON v.BusinessEntityID = pv.BusinessEntityID
             INNER JOIN Production.Product p ON pv.ProductID = p.ProductID
-            INNER JOIN Production.BillOfMaterials bom
-                ON bom.ComponentID = p.ProductID AND bom.EndDate IS NULL
+            CROSS APPLY (SELECT TOP 1 1 AS IsComponent FROM Production.BillOfMaterials b WHERE b.ComponentID = p.ProductID AND b.EndDate IS NULL) bom
             LEFT JOIN (
                 SELECT poh.VendorID,
                        poh.ShipMethodID,
@@ -320,6 +322,7 @@ public class SupplyChainService
                 var historicalStock = await GetHistoricalStockLevelsAsync();
 
                 int seededFromHistory = 0, seededFromFormula = 0;
+                var stockBatch = new List<TableTransactionAction>(100);
 
                 foreach (var vp in vendorProducts)
                 {
@@ -368,8 +371,15 @@ public class SupplyChainService
                         ["CurrentStock"]    = initStock,
                         ["MaxStock"]        = maxStock,
                     };
-                    await _tableClient.UpsertEntityAsync(entity);
+                    stockBatch.Add(new TableTransactionAction(TableTransactionActionType.UpsertMerge, entity));
+                    if (stockBatch.Count == 100)
+                    {
+                        await _tableClient.SubmitTransactionAsync(stockBatch);
+                        stockBatch.Clear();
+                    }
                 }
+                if (stockBatch.Count > 0)
+                    await _tableClient.SubmitTransactionAsync(stockBatch);
 
                 _logger.LogInformation(
                     "Supply chain initialized: {VendorCount} vendors, {ProductCount} vendor-product pairs " +
@@ -443,8 +453,7 @@ public class SupplyChainService
             INNER JOIN Purchasing.PurchaseOrderDetail pod ON poh.PurchaseOrderID = pod.PurchaseOrderID
             INNER JOIN Purchasing.Vendor v ON poh.VendorID = v.BusinessEntityID
             INNER JOIN Production.Product p ON pod.ProductID = p.ProductID
-            INNER JOIN Production.BillOfMaterials bom
-                ON bom.ComponentID = p.ProductID AND bom.EndDate IS NULL
+            CROSS APPLY (SELECT TOP 1 1 AS IsComponent FROM Production.BillOfMaterials b WHERE b.ComponentID = p.ProductID AND b.EndDate IS NULL) bom
             WHERE poh.Status = 1
               AND v.ActiveFlag = 1
               AND p.MakeFlag = 0
@@ -479,8 +488,7 @@ public class SupplyChainService
             INNER JOIN Purchasing.PurchaseOrderDetail pod ON poh.PurchaseOrderID = pod.PurchaseOrderID
             INNER JOIN Purchasing.Vendor v ON poh.VendorID = v.BusinessEntityID
             INNER JOIN Production.Product p ON pod.ProductID = p.ProductID
-            INNER JOIN Production.BillOfMaterials bom
-                ON bom.ComponentID = p.ProductID AND bom.EndDate IS NULL
+            CROSS APPLY (SELECT TOP 1 1 AS IsComponent FROM Production.BillOfMaterials b WHERE b.ComponentID = p.ProductID AND b.EndDate IS NULL) bom
             WHERE poh.Status = 1
               AND v.ActiveFlag = 1
               AND p.MakeFlag = 0");
@@ -489,19 +497,10 @@ public class SupplyChainService
         if (poList.Count == 0) return;
 
         // Build queue client
-        string? queueUri = Environment.GetEnvironmentVariable("AzureWebJobsStorage__queueServiceUri");
-        QueueClient queueClient;
-        if (!string.IsNullOrEmpty(queueUri))
-        {
-            var qSvc = new QueueServiceClient(new Uri(queueUri), new DefaultAzureCredential());
-            queueClient = qSvc.GetQueueClient(QUEUE_NAME);
-        }
-        else
-        {
-            string connStr = Environment.GetEnvironmentVariable("AzureWebJobsStorage") ?? "UseDevelopmentStorage=true";
-            queueClient = new QueueClient(connStr, QUEUE_NAME,
-                new QueueClientOptions { MessageEncoding = QueueMessageEncoding.Base64 });
-        }
+        string queueUri = Environment.GetEnvironmentVariable("AzureWebJobsStorage__queueServiceUri")
+            ?? throw new InvalidOperationException("AzureWebJobsStorage__queueServiceUri is not configured");
+        var qSvc = new QueueServiceClient(new Uri(queueUri), new DefaultAzureCredential());
+        QueueClient queueClient = qSvc.GetQueueClient(QUEUE_NAME);
 
         // Load recently-injected PO tracking rows to prevent duplicate queue messages.
         // Any PO injected within the last 10 minutes is considered "in flight" and skipped.
@@ -522,6 +521,8 @@ public class SupplyChainService
         }
 
         int enqueued = 0;
+        var vendorById = (await GetVendorsAsync()).ToDictionary(v => v.VendorId);
+        double effScale = await GetEffectiveTimeScaleAsync();
         for (int i = 0; i < poList.Count; i++)
         {
             var r    = poList[i];
@@ -551,16 +552,15 @@ public class SupplyChainService
             };
             string json    = System.Text.Json.JsonSerializer.Serialize(msg);
             string encoded = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(json));
-            await queueClient.SendMessageAsync(encoded,
+            await queueClient.SendObservedMessageAsync(encoded,
                 visibilityTimeout: TimeSpan.FromSeconds(approvalDelaySec));
 
             // Also enqueue vendor restock (supplier knows to replenish when PO is placed)
             string vendorId = (string)r.VendorId;
             int prodId      = (int)r.ProductID;
             int qty         = (int)r.Qty;
-            var vendorInfo  = (await GetVendorsAsync()).FirstOrDefault(v => v.VendorId == vendorId);
+            vendorById.TryGetValue(vendorId, out var vendorInfo);
             int restockHrs  = vendorInfo?.RestockDelaySimHrs ?? 12;
-            double effScale = await GetEffectiveTimeScaleAsync();
             int restockSec  = Math.Max(1, (int)(restockHrs * 3600.0 / effScale)) + i; // stagger
 
             var restockMsg = new PurchaseOrderMessage
@@ -573,7 +573,7 @@ public class SupplyChainService
             };
             string restockJson    = System.Text.Json.JsonSerializer.Serialize(restockMsg);
             string restockEncoded = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(restockJson));
-            await queueClient.SendMessageAsync(restockEncoded,
+            await queueClient.SendObservedMessageAsync(restockEncoded,
                 visibilityTimeout: TimeSpan.FromSeconds(restockSec));
 
             // Mark this PO as recently injected so subsequent calls within 10 min skip it.
@@ -625,54 +625,59 @@ public class SupplyChainService
             INNER JOIN Purchasing.PurchaseOrderDetail pod ON poh.PurchaseOrderID = pod.PurchaseOrderID
             INNER JOIN Purchasing.Vendor v ON poh.VendorID = v.BusinessEntityID
             INNER JOIN Production.Product p ON pod.ProductID = p.ProductID
-            INNER JOIN Production.BillOfMaterials bom
-                ON bom.ComponentID = p.ProductID AND bom.EndDate IS NULL
+            CROSS APPLY (SELECT TOP 1 1 AS IsComponent FROM Production.BillOfMaterials b WHERE b.ComponentID = p.ProductID AND b.EndDate IS NULL) bom
             WHERE poh.Status = 2
               AND v.ActiveFlag = 1
               AND p.MakeFlag = 0
               AND poh.OrderDate < DATEADD(day, -1, GETDATE())");
 
-        int passed = 0, rejected = 0;
-        foreach (var r in pending)
+        int passed = 0, rejected = 0, skipped = 0;
+        foreach (var order in pending.GroupBy(r => (int)r.PurchaseOrderID))
         {
-            int    poId     = (int)r.PurchaseOrderID;
-            string vendorId = (string)r.VendorId;
-            int    productId= (int)r.ProductID;
-            int    qty      = (int)r.Qty;
-            double unitCost = (double)r.UnitCost;
+            int    poId     = order.Key;
+            var    lines    = order.ToList();
+            string vendorId = (string)lines[0].VendorId;
 
             double reliability = vendorReliability.TryGetValue(vendorId, out double rel) ? rel : 0.85;
+            bool delivered = Random.Shared.NextDouble() <= reliability;
 
-            if (Random.Shared.NextDouble() <= reliability)
+            // Atomic claim: concurrent instances (lazy init on another worker, or a reset) may
+            // replay the same Approved PO. Only the caller that moves it off Status=2 continues.
+            int claimed = await conn.ExecuteAsync(@"
+                UPDATE Purchasing.PurchaseOrderHeader
+                SET Status = @Status, RevisionNumber = CASE WHEN RevisionNumber < 255 THEN RevisionNumber + 1 ELSE 255 END, ModifiedDate = GETDATE()
+                WHERE PurchaseOrderID = @Id AND Status = 2",
+                new { Id = poId, Status = delivered ? 4 : 3 });
+            if (claimed == 0)
             {
-                // Reliability passed → deliver
-                await conn.ExecuteAsync(@"
-                    UPDATE Purchasing.PurchaseOrderHeader
-                    SET Status = 4, RevisionNumber = RevisionNumber + 1, ModifiedDate = GETDATE()
-                    WHERE PurchaseOrderID = @Id",
-                    new { Id = poId });
+                skipped++;
+                continue;
+            }
+            await _tableClient.UpsertEntityAsync(new TableEntity(PART_REPLAYED_APPROVED, poId.ToString()));
+
+            if (delivered)
+            {
                 await conn.ExecuteAsync(@"
                     UPDATE Purchasing.PurchaseOrderDetail
-                    SET ReceivedQty = @Qty, ModifiedDate = GETDATE()
+                    SET ReceivedQty = OrderQty, ModifiedDate = GETDATE()
                     WHERE PurchaseOrderID = @Id",
-                    new { Id = poId, Qty = (decimal)qty });
-                await AddToSqlInventoryAsync(productId, qty, vendorId, unitCost, poId);
+                    new { Id = poId });
+                foreach (var line in lines)
+                {
+                    int    productId = (int)line.ProductID;
+                    int    qty       = (int)line.Qty;
+                    await AddToSqlInventoryAsync(productId, qty, vendorId, (double)line.UnitCost, poId);
+                }
                 _telemetry.TrackEvent("SupplyChainOrder", new Dictionary<string, string>
                 {
                     ["PurchaseOrderId"] = poId.ToString(),
                     ["EventType"]       = "complete",
-                    ["Description"]     = $"Reliability check passed. {qty} units of ProductID {productId} delivered and added to inventory.",
+                    ["Description"]     = $"Reliability check passed. {lines.Count} line(s) delivered and added to inventory.",
                 });
                 passed++;
             }
             else
             {
-                // Reliability failed → reject
-                await conn.ExecuteAsync(@"
-                    UPDATE Purchasing.PurchaseOrderHeader
-                    SET Status = 3, RevisionNumber = RevisionNumber + 1, ModifiedDate = GETDATE()
-                    WHERE PurchaseOrderID = @Id",
-                    new { Id = poId });
                 _telemetry.TrackEvent("SupplyChainOrder", new Dictionary<string, string>
                 {
                     ["PurchaseOrderId"] = poId.ToString(),
@@ -682,6 +687,9 @@ public class SupplyChainService
                 rejected++;
             }
         }
+
+        if (skipped > 0)
+            _logger.LogInformation("Skipped {Skipped} historical Approved POs already claimed by another worker.", skipped);
 
         if (passed + rejected > 0)
             _logger.LogInformation(
@@ -715,25 +723,28 @@ public class SupplyChainService
             INNER JOIN Purchasing.PurchaseOrderDetail pod ON poh.PurchaseOrderID = pod.PurchaseOrderID
             INNER JOIN Purchasing.Vendor v ON poh.VendorID = v.BusinessEntityID
             INNER JOIN Production.Product p ON pod.ProductID = p.ProductID
-            INNER JOIN Production.BillOfMaterials bom ON bom.ComponentID = p.ProductID AND bom.EndDate IS NULL
+            CROSS APPLY (SELECT TOP 1 1 AS IsComponent FROM Production.BillOfMaterials b WHERE b.ComponentID = p.ProductID AND b.EndDate IS NULL) bom
             WHERE v.ActiveFlag = 1 AND p.MakeFlag = 0
             GROUP BY poh.VendorID"))
             .ToDictionary(
                 r => (string)r.VendorId,
                 r => ((int)r.ActiveOrders, (int)r.DeliveredToday));
 
+        var stockCounts = new Dictionary<string, (int Total, int InStock)>();
+        await foreach (var e in _tableClient.QueryAsync<TableEntity>(
+            filter: $"PartitionKey eq '{PART_STOCK}'",
+            select: new[] { "VendorId", "CurrentStock" }))
+        {
+            var vendorId = e.GetString("VendorId") ?? "";
+            stockCounts.TryGetValue(vendorId, out var counts);
+            stockCounts[vendorId] = (counts.Total + 1, counts.InStock + ((e.GetInt32("CurrentStock") ?? 0) > 0 ? 1 : 0));
+        }
         var result = new List<VendorSummary>();
         foreach (var v in vendors)
         {
-            int totalComponents = 0, inStock = 0;
-            await foreach (var e in _tableClient.QueryAsync<TableEntity>(
-                filter: $"PartitionKey eq '{PART_STOCK}' and VendorId eq '{v.VendorId}'"))
-            {
-                totalComponents++;
-                if ((e.GetInt32("CurrentStock") ?? 0) > 0) inStock++;
-            }
+            stockCounts.TryGetValue(v.VendorId, out var counts);
             var (activeOrders, deliveredToday) = orderStats.TryGetValue(v.VendorId, out var s) ? s : (0, 0);
-            result.Add(new VendorSummary(v, totalComponents, inStock, activeOrders, deliveredToday));
+            result.Add(new VendorSummary(v, counts.Total, counts.InStock, activeOrders, deliveredToday));
         }
         return result;
     }
@@ -769,7 +780,7 @@ public class SupplyChainService
             INNER JOIN Purchasing.PurchaseOrderDetail pod ON poh.PurchaseOrderID = pod.PurchaseOrderID
             INNER JOIN Purchasing.Vendor v ON poh.VendorID = v.BusinessEntityID
             INNER JOIN Production.Product p ON pod.ProductID = p.ProductID
-            INNER JOIN Production.BillOfMaterials bom ON bom.ComponentID = p.ProductID AND bom.EndDate IS NULL
+            CROSS APPLY (SELECT TOP 1 1 AS IsComponent FROM Production.BillOfMaterials b WHERE b.ComponentID = p.ProductID AND b.EndDate IS NULL) bom
             WHERE poh.Status IN (1, 2) AND v.ActiveFlag = 1 AND p.MakeFlag = 0{whereExtra}");
 
         foreach (var r in rows)
@@ -1076,7 +1087,17 @@ public class SupplyChainService
             "rejected" => 3,
             _          => throw new InvalidOperationException($"Unexpected target: {targetStatus}"),
         };
-        await UpdateSqlPurchaseOrderAsync(conn, purchaseOrderId, newPoStatus);
+
+        // Queue delivery is at-least-once and several messages can race for the same PO.
+        // Only the caller that moves the header from the status it read performs the side
+        // effects (inventory, vendor refund, cash posting); every other caller is a no-op.
+        if (!await TryTransitionSqlPurchaseOrderAsync(conn, purchaseOrderId, (byte)currentPoStatus, newPoStatus))
+        {
+            _logger.LogInformation(
+                "PO {PurchaseOrderId} already left status {Status}; skipping duplicate '{Target}' transition.",
+                purchaseOrderId, currentPoStatus, targetStatus);
+            return false;
+        }
 
         if (targetStatus == "complete")
         {
@@ -1086,7 +1107,11 @@ public class SupplyChainService
                 int    productId = (int)row.ProductID;
                 int    qty       = (int)row.Qty;
                 double unitCost  = (double)row.UnitCost;
-                await UpdateSqlPurchaseOrderAsync(conn, purchaseOrderId, status: 4, receivedQty: qty);
+                await conn.ExecuteAsync(
+                    @"UPDATE Purchasing.PurchaseOrderDetail
+                      SET ReceivedQty = @Qty, ModifiedDate = GETDATE()
+                      WHERE PurchaseOrderID = @Id AND ProductID = @ProductId",
+                    new { Qty = (decimal)qty, Id = purchaseOrderId, ProductId = productId });
                 await AddToSqlInventoryAsync(productId, qty, vendorId, unitCost, purchaseOrderId);
                 totalQty += qty;
             }
@@ -1113,20 +1138,15 @@ public class SupplyChainService
             // Bank: refund the PO debit if it was previously approved (status was 2)
             if (currentPoStatus == 2 && _bank != null)
             {
-                try
-                {
-                    await _bank.InitializeAsync();
-                    await _bank.PostTransactionAsync(new BankTransactionRequest(
-                        CurrencyCode:    "USD",
-                        Amount:          (decimal)totalDue,
-                        Description:     $"PO-{purchaseOrderId} refund: {vendorName} delivery failed — vendor stock returned",
-                        ReferenceId:     $"PO-{purchaseOrderId}-refund",
-                        TransactionType: "other"));
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "[Bank] Failed to record PO refund for PO {PurchaseOrderId} — continuing.", purchaseOrderId);
-                }
+                await _bank.TryPostAsync(new BankTransactionRequest(
+                    CurrencyCode:    "USD",
+                    Amount:          (decimal)totalDue,
+                    Description:     $"PO-{purchaseOrderId} refund: {vendorName} delivery failed — vendor stock returned",
+                    ReferenceId:     $"PO-{purchaseOrderId}-refund",
+                    Category:        CashCategories.ProcurementRefund,
+                    TransactionType: "refund",
+                    SourceType:      "PurchaseOrder",
+                    PurchaseOrderId: purchaseOrderId));
             }
         }
         else // approved
@@ -1141,20 +1161,15 @@ public class SupplyChainService
             // Bank: debit the full PO cost (TotalDue includes freight) at approval time
             if (_bank != null)
             {
-                try
-                {
-                    await _bank.InitializeAsync();
-                    await _bank.PostTransactionAsync(new BankTransactionRequest(
-                        CurrencyCode:    "USD",
-                        Amount:          -(decimal)totalDue,
-                        Description:     $"PO-{purchaseOrderId} approved: {rows.Count} line(s) from {vendorName}",
-                        ReferenceId:     $"PO-{purchaseOrderId}",
-                        TransactionType: "purchase"));
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "[Bank] Failed to record PO debit for PO {PurchaseOrderId} — continuing.", purchaseOrderId);
-                }
+                await _bank.TryPostAsync(new BankTransactionRequest(
+                    CurrencyCode:    "USD",
+                    Amount:          -(decimal)totalDue,
+                    Description:     $"PO-{purchaseOrderId} approved: {rows.Count} line(s) from {vendorName}",
+                    ReferenceId:     $"PO-{purchaseOrderId}",
+                    Category:        CashCategories.Procurement,
+                    TransactionType: "purchase",
+                    SourceType:      "PurchaseOrder",
+                    PurchaseOrderId: purchaseOrderId));
             }
         }
 
@@ -1184,11 +1199,12 @@ public class SupplyChainService
         if ((int)rows[0].PoStatus != 1) return false;
 
         string vendorId = (string)rows[0].VendorId;
+        if (!await TryTransitionSqlPurchaseOrderAsync(conn, purchaseOrderId, expectedStatus: 1, newStatus: 3))
+            return false;
         foreach (var row in rows)
         {
             await RefundStockAsync(vendorId, (int)row.ProductID, (int)row.Qty);
         }
-        await UpdateSqlPurchaseOrderAsync(conn, purchaseOrderId, status: 3);
         _telemetry.TrackEvent("SupplyChainOrder", new Dictionary<string, string>
         {
             ["PurchaseOrderId"] = purchaseOrderId.ToString(),
@@ -1441,18 +1457,6 @@ public class SupplyChainService
         return result;
     }
 
-    public async Task<List<PurchaseOrder>> GetOrderHistoryAsync()
-    {
-        await using var conn = new SqlConnection(_connectionString);
-        await conn.OpenAsync();
-
-        var rows   = await conn.QueryAsync(OrderSelectSql + " ORDER BY poh.OrderDate DESC");
-        var result = new List<PurchaseOrder>();
-        foreach (var r in rows)
-            result.Add(RowToOrder(r));
-        return result;
-    }
-
     public async Task<PurchaseOrder?> GetOrderAsync(string orderId)
     {
         if (!int.TryParse(orderId, out int purchaseOrderId)) return null;
@@ -1472,55 +1476,60 @@ public class SupplyChainService
 
     /// <summary>
     /// Resets simulation state and re-seeds vendor stock.
-    /// Reverts Status=3/4 BOM vendor POs back to Approved (2) so the next call to
-    /// <see cref="ProcessHistoricalApprovedOrdersAsync"/> can replay them.
+    /// Reverts only the POs that <see cref="ProcessHistoricalApprovedOrdersAsync"/> moved off
+    /// Approved (recorded in the replay ledger) so the next initialization replays the same set.
+    /// Seed-data Complete/Rejected POs are never touched.
     /// </summary>
     public async Task ResetAsync()
     {
         _vendorCache = null;
         _initComplete = false;   // Allow InitializeAsync to re-seed after stock rows are deleted
 
-        await using var conn = new SqlConnection(_connectionString);
-        await conn.OpenAsync();
+        var replayed = await GetPartitionRowKeysAsync(PART_REPLAYED_APPROVED);
+        if (replayed.Count > 0)
+        {
+            await using var conn = new SqlConnection(_connectionString);
+            await conn.OpenAsync();
+            var ids = string.Join(',', replayed);
 
-        // Revert sim-touched BOM vendor POs back to Approved (2) so they can be re-processed
-        await conn.ExecuteAsync(@"
-            UPDATE poh
-            SET poh.Status = 2,
-                poh.ShipDate = NULL,
-                poh.RevisionNumber = poh.RevisionNumber + 1,
-                poh.ModifiedDate = GETDATE()
-            FROM Purchasing.PurchaseOrderHeader poh
-            INNER JOIN Purchasing.PurchaseOrderDetail pod ON poh.PurchaseOrderID = pod.PurchaseOrderID
-            INNER JOIN Purchasing.Vendor v ON poh.VendorID = v.BusinessEntityID
-            INNER JOIN Production.Product p ON pod.ProductID = p.ProductID
-            INNER JOIN Production.BillOfMaterials bom ON bom.ComponentID = p.ProductID AND bom.EndDate IS NULL
-            WHERE v.ActiveFlag = 1 AND p.MakeFlag = 0 AND poh.Status IN (3, 4)");
+            await conn.ExecuteAsync(@"
+                UPDATE Purchasing.PurchaseOrderHeader
+                SET Status = 2,
+                    ShipDate = NULL,
+                    RevisionNumber = CASE WHEN RevisionNumber < 255 THEN RevisionNumber + 1 ELSE 255 END,
+                    ModifiedDate = GETDATE()
+                WHERE Status IN (3, 4)
+                  AND PurchaseOrderID IN (SELECT TRY_CAST(value AS INT) FROM STRING_SPLIT(@Ids, ','));
+                UPDATE Purchasing.PurchaseOrderDetail
+                SET ReceivedQty = 0, ModifiedDate = GETDATE()
+                WHERE PurchaseOrderID IN (SELECT TRY_CAST(value AS INT) FROM STRING_SPLIT(@Ids, ','));",
+                new { Ids = ids }, commandTimeout: 120);
+        }
 
-        // Also reset ReceivedQty on detail rows of reverted POs
-        await conn.ExecuteAsync(@"
-            UPDATE pod
-            SET pod.ReceivedQty = 0, pod.ModifiedDate = GETDATE()
-            FROM Purchasing.PurchaseOrderDetail pod
-            INNER JOIN Purchasing.PurchaseOrderHeader poh ON pod.PurchaseOrderID = poh.PurchaseOrderID
-            INNER JOIN Purchasing.Vendor v ON poh.VendorID = v.BusinessEntityID
-            INNER JOIN Production.Product p ON pod.ProductID = p.ProductID
-            INNER JOIN Production.BillOfMaterials bom ON bom.ComponentID = p.ProductID AND bom.EndDate IS NULL
-            WHERE v.ActiveFlag = 1 AND p.MakeFlag = 0");
+        _logger.LogInformation("Reset: reverted {Count} replayed historical POs back to Approved.", replayed.Count);
 
-        _logger.LogInformation("Reset: reverted BOM vendor POs (Status 3/4) back to Approved.");
-
-        // Re-seed vendor stock in Table Storage
-        var toDelete = new List<(string pk, string rk)>();
-        await foreach (var e in _tableClient.QueryAsync<TableEntity>(
-            filter: $"PartitionKey eq '{PART_STOCK}'",
-            select: new[] { "PartitionKey", "RowKey" }))
-            toDelete.Add((e.PartitionKey, e.RowKey));
-        foreach (var (pk, rk) in toDelete)
-            await _tableClient.DeleteEntityAsync(pk, rk);
+        await DeletePartitionAsync(PART_STOCK);
+        await DeletePartitionAsync(PART_REPLAYED_APPROVED);
 
         await InitializeAsync();
         _logger.LogInformation("Supply chain simulation reset — vendor stock re-seeded from Purchasing tables.");
+    }
+
+    private async Task<List<string>> GetPartitionRowKeysAsync(string partition)
+    {
+        var keys = new List<string>();
+        await foreach (var e in _tableClient.QueryAsync<TableEntity>(
+            filter: $"PartitionKey eq '{partition}'",
+            select: new[] { "RowKey" }))
+            keys.Add(e.RowKey);
+        return keys;
+    }
+
+    private async Task DeletePartitionAsync(string partition)
+    {
+        foreach (var chunk in (await GetPartitionRowKeysAsync(partition)).Chunk(100))
+            await _tableClient.SubmitTransactionAsync(chunk.Select(rk =>
+                new TableTransactionAction(TableTransactionActionType.Delete, new TableEntity(partition, rk), Azure.ETag.All)));
     }
 
     // ── Internal helpers ───────────────────────────────────────────────────────
@@ -1581,17 +1590,23 @@ public class SupplyChainService
         // before they appear in inventory at LocationID 7 (Finished Goods Storage).
         if (_warehouse != null)
         {
+            bool enqueued = false;
             try
             {
                 await _warehouse.EnqueueReceiveSupplierOperationAsync(purchaseOrderId, productId, qty);
-                // Still record TransactionHistory immediately for audit trail
-                await RecordPurchaseTransactionHistoryAsync(productId, qty, purchaseOrderId, unitCost, vendorId);
-                _logger.LogInformation("Warehouse receive op enqueued for ProductID={ProductId} qty={Qty} PO={POId}", productId, qty, purchaseOrderId);
-                return;
+                enqueued = true;
             }
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "[Warehouse] Failed to enqueue receive op for PO {PurchaseOrderId} — falling back to direct inventory insert.", purchaseOrderId);
+            }
+
+            if (enqueued)
+            {
+                // Audit failures must not trigger the direct-insert fallback: the receive is already queued.
+                await RecordPurchaseTransactionHistoryAsync(productId, qty, purchaseOrderId, unitCost, vendorId);
+                _logger.LogInformation("Warehouse receive op enqueued for ProductID={ProductId} qty={Qty} PO={POId}", productId, qty, purchaseOrderId);
+                return;
             }
         }
 
@@ -1677,11 +1692,26 @@ public class SupplyChainService
               WHERE ProductID = @ProductId AND EndDate IS NULL AND StartDate < @ReceiptDate",
             new { ProductId = productId, ReceiptDate = receiptDate });
 
-        // Insert new ProductCostHistory record with the receipt cost
-        int costHistoryInserted = await conn.ExecuteAsync(
-            @"INSERT INTO Production.ProductCostHistory (ProductID, StartDate, EndDate, StandardCost, ModifiedDate)
-              VALUES (@ProductId, @StartDate, NULL, @StandardCost, GETDATE())",
+        // Insert new ProductCostHistory record with the receipt cost. StartDate is a SQL datetime
+        // (~3ms precision), so receipts of the same product in one tick update the existing row.
+        int costHistoryInserted;
+        try
+        {
+            costHistoryInserted = await conn.ExecuteAsync(
+            @"UPDATE Production.ProductCostHistory
+              SET StandardCost = @StandardCost, ModifiedDate = GETDATE()
+              WHERE ProductID = @ProductId AND StartDate = CAST(@StartDate AS datetime);
+              IF @@ROWCOUNT = 0
+                  INSERT INTO Production.ProductCostHistory (ProductID, StartDate, EndDate, StandardCost, ModifiedDate)
+                  VALUES (@ProductId, CAST(@StartDate AS datetime), NULL, @StandardCost, GETDATE());",
             new { ProductId = productId, StartDate = receiptDate, StandardCost = unitCost });
+        }
+        catch (SqlException ex) when (ex.Number is 2627 or 2601)
+        {
+            // Another worker recorded this product's cost in the same tick; history is audit-only.
+            _logger.LogDebug("ProductCostHistory already recorded for ProductID={ProductId} at {Date:u}", productId, receiptDate);
+            return;
+        }
 
         if (costHistoryInserted > 0)
         {
@@ -1853,40 +1883,20 @@ public class SupplyChainService
     }
 
     /// <summary>
-    /// Updates <c>Purchasing.PurchaseOrderHeader</c> status and optionally <c>ShipDate</c>
-    /// and <c>ReceivedQty</c> on the detail row. Accepts an already-open connection.
+    /// Atomically moves <c>Purchasing.PurchaseOrderHeader.Status</c> from
+    /// <paramref name="expectedStatus"/> to <paramref name="newStatus"/>. Returns
+    /// <see langword="false"/> when another caller already changed the status.
     /// </summary>
-    private async Task UpdateSqlPurchaseOrderAsync(
-        SqlConnection conn, int purchaseOrderId, byte status,
-        DateTime? shipDate = null, int? receivedQty = null)
+    internal static async Task<bool> TryTransitionSqlPurchaseOrderAsync(
+        SqlConnection conn, int purchaseOrderId, byte expectedStatus, byte newStatus)
     {
-        if (shipDate.HasValue)
-        {
-            await conn.ExecuteAsync(
-                @"UPDATE Purchasing.PurchaseOrderHeader
-                  SET Status = @Status, ShipDate = @ShipDate,
-                      RevisionNumber = RevisionNumber + 1, ModifiedDate = GETDATE()
-                  WHERE PurchaseOrderID = @Id",
-                new { Status = status, ShipDate = shipDate.Value, Id = purchaseOrderId });
-        }
-        else
-        {
-            await conn.ExecuteAsync(
-                @"UPDATE Purchasing.PurchaseOrderHeader
-                  SET Status = @Status,
-                      RevisionNumber = RevisionNumber + 1, ModifiedDate = GETDATE()
-                  WHERE PurchaseOrderID = @Id",
-                new { Status = status, Id = purchaseOrderId });
-        }
-
-        if (receivedQty.HasValue)
-        {
-            await conn.ExecuteAsync(
-                @"UPDATE Purchasing.PurchaseOrderDetail
-                  SET ReceivedQty = @ReceivedQty, ModifiedDate = GETDATE()
-                  WHERE PurchaseOrderID = @Id",
-                new { ReceivedQty = (decimal)receivedQty.Value, Id = purchaseOrderId });
-        }
+        int affected = await conn.ExecuteAsync(
+            @"UPDATE Purchasing.PurchaseOrderHeader
+              SET Status = @NewStatus,
+                  RevisionNumber = CASE WHEN RevisionNumber < 255 THEN RevisionNumber + 1 ELSE 255 END, ModifiedDate = GETDATE()
+              WHERE PurchaseOrderID = @Id AND Status = @ExpectedStatus",
+            new { NewStatus = newStatus, ExpectedStatus = expectedStatus, Id = purchaseOrderId });
+        return affected == 1;
     }
 
     /// <summary>
@@ -1908,4 +1918,3 @@ public class SupplyChainService
         return rows.Select(r => ((int)r.ProductID, (string)r.Name, (decimal)r.StandardCost, (double)r.Weight)).ToList();
     }
 }
-

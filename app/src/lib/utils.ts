@@ -13,7 +13,7 @@ export function cn(...inputs: ClassValue[]) {
  */
 export function getGraphQLApiUrl(): string {
   return (
-    (window as any).APP_CONFIG?.API_URL ||
+    window.APP_CONFIG?.API_URL ||
     import.meta.env.VITE_API_URL ||
     "http://localhost:5000/graphql"
   );
@@ -24,10 +24,33 @@ export function getGraphQLApiUrl(): string {
  */
 export function getFunctionsApiUrl(): string {
   return (
-    (window as any).APP_CONFIG?.API_FUNCTIONS_URL ||
+    window.APP_CONFIG?.API_FUNCTIONS_URL ||
     import.meta.env.VITE_API_FUNCTIONS_URL ||
     "http://localhost:7071"
   );
+}
+
+/**
+ * Get the api-mcp base URL (which hosts the self-contained OAuth authorization
+ * server) from runtime config or environment. Empty string when not configured;
+ * callers must handle that (OAuth features simply stay dormant / anonymous).
+ */
+export function getApiMcpUrl(): string {
+  return (
+    window.APP_CONFIG?.API_MCP_URL ||
+    import.meta.env.VITE_API_MCP_URL ||
+    ""
+  );
+}
+
+/** Raw admin demo app URL from runtime config or environment; empty when unset. */
+export function getAdminAppUrl(): string {
+  return window.APP_CONFIG?.APP_ADMIN_URL || import.meta.env.VITE_APP_ADMIN_URL || "";
+}
+
+/** Raw manufacturing demo app URL from runtime config or environment; empty when unset. */
+export function getManufacturingAppUrl(): string {
+  return window.APP_CONFIG?.APP_MANUFACTURING_URL || import.meta.env.VITE_APP_MANUFACTURING_URL || "";
 }
 
 /**

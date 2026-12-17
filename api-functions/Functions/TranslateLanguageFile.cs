@@ -114,6 +114,8 @@ public class TranslateLanguageFile
             // Start the orchestration
             var orchestrationInput = new TranslationOrchestrationInput
             {
+                Telemetry = new QueueTelemetryContext(System.Diagnostics.Activity.Current?.Id,
+                    Guid.NewGuid().ToString("N"), DateTimeOffset.UtcNow),
                 LanguageDataJson = JsonSerializer.Serialize(request.LanguageData),
                 TargetLanguageCode = languageCode,
                 TargetLanguageName = languageName,
@@ -122,14 +124,15 @@ public class TranslateLanguageFile
 
             var instanceId = await client.ScheduleNewOrchestrationInstanceAsync(
                 nameof(TranslateLanguageFile_Orchestrator),
-                orchestrationInput);
+                orchestrationInput,
+                new StartOrchestrationOptions { Version = "push-v1" });
 
             _logger.LogInformation("Started translation orchestration with ID = '{instanceId}'", instanceId);
 
-            // Return simple response with instance ID for custom polling
+            // Return the instance ID and this app's status URL (no Durable management URLs)
             var response = req.CreateResponse(HttpStatusCode.Accepted);
 
-            // Always use https in Container Apps (reverse proxy handles TLS)
+            // The hosted Function App terminates TLS before forwarding requests to the worker.
             var statusUrl = $"https://{req.Url.Host}/api/TranslateLanguageFile_Status?instanceId={instanceId}";
 
             var responseData = new
@@ -229,7 +232,7 @@ public class TranslateLanguageFile
     /// </summary>
     [Function("TranslateLanguageFile_Terminate")]
     public async Task<HttpResponseData> Terminate(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "post", "get")] HttpRequestData req,
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post")] HttpRequestData req,
         [DurableClient] DurableTaskClient client)
     {
         var queryString = req.Url.Query ?? "";
@@ -276,6 +279,8 @@ public class TranslateLanguageFile
         [OrchestrationTrigger] TaskOrchestrationContext context)
     {
         var logger = context.CreateReplaySafeLogger<TranslateLanguageFile>();
+        await UtilityLifecycleNotifications.RegisterAsync(context, "translate-language-file",
+            context.GetInput<TranslationOrchestrationInput>()?.Telemetry);
         var input = context.GetInput<TranslationOrchestrationInput>();
 
         if (input == null)
@@ -314,6 +319,7 @@ public class TranslateLanguageFile
 
                 var sectionInput = new SectionTranslationInput
                 {
+                    Telemetry = input.Telemetry,
                     SectionName = section.Key,
                     SectionDataJson = JsonSerializer.Serialize(section.Value),
                     TargetLanguageCode = input.TargetLanguageCode,
@@ -389,6 +395,7 @@ public class TranslateLanguageFile
                 nameof(SaveTranslationResultActivity),
                 new TranslationResultInput
                 {
+                    Telemetry = input.Telemetry,
                     InstanceId = context.InstanceId,
                     JsonResult = jsonResult!,
                     TargetLanguageCode = input.TargetLanguageCode,
@@ -410,6 +417,8 @@ public class TranslateLanguageFile
         [ActivityTrigger] SectionTranslationInput input,
         FunctionContext context)
     {
+        using var attempt = BackgroundWorkTelemetry.Begin("durable-translate-section", context: input.Telemetry,
+            kind: System.Diagnostics.ActivityKind.Internal, failureOutcome: "failed");
         var logger = context.GetLogger(nameof(TranslateSectionActivity));
         try
         {
@@ -427,6 +436,7 @@ public class TranslateLanguageFile
             {
                 Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
             });
+            attempt.Complete();
 
             return new TranslatedSection
             {
@@ -577,6 +587,7 @@ public class TranslateLanguageFile
             }
             catch (Exception ex) when (IsRateLimitException(ex))
             {
+                BackgroundWorkTelemetry.Retry();
                 retryCount++;
                 if (retryCount >= maxRetries)
                 {
@@ -697,38 +708,27 @@ public class TranslateLanguageFile
         [ActivityTrigger] TranslationResultInput input,
         FunctionContext context)
     {
+        using var attempt = BackgroundWorkTelemetry.Begin("durable-save-translation", context: input.Telemetry,
+            kind: System.Diagnostics.ActivityKind.Internal, failureOutcome: "failed");
         var logger = context.GetLogger(nameof(SaveTranslationResultActivity));
         logger.LogInformation("Saving translation result for instance {InstanceId}", input.InstanceId);
 
         try
         {
-            // Try connection string first (for local dev)
-            var connectionString = Environment.GetEnvironmentVariable("AzureWebJobsStorage");
             var accountName = Environment.GetEnvironmentVariable("AzureWebJobsStorage__accountName");
-
-            logger.LogInformation("AzureWebJobsStorage value: {Value}", connectionString ?? "null");
-            logger.LogInformation("AzureWebJobsStorage__accountName value: {Value}", accountName ?? "null");
-
-            BlobServiceClient blobServiceClient;
-
-            if (!string.IsNullOrEmpty(connectionString) && !connectionString.Contains("__"))
+            if (string.IsNullOrEmpty(accountName))
             {
-                logger.LogInformation("Using connection string for blob storage");
-                blobServiceClient = new BlobServiceClient(connectionString);
-            }
-            else if (!string.IsNullOrEmpty(accountName))
-            {
-                logger.LogInformation("Using managed identity for blob storage with account: {AccountName}", accountName);
-                blobServiceClient = new BlobServiceClient(
-                    new Uri($"https://{accountName}.blob.core.windows.net"),
-                    new DefaultAzureCredential());
-            }
-            else
-            {
-                throw new InvalidOperationException("Either AzureWebJobsStorage or AzureWebJobsStorage__accountName must be configured");
+                throw new InvalidOperationException("AzureWebJobsStorage__accountName must be configured");
             }
 
-            return await SaveToBlobAndGenerateSas(blobServiceClient, input, logger);
+            logger.LogInformation("Using managed identity for blob storage with account: {AccountName}", accountName);
+            var blobServiceClient = new BlobServiceClient(
+                new Uri($"https://{accountName}.blob.core.windows.net"),
+                new DefaultAzureCredential());
+
+            var result = await SaveToBlobAndGenerateSas(blobServiceClient, input, logger);
+            attempt.Complete();
+            return result;
         }
         catch (Exception ex)
         {
