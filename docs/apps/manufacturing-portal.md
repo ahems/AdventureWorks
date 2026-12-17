@@ -27,6 +27,22 @@ The manufacturing portal (`app-manufacturing/`, page title "Adventure Works | Ma
 | Stack | React 18, TypeScript, Vite 5, React Router v6, React Query, shadcn/ui, Recharts, `@azure/web-pubsub-client` and the Application Insights web SDK. |
 | Demo identity | `peter0@adventure-works.com` (Peter Krebs, Production Control Manager, `manufacturing-engineer`). The login page fills it in with one click. Scripts use `--identity manufacturing`; see [authenticated scripts](../testing/AZURE_AUTHENTICATED_SCRIPTS.md). |
 
+## Recorded tours
+
+Start with [Peter’s sign-in and AI Manufacturing Agent tour](../../README.md#manufacturing-portal). The clips below show two other paths through the same portal.
+
+### Engineering: from components to assembly
+
+Open the Mountain-100 bill of materials, follow the routing to final assembly, and locate the production stations.
+
+![Peter signs in, opens a Mountain-100 bill of materials, follows its routing and opens Manufacturing Locations](../tours/engineering-persona.gif)
+
+### Operations: suppliers, production and warehousing
+
+Browse the supplier directory, then check shop-floor status and the warehouse work queue. The clip shows the current queue state without starting a simulation.
+
+![Peter signs in, then opens the vendor directory, the shop floor, and the warehouse floor](../tours/operations-persona.gif)
+
 ## Page map
 
 The header shows seven numbered **stage tabs**, each with a one-line description, plus secondary menus.

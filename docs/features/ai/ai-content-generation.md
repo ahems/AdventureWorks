@@ -36,7 +36,7 @@ Manufacturing instructions and diagrams are covered in [manufacturing content](.
 
 ## Try it
 
-**UI:** use the Business Management Portal dashboard's **AI generators** card or **Quick Find** (<kbd>Ctrl</kbd>+<kbd>K</kbd>). Each shortcut opens its wizard: `/products?wizard=generate` (copy and images), `/categories?wizard=generate`, `/customers?wizard=generate`, `/promotions?wizard=generate` and `/reviews?wizard=generate`. **Sales → Generate Order** and **Operations → Shopping Simulator** create orders; see the [shopping simulator](../simulators/shopping-simulator.md).
+**UI:** use the Business Management Portal dashboard's **AI generators** card or **Quick Find** (<kbd>Ctrl</kbd>+<kbd>K</kbd>). Each shortcut opens its wizard: `/products?wizard=generate` (copy and images), `/categories?wizard=generate`, `/customers?wizard=generate`, `/promotions?wizard=generate` and `/reviews?wizard=generate`. **Sales → Generate Order** and **Sales → Order Simulator** create orders; see the [shopping simulator](../simulators/shopping-simulator.md).
 
 **API:**
 

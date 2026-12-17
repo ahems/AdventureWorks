@@ -20,7 +20,7 @@ flowchart LR
     end
     A1 --> A2
     subgraph A2["Act 2: Business Management Portal (Jean)"]
-        D1["Dashboard and AI assistant"] --> D2["Orders and pipeline"] --> D3["Shopping simulator"] --> D4["Reviews and promotions"] --> D5["Insights reports"] --> D6["System: MCP Inspector"] --> D7["Compare persona access"]
+        D1["Dashboard and AI assistant"] --> D2["Orders and pipeline"] --> D3["Order Simulator"] --> D4["Reviews and promotions"] --> D5["Insights reports"] --> D6["System: MCP Inspector"] --> D7["Compare persona access"]
     end
     A2 --> A3
     subgraph A3["Act 3: Manufacturing portal (Peter)"]
@@ -66,7 +66,7 @@ flowchart LR
 | 1 | Show the dashboard; ask the AI assistant "What are our top-selling products this month?" | Admin chat agent with read-only business MCP tools. |
 | 2 | Open **Orders** and find the order placed in Act 1. | Pending orders advance according to the simulated pipeline. Eligible Shipped orders move to Delivered when an operator triggers delivery processing. |
 | 3 | Open **Operations → Order Pipeline** and shorten the timings or promote pending orders. | Pipeline settings live in Table Storage and changes push to every open window. |
-| 4 | Open **Operations → Shopping Simulator**, set a low rate (for example 2 orders/minute) and a 1-hour duration, then start it. | An AI order agent places realistic consumer and B2B orders; the simulator always stops automatically. |
+| 4 | Open **Sales → Order Simulator**, set a low rate (for example 2 orders/minute) and a 1-hour duration, then start it. | An AI order agent places realistic consumer and B2B orders; the simulator always stops automatically. |
 | 5 | Open **Catalog → Reviews** and run AI analysis/approval on pending reviews. | Review analysis agent writes moderation replies. |
 | 6 | Open **Sales → Promotions** and generate a promotion with the AI wizard; refine it with a follow-up prompt. | Multi-turn Foundry agent conversation. |
 | 7 | Open **Insights → Reports** and **Product Profitability**. | Pre-aggregated SQL reporting through Functions, filtered by channel. |
@@ -88,7 +88,7 @@ flowchart LR
 
 ## Act 4 — Finance: "why are we in the red?" as Wendy (10 minutes)
 
-Run the shopping simulator and let manufacturing and supply activity accumulate first, so that the
+Run the Order Simulator and let manufacturing and supply activity accumulate first, so that the
 ledger has a story to tell. Sign out of the Business Management Portal and sign back in as **Wendy**
 (`wendy0@adventure-works.com`, finance-admin).
 
@@ -139,7 +139,7 @@ boundaries and evidence requirements.
 
 ## Finale — live updates
 
-Keep all three windows visible while the shopping simulator runs or while you place another
+Keep all three windows visible while the Order Simulator runs or while you place another
 storefront order:
 
 - New orders update the Business Management Portal dashboard without refreshing.
@@ -151,10 +151,13 @@ Every update is pushed by Azure Web PubSub after a server-side change; no page p
 
 ## Two short tours
 
+For more clips that play directly in the guides, see the [Business Management Portal persona tours](../apps/admin-portal.md#recorded-tours)
+and [Manufacturing Portal engineering and operations tours](../apps/manufacturing-portal.md#recorded-tours).
+
 | Tour | Reproduce the recording |
 | --- | --- |
-| [Manufacturing Portal](../manufacturing-tour.webm) (39 seconds) | As Peter, open **Engineer**, find **Mountain-100 Silver, 38** and select **View Routing**. Compare the modes under **Admin → AI Agent** without changing them. In **Intelligence → Business Reviews**, read Manufacturing’s contribution to the review from Act 6. |
-| [Business Management Portal](../business-tour.webm) (39 seconds) | As Ken, choose **Profitability** in **Executive → AI Executive Advisor**. Open the case prepared in Act 6 under **Business Reviews**, expand **Decision history**, then compare the departmental findings with the Advisor’s report. |
+| [Manufacturing Portal](../manufacturing-tour.webm) (40 seconds) | As Peter, open **Engineer**, find **Mountain-100 Silver, 38** and select **View Routing**. Compare the modes under **Admin → AI Agent** without changing them. In **Intelligence → Business Reviews**, read Manufacturing’s contribution to the review from Act 6. |
+| [Business Management Portal](../business-tour.webm) (41 seconds) | As Ken, choose **Profitability** in **Executive → AI Executive Advisor**. Open the case prepared in Act 6 under **Business Reviews**, expand **Decision history**, then compare the departmental findings with the Advisor’s report. |
 
 Both clips show the same review from different roles. The Manufacturing Agent's
 order automation is off; Peter's findings come from a separately authorized A2A
@@ -164,9 +167,9 @@ not a missing approval. A different reporting window can produce a different res
 
 ## Cost and clean-up notes
 
-- **AI calls cost money.** Search, Help me choose, chat, content generation, the shopping simulator
+- **AI calls cost money.** Search, Help me choose, chat, content generation, the Order Simulator
   and the Manufacturing agent all call Foundry models. Use low simulator rates.
-- **The shopping simulator auto-stops** after its configured duration (1–72 hours, default 24). Stop
+- **The Order Simulator auto-stops** after its configured duration (1–72 hours, default 24). Stop
   it explicitly when the demo ends, and set the Manufacturing agent back to **Off**.
 - **Web PubSub Free tier** allows 20 concurrent connections and 20,000 messages per day; long
   high-rate simulations can exhaust it, after which apps show "live updates unavailable".

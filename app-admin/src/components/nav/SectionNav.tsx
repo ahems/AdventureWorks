@@ -61,7 +61,8 @@ export const SubNav: React.FC = () => {
       className="hidden xl:block border-t-2 border-dashed border-doodle-text/20"
     >
       <div className="container mx-auto px-4 flex items-center gap-1 h-11 overflow-x-auto">
-        <span className="font-doodle text-xs uppercase tracking-wide text-doodle-text/50 mr-3 shrink-0">
+        {/* The active top-level tab already names the section; show the label only where it fits. */}
+        <span className="hidden 2xl:inline font-doodle text-xs uppercase tracking-wide text-doodle-text/50 mr-3 shrink-0">
           {current.section.label}
         </span>
         {items.map((item) =>
@@ -70,7 +71,7 @@ export const SubNav: React.FC = () => {
               key={item.id}
               item={item}
               active={current.item.id === item.id}
-              className="font-doodle text-sm text-doodle-text hover:text-doodle-accent px-2.5 py-1 rounded-md transition-colors"
+              className="font-doodle text-sm text-doodle-text hover:text-doodle-accent px-2 2xl:px-2.5 py-1 rounded-md transition-colors"
               activeClassName="bg-doodle-text/10 text-doodle-accent font-bold"
             />
           ) : (
@@ -84,7 +85,7 @@ export const SubNav: React.FC = () => {
               }
               hint={item.access!.hint}
               icon={item.icon}
-              className="text-sm px-2.5 py-1"
+              className="text-sm px-2 2xl:px-2.5 py-1"
             />
           ),
         )}

@@ -540,6 +540,15 @@ const GenerateOrderPage: React.FC = () => {
                   picks one of the available personas — for "Existing Customer",
                   a random qualifying customer is chosen automatically.
                 </p>
+                <p className="font-doodle text-xs text-doodle-text/60">
+                  Need a steady stream of orders over time?{" "}
+                  <Link
+                    to="/shopping-simulator"
+                    className="font-semibold text-doodle-blue hover:underline"
+                  >
+                    Open the Order Simulator →
+                  </Link>
+                </p>
 
                 <div className="flex items-center gap-3 flex-wrap">
                   <div className="flex items-center gap-2">

@@ -16,16 +16,29 @@ Azure Functions, a self-contained OAuth 2.1 + Model Context Protocol (MCP) serve
 agents and Azure Web PubSub fit together with managed identities and private networking — and it all
 deploys with a single `azd up`.
 
-[![Browse mountain bikes in the AdventureWorks storefront](docs/adventureworks-demo.gif)](docs/adventureworks-demo.webm)
+### Storefront
+
+[![Shop for mountain bikes, search in plain language, sign in, and ask the shopping assistant](docs/adventureworks-demo.gif)](docs/adventureworks-demo.webm)
+
+### Business Management Portal
+
+[![Ken signs in, scopes an Executive Advisor review and inspects the departmental findings](docs/tours/business-persona.gif)](docs/apps/admin-portal.md#recorded-tours)
+
+### Manufacturing Portal
+
+[![Peter signs in, inspects a mountain bike’s bill of materials, and opens the AI Manufacturing Agent](docs/tours/manufacturing-persona.gif)](docs/apps/manufacturing-portal.md#recorded-tours)
 
 ### Watch a short tour
 
 | Video | What to look for |
 | --- | --- |
-| [Storefront · 55 seconds](docs/adventureworks-demo.webm) | Browse mountain bikes, search in plain language, then sign in as an existing demo customer and ask the AI Shopping Assistant to compare trail bikes. AI wait times are shortened in the clip. |
-| [Manufacturing Portal · 39 seconds](docs/manufacturing-tour.webm) | Follow a Mountain-100 from its parts list to final assembly. See the AI Manufacturing Agent’s approval options and Peter’s view of a cross-department review. |
-| [AdventureWorks Business Management Portal · 39 seconds](docs/business-tour.webm) | Follow Ken’s AI Executive Advisor review from scope to findings. All three departments reported, but gaps in the evidence prevented a complete reconciliation. |
+| [Storefront · 56 seconds](docs/adventureworks-demo.webm) | Browse mountain bikes, search in plain language, then sign in as an existing demo customer and ask the AI Shopping Assistant to compare trail bikes. AI wait times are shortened in the clip. |
+| [Manufacturing Portal · 40 seconds](docs/manufacturing-tour.webm) | Follow a Mountain-100 from its parts list to final assembly. See the AI Manufacturing Agent’s approval options and Peter’s view of a cross-department review. |
+| [AdventureWorks Business Management Portal · 41 seconds](docs/business-tour.webm) | Follow Ken’s AI Executive Advisor review from scope to findings. All three departments reported, but gaps in the evidence prevented a complete reconciliation. |
 
+More animated walkthroughs: [Sales, Marketing and Purchasing](docs/tours/commerce.md),
+[Finance, People and IT](docs/tours/finance-people-it.md), and
+[Manufacturing engineering and operations](docs/apps/manufacturing-portal.md#recorded-tours).
 The [presenter walkthrough](docs/overview/demo-walkthrough.md) shows how to try these flows with the seeded employees.
 
 ## What you can explore
@@ -40,7 +53,7 @@ lists every user-visible feature with its route, backend and documentation page.
 - **Business Management Portal** ([docs](docs/apps/admin-portal.md)) — dashboard with an AI business assistant,
   product and category management with AI-generated copy, images and translations, customers, orders
   and the simulated order pipeline, review moderation, AI promotions, profitability reports and an
-  AI-driven shopping simulator. Role-gated workspaces add Finance (cash ledger and AI Finance Manager),
+  AI-driven Order Simulator. Role-gated workspaces add Finance (cash ledger and AI Finance Manager),
   People (staffing, timecards, payroll and AI HR Assistant) and Executive (governed business reviews).
 - **Manufacturing portal** ([docs](docs/apps/manufacturing-portal.md)) — seven stages (Define,
   Engineer, Plan, Execute, Supply, Receive, Warehouse) covering bills of materials, routings, work

@@ -29,6 +29,7 @@ import { Slider } from "@/components/ui/slider";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import AdminHeader from "@/components/AdminHeader";
+import Footer from "@/components/Footer";
 import ActivityHistory from "@/components/ActivityHistory";
 import {
   getShoppingSimulatorStatus,
@@ -268,10 +269,10 @@ export default function ShoppingSimulatorPage() {
   // ── Render ───────────────────────────────────────────────────────────────
 
   return (
-    <div className="min-h-screen bg-doodle-bg">
+    <div className="min-h-screen bg-doodle-bg flex flex-col">
       <AdminHeader />
 
-      <main className="container mx-auto px-4 py-8 max-w-3xl">
+      <main className="container mx-auto px-4 py-8 max-w-3xl flex-1">
         {/* ── Page header ──────────────────────────────────────────── */}
         <div className="flex items-center gap-3 mb-8">
           <div className="doodle-border-light p-2">
@@ -279,11 +280,18 @@ export default function ShoppingSimulatorPage() {
           </div>
           <div>
             <h1 className="font-doodle text-3xl font-bold text-doodle-text">
-              Shopping Simulator
+              Order Simulator
             </h1>
             <p className="font-doodle text-sm text-doodle-text/60 mt-0.5">
               Continuously places AI-generated orders to simulate customer
-              activity
+              activity. For a one-off or fixed batch, use{" "}
+              <Link
+                to="/generate-order"
+                className="font-semibold text-doodle-blue hover:underline"
+              >
+                Generate Order
+              </Link>
+              .
             </p>
           </div>
           <div className="ml-auto flex items-center gap-2">
@@ -915,6 +923,8 @@ export default function ShoppingSimulatorPage() {
           </p>
         </div>
       </main>
+
+      <Footer />
     </div>
   );
 }

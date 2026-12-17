@@ -27,6 +27,12 @@ The **AdventureWorks Business Management Portal** (`app-admin/`) is where employ
 | Stack | React 18, TypeScript, Vite 5, React Router v6, React Query, shadcn/ui, `graphql-request`, `@azure/web-pubsub-client` and the Application Insights web SDK. |
 | Demo personas | Seven seeded employees available in the login grid (see [Demo personas](#demo-personas)); there is no tile for the fallback `operations-admin` role. See [authenticated scripts](../testing/AZURE_AUTHENTICATED_SCRIPTS.md) for matching `--identity` names. |
 
+## Recorded tours
+
+- [Ken’s Executive Advisor tour](../../README.md#business-management-portal) starts at sign-in and opens a saved three-department review.
+- [Sales, Marketing and Purchasing](../tours/commerce.md) shows Brian, David and Sheela working in different parts of the commerce portal.
+- [Finance, People and IT](../tours/finance-people-it.md) shows Wendy, Paula and Jean in their role-scoped workspaces.
+
 ## Navigation
 
 The header has one row of eight **sections**; the active section's pages appear beneath it. Below 1280 px the sections collapse into an accordion drawer. `src/navigation/navConfig.ts` drives the header, drawer, **Quick Find**, breadcrumbs, dashboard launchpad and route guards.
@@ -34,8 +40,8 @@ The header has one row of eight **sections**; the active section's pages appear 
 | Section | Pages (route) | Locked unless |
 |---|---|---|
 | **Catalog** | Products (`/products`, plus `/product/:id` and `/category/:id`), Categories, Reviews | — |
-| **Sales** | Orders (`/orders`, `/orders/:id`), Customers (`/customers`, `/customers/:id`), B2B Stores, Promotions, Auto-Promotions ✨, Cart Recovery ✨ (`/stale-carts`), Generate Order ✨ | Orders, Cart Recovery and Generate Order: `orders.read`; Customers: `customers.read`; Auto-Promotions: `admin.write` |
-| **Operations** | Order Pipeline, Fulfilment Status (`/warehouse`), Shopping Simulator ✨ | Order Pipeline: `orders.read`; Fulfilment Status: `manufacturing.read`; Shopping Simulator: `admin.write` |
+| **Sales** | Orders (`/orders`, `/orders/:id`), Customers (`/customers`, `/customers/:id`), B2B Stores, Promotions, Auto-Promotions ✨, Cart Recovery ✨ (`/stale-carts`), Generate Order ✨, Order Simulator ✨ (`/shopping-simulator`) | Orders, Cart Recovery and Generate Order: `orders.read`; Customers: `customers.read`; Auto-Promotions: `admin.write`; Order Simulator: `admin.write` to start or stop |
+| **Operations** | Order Pipeline, Fulfilment Status (`/warehouse`) | Order Pipeline: `orders.read`; Fulfilment Status: `manufacturing.read` |
 | **Insights** | Reports, Product Profitability, Loss Makers, Slow Movers, Customer Statistics, Inventory Transactions | Reports and profitability pages: `sales.read`; Customer Statistics: `customers.read`; Inventory Transactions: `inventory.read` |
 | **Finance** | Finance (`/finance`; tabs are addressable with `?tab=`) | `finance.read` |
 | **People** | Employees (`/people`, with an **Org chart** tab at `?tab=org-chart`), Departments & Shifts, Time & Attendance, Staffing Plan, Compensation, Recruiting, AI HR Assistant ✨ | `people.read`; Compensation: `people.pay.read` |
@@ -201,7 +207,7 @@ In the **AI Finance Manager**, a proposal handed off to `hr-agent` shows **Send 
 | `/slow-movers` | Products that sell below a threshold, with the same actions. | Functions `GET /api/reporting/slow-movers` | `orders`, `promotions` |
 | `/inventory-transactions` | Inventory transaction history, with a switch to the archive table. | DAB GraphQL `transactionHistories`, `transactionHistoryArchives` | `warehouse` |
 | `/warehouse` | **Fulfilment Status**: active order picks, queue depth, units picked today, restocks in progress, a queue-depth chart, order picks in progress (by order number) and today's throughput. Worker names, shifts, pay and damage events stay in the [Manufacturing Portal](manufacturing-portal.md), which the page links to. | Functions `GET /api/warehouse/status`, `/api/warehouse/active` | `warehouse` |
-| `/shopping-simulator` | Start or stop the AI shopping simulator. Sliders set the rate (1–60 orders per minute), duration (1–72 hours, default 24), store share and consumer mix, and a results feed shows each generated order. | Functions `GET /api/shopping-simulator/status`, `POST /start`, `POST /stop`, `POST /clear-queue`, `GET /results` | `shopping-simulator` |
+| `/shopping-simulator` | Start or stop the AI Order Simulator. Sliders set the rate (1–60 orders per minute), duration (1–72 hours, default 24), store share and consumer mix, and a results feed shows each generated order. | Functions `GET /api/shopping-simulator/status`, `POST /start`, `POST /stop`, `POST /clear-queue`, `GET /results` | `shopping-simulator` |
 | `/monitoring` | Executive-admin only (`monitoring.read`; capture start/stop needs `monitoring.write`). Application monitoring panels for services, browser experience, agents and tools, background workflows, queues, resources and ingestion, plus recent trace samples and a trace timeline. | Functions `GET /api/monitoring/summary`, `GET /api/monitoring/traces/{traceId}`, `GET`/`POST /api/monitoring/capture`, `DELETE /api/monitoring/capture/{id}` | `manufacturing-agent`, `manufacturing-ops`, `orders`, `warehouse`, `supply-chain`, `finance`, `shopping-simulator`, `utilities` |
 | `/ai-quality` | Executive-admin only (`monitoring.read`). Latest Foundry evaluation pass rate per AI target, red-team attack defence rate, recent runs with Foundry report links and per-item grader scores. Scores only; no prompts or responses. See [AI quality testing](../testing/ai-quality.md). | Functions `GET /api/ai-quality/runs`, `GET /api/ai-quality/evals/{evalId}/runs/{runId}` | — (changes only when an evaluation script runs) |
 | `/utilities` | Retired hub; redirects to `/`. Its links now live in the navigation, Quick Find and the dashboard. | — | — |
@@ -292,7 +298,7 @@ See [testing strategy](../testing/testing-strategy.md).
 - The Business Management Portal has no `/health` page. Use the storefront's `/health` page or the Functions readiness endpoint ([HEALTH_DIAGNOSTICS](../features/monitoring/HEALTH_DIAGNOSTICS.md)).
 - Some background utilities have no admin UI and are started through their Functions routes instead: embedding generation, language-file translation, transaction archiving and delivery-window settings. See [Functions routes](../reference/functions-routes.md).
 - The order-pipeline page edits the processing and shipping delays. Delivery windows (shipped → delivered) are configured through the API.
-- AI actions call Foundry models, so each one has a cost. The shopping simulator always stops after its configured duration.
+- AI actions call Foundry models, so each one has a cost. The Order Simulator always stops after its configured duration.
 
 ## Related feature docs
 
@@ -309,7 +315,7 @@ See [testing strategy](../testing/testing-strategy.md).
 | People (HR) | [people](../features/people/README.md), [AI HR Assistant](../features/people/ai-hr-assistant.md), [privacy](../features/people/privacy.md) |
 | Executive | [Business reviews](../features/executive/business-reviews.md) |
 | Warehouse simulation | [warehouse-operations](../features/warehouse/warehouse-operations.md) |
-| Shopping simulator | [shopping-simulator](../features/simulators/shopping-simulator.md) |
+| Order Simulator | [shopping-simulator](../features/simulators/shopping-simulator.md) |
 | Localization | [localization](../features/i18n/localization.md) |
 | MCP Inspector | [mcp-inspector](mcp-inspector.md) |
 | Functions authorization | [Functions OAuth](../features/functions-oauth/README.md) |

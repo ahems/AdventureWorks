@@ -20,7 +20,7 @@ The simulator always stops after its configured duration.
 
 ## Try it
 
-**UI:** in the Business Management Portal open **Operations → Shopping Simulator** (`/shopping-simulator`). Set the rate, duration and customer mix, then select **Start**. This creates orders in the application, not just in a preview. Live statistics and results update as orders are placed.
+**UI:** in the Business Management Portal open **Sales → Order Simulator** (`/shopping-simulator`), directly below **Generate Order**. Set the rate, duration and customer mix, then select **Start**. This creates orders in the application, not just in a preview. Live statistics and results update as orders are placed.
 
 **API:**
 
@@ -42,7 +42,7 @@ Each order is an AI call. Start with a low rate and a short duration.
 
 ```mermaid
 flowchart LR
-    UI["Admin: Shopping Simulator"] -->|"start / stop"| C["ShoppingSimulatorControlFunction"]
+    UI["Admin: Order Simulator"] -->|"start / stop"| C["ShoppingSimulatorControlFunction"]
     C --> S[("shoppingSimulator table<br/>state")]
     T["ShoppingSimulatorTimerFunction<br/>every minute"] --> S
     T -->|"OrdersPerMinute messages"| Q["simulation-order-queue"]

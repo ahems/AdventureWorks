@@ -627,7 +627,7 @@ The shopping simulator (`POST /api/shopping-simulator/start`) generates continuo
 - **Consumer mix**: Existing top-spenders, new random personas, no-order customers drawn to sales, and abandoned-cart recoveries.
 - **B2B stores**: AI generates representative replenishment orders based on each store's purchase history and current inventory.
 - **State**: Persisted in Azure Table Storage (`shoppingSimulator` table). Queue: `simulation-order-queue`.
-- **Admin UI**: `app-admin/src/pages/ShoppingSimulatorPage.tsx` — sliders, toggles, live stats, and results feed.
+- **Admin UI**: **Sales → Order Simulator**, `app-admin/src/pages/ShoppingSimulatorPage.tsx` — sliders, toggles, live stats, and results feed.
 
 Details: [shopping simulator](../docs/features/simulators/shopping-simulator.md).
 

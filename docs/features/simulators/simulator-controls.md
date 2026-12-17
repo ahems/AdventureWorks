@@ -28,7 +28,7 @@ AdventureWorks runs several cooperating simulations. This page collects the cont
 
 ## Try it
 
-**UI:** stop controls are on the Manufacturing Portal's **Production**, **AI Agent** and **Settings** pages and on **Operations → Shopping Simulator** in the Business Management Portal.
+**UI:** stop controls are on the Manufacturing Portal's **Production**, **AI Agent** and **Settings** pages and on **Sales → Order Simulator** in the Business Management Portal.
 
 **API (full reset):**
 

@@ -46,6 +46,7 @@ describe("navigation model", () => {
     ["/customers/29825", "sales", "customers", true],
     ["/stale-carts", "sales", "cart-recovery", false],
     ["/warehouse", "operations", "warehouse", false],
+    ["/shopping-simulator", "sales", "shopping-simulator", false],
     ["/inventory-transactions", "insights", "inventory-transactions", false],
     ["/finance", "finance", "finance", false],
     ["/currencies", "system", "currencies", false],

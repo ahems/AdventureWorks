@@ -171,13 +171,18 @@ export const NAV_SECTIONS: NavSection[] = [
         description: "Create a realistic AI-generated order from a persona",
         access: access.adminWrite, keywords: ["ai order", "test order", "create order"],
       },
+      {
+        id: "shopping-simulator", label: "Order Simulator", to: "/shopping-simulator", icon: Bot, ai: true,
+        description: "Generate AI orders continuously at a set rate for a set time",
+        keywords: ["shopping simulator", "order generator", "auto orders", "generate orders", "simulation", "load", "demand", "traffic"],
+      },
     ],
   },
   {
     id: "operations",
     label: "Operations",
     icon: Settings2,
-    description: "Run the shop: order rules, dispatch and simulated demand",
+    description: "Run the shop: order rules and dispatch",
     landing: "/order-pipeline",
     items: [
       {
@@ -189,11 +194,6 @@ export const NAV_SECTIONS: NavSection[] = [
         id: "warehouse", label: "Fulfilment Status", to: "/warehouse", icon: PackageCheck,
         description: "Outbound picking and warehouse queue pressure",
         access: access.warehouse, keywords: ["warehouse", "dispatch", "fulfillment", "picking"],
-      },
-      {
-        id: "shopping-simulator", label: "Shopping Simulator", to: "/shopping-simulator", icon: Bot, ai: true,
-        description: "Simulate continuous AI-driven customer demand",
-        keywords: ["simulation", "load", "demand"],
       },
     ],
   },
