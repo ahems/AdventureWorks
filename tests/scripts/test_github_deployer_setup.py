@@ -158,6 +158,8 @@ elif cmd.startswith("ad sp show"):
     print(state["sp"] if "id" == args[args.index("--query") + 1] else "Application")
 elif cmd.startswith("role assignment list"):
     print(json.dumps(state["assignments"]))
+elif cmd.startswith("role assignment update"):
+    state["updated"] = json.loads(args[args.index("--role-assignment") + 1])
 elif cmd.startswith("ad app federated-credential list"):
     pass
 elif cmd.startswith("ad app federated-credential create"):
@@ -170,7 +172,7 @@ json.dump(state, open(os.environ["AZ_STATE"], "w"))
 
 @unittest.skipUnless(shutil.which("jq"), "jq is required")
 class ExistingPrincipalScriptTests(unittest.TestCase):
-    def run_script(self, condition):
+    def run_script(self, *conditions):
         text = (ROOT / "docs/AZD_DEPLOYER_PERMISSIONS.md").read_text()
         script = re.search(r"```bash\n(#!/usr/bin/env bash\n# Self-contained: authorizes.*?)```", text, re.S).group(1)
         script = (script.replace("<target-subscription-id>", SUB).replace("<target-tenant-id>", TENANT)
@@ -178,9 +180,9 @@ class ExistingPrincipalScriptTests(unittest.TestCase):
                   .replace("<exact-subject-for-the-repo-and-adventureworks-demo-environment>", SUBJECT)
                   .replace("<unique-name-such-as-github-owner-repo-adventureworks-demo>", "github-test"))
         state = {"tenant": TENANT, "sp": SP, "assignments": [
-            {"roleDefinitionName": "Contributor", "scope": f"/subscriptions/{SUB}", "condition": None},
-            {"roleDefinitionName": "Role Based Access Control Administrator", "scope": f"/subscriptions/{SUB}",
-             "condition": condition}]}
+            {"roleDefinitionName": "Contributor", "scope": f"/subscriptions/{SUB}", "condition": None}] + [
+            {"id": f"grant-{i}", "roleDefinitionName": "Role Based Access Control Administrator",
+             "scope": f"/subscriptions/{SUB}", "condition": condition} for i, condition in enumerate(conditions)]}
         with tempfile.TemporaryDirectory() as directory:
             bin_dir = Path(directory, "bin")
             bin_dir.mkdir()
@@ -192,19 +194,33 @@ class ExistingPrincipalScriptTests(unittest.TestCase):
             result = subprocess.run(["bash", "authorize.sh"], cwd=directory, env=env, capture_output=True, text=True)
             return result, json.loads(Path(directory, "state.json").read_text())
 
-    def test_runs_without_repository_files_and_rejects_a_stale_allowlist(self):
+    def test_runs_without_repository_files_and_updates_a_stale_allowlist(self):
         roles = json.loads((ROOT / "infra/azd-role-assignment-allowlist.json").read_text())["roleDefinitionIds"]
-        current = "ServicePrincipal GuidEquals {" + ", ".join(roles.values()) + "}"
+        current = "roleAssignments:RoleDefinitionId ServicePrincipal GuidEquals {" + ", ".join(roles.values()) + "}"
         result, state = self.run_script(current)
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("already covers the current allowlist", result.stdout)
+        self.assertNotIn("updated", state)
         self.assertIn(f"DEPLOYER_CLIENT_ID={APP}", result.stdout)
         self.assertEqual(state["created"]["subject"], SUBJECT)
 
-        stale = current.replace(roles["Foundry User"], "")
-        result, state = self.run_script(stale)
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("covers the current allowlist", result.stderr)
-        self.assertNotIn("created", state)
+        result, state = self.run_script(current.replace(roles["Foundry User"], ""))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Updated the conditional role-assignment grant", result.stdout)
+        self.assertEqual(state["updated"]["id"], "grant-0")
+        self.assertEqual(state["updated"]["conditionVersion"], "2.0")
+        for role_id in roles.values():
+            self.assertIn(role_id, state["updated"]["condition"])
+        self.assertEqual(state["created"]["subject"], SUBJECT)
+
+    def test_stops_without_changes_unless_exactly_one_conditional_grant_exists(self):
+        condition = "roleAssignments:RoleDefinitionId ServicePrincipal GuidEquals {}"
+        for conditions in ((), (condition, condition)):
+            result, state = self.run_script(*conditions)
+            self.assertEqual(result.returncode, 1, result.stdout)
+            self.assertIn(f"found {len(conditions)}.", result.stderr)
+            self.assertNotIn("updated", state)
+            self.assertNotIn("created", state)
 
 if __name__ == "__main__":
     unittest.main()

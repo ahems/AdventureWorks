@@ -322,12 +322,15 @@ identity record).
 
 Save the following as a script file (for example in Cloud Shell) and run it
 with Bash, the Azure CLI and `jq`, after `az login --tenant <tenant-id>`. It is
-self-contained: no repository checkout is needed. The checks stop without
-making changes if the principal is not an application service principal, or
-its conditional role does not cover the current role allowlist (embedded in
-the script as a copy of
-[azd-role-assignment-allowlist.json](../infra/azd-role-assignment-allowlist.json)).
-If the subject is already trusted, no credential is added.
+self-contained: no repository checkout is needed. It stops without making
+changes if the principal is not an application service principal, lacks
+Contributor, or does not have exactly one allowlist-conditioned role-assignment
+grant. If that grant's condition predates the current role allowlist (embedded
+in the script as a copy of
+[azd-role-assignment-allowlist.json](../infra/azd-role-assignment-allowlist.json)),
+the script updates the condition in place; this needs a user who can manage role
+assignments on the subscription, such as Owner. If the subject is already
+trusted, no credential is added.
 
 ```bash
 #!/usr/bin/env bash
@@ -396,13 +399,25 @@ ALLOWED_ROLE_IDS=(
   b8eda974-7b85-4f76-af95-65846b26df6d # Storage File Data Privileged Reader
   ba92f5b4-2d11-453d-a403-e96b0029c9fe # Storage Blob Data Contributor
 )
-if ! jq -e --arg roles "${ALLOWED_ROLE_IDS[*]}" \
-  'any(.[]; (.condition // "" | ascii_downcase) as $c | $c != "" and
-       ($c | contains("serviceprincipal")) and
-       all($roles | split(" ")[]; . as $id | $c | contains($id)))' \
-  <<< "$ASSIGNMENTS" >/dev/null; then
-  echo "No conditional role-assignment grant covers the current allowlist; update it as described above." >&2
+ROLE_IDS=$(printf '%s, ' "${ALLOWED_ROLE_IDS[@]}")
+ROLE_IDS=${ROLE_IDS%, }
+CONDITION="((!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})) OR (@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {$ROLE_IDS} AND @Request[Microsoft.Authorization/roleAssignments:PrincipalType] ForAnyOfAnyValues:StringEqualsIgnoreCase {'ServicePrincipal'})) AND ((!(ActionMatches{'Microsoft.Authorization/roleAssignments/delete'})) OR (@Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {$ROLE_IDS} AND @Resource[Microsoft.Authorization/roleAssignments:PrincipalType] ForAnyOfAnyValues:StringEqualsIgnoreCase {'ServicePrincipal'}))"
+# The allowlist-conditioned role-assignment grant (built-in RBAC Administrator or the custom role).
+GRANTS=$(jq -c '[.[] | select(.condition // "" | test("roleAssignments:RoleDefinitionId"))]' <<< "$ASSIGNMENTS")
+if [[ "$(jq length <<< "$GRANTS")" != 1 ]]; then
+  echo "Expected exactly one allowlist-conditioned role-assignment grant; found $(jq length <<< "$GRANTS")." >&2
   exit 1
+elif jq -e --arg roles "${ALLOWED_ROLE_IDS[*]}" \
+  '.[0].condition | ascii_downcase | contains("serviceprincipal") and
+     (. as $c | all($roles | split(" ")[]; . as $id | $c | contains($id)))' \
+  <<< "$GRANTS" >/dev/null; then
+  echo "The conditional role-assignment grant already covers the current allowlist."
+else
+  # Older allowlist: replace only the condition of the existing grant.
+  az role assignment update --role-assignment \
+    "$(jq -c --arg condition "$CONDITION" '.[0] | .condition = $condition | .conditionVersion = "2.0"' <<< "$GRANTS")" \
+    --output none
+  echo "Updated the conditional role-assignment grant to the current role allowlist."
 fi
 
 # 3. Trust the repository's adventureworks-demo environment, unless already trusted.

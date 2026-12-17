@@ -3338,15 +3338,17 @@ class ContractTests(unittest.TestCase):
         allow = {item.lower() for item in json.loads(
             (auth.ROOT / "infra/azd-role-assignment-allowlist.json").read_text())["roleDefinitionIds"].values()}
         joined = ", ".join(sorted(allow))
+        # The user/manual grants in the permissions guide are principal-agnostic; the
+        # existing-service-principal script (last condition there) is service-principal-only.
         sources = {
-            "docs/AZD_DEPLOYER_PERMISSIONS.md": False,
-            ".github/workflows/README.md": True,
+            "docs/AZD_DEPLOYER_PERMISSIONS.md": [False, False, True],
+            ".github/workflows/README.md": [True],
         }
-        for relative, service_principal_only in sources.items():
+        for relative, expected in sources.items():
             text = (auth.ROOT / relative).read_text()
             found = re.findall(r'(?:CONDITION="|--condition ")(\(\(!\(ActionMatches[^"]+)"', text)
-            self.assertTrue(found, relative)
-            for condition in found:
+            self.assertEqual(len(found), len(expected), relative)
+            for condition, service_principal_only in zip(found, expected):
                 with self.subTest(source=relative, condition=condition[-30:]):
                     parsed = auth.parse_role_assignment_condition(condition.replace("$ROLE_IDS", joined))
                     self.assertIsNotNone(parsed)
